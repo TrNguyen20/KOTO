@@ -19,6 +19,8 @@ import { useKoto } from '@/context/KotoContext';
 import { LESSON_CHALLENGES, LessonTile } from '@/lib/koto-data';
 import { useMinnaLesson } from '@/hooks/use-minna-lesson';
 import { LessonSwitcherBar } from '@/components/LessonSwitcherBar';
+import { ConjugationDrillLab } from '@/components/ConjugationDrillLab';
+import { AVAILABLE_LESSONS_COUNT } from '@/lib/minna-index';
 import {
   computeLessonMasteryBreakdown,
   createEmptyLessonStat,
@@ -42,6 +44,7 @@ export function InteractiveLessonView() {
 
   const { meta, pack, loading } = useMinnaLesson(activeLessonNumber);
 
+  const [lessonMode, setLessonMode] = useState<'studio' | 'dojo'>('studio');
   const [challengeIdx, setChallengeIdx] = useState(0);
   const [checkState, setCheckState] = useState<'idle' | 'correct' | 'incorrect'>('idle');
   const [shadowSpeed, setShadowSpeed] = useState<number>(1.0);
@@ -176,7 +179,7 @@ export function InteractiveLessonView() {
           type="button"
           onClick={() => {
             markLessonComplete(activeLessonNumber);
-            if (activeLessonNumber < 25) {
+            if (activeLessonNumber < AVAILABLE_LESSONS_COUNT) {
               setActiveLessonNumber(activeLessonNumber + 1);
               setChallengeIdx(0);
               setCheckState('idle');
@@ -186,12 +189,15 @@ export function InteractiveLessonView() {
         >
           <CheckCircle2 className="w-3.5 h-3.5" />
           <span>
-            {activeLessonNumber < 25
+            {activeLessonNumber < AVAILABLE_LESSONS_COUNT
               ? t(
                   `Hoàn thành & Sang Bài ${String(activeLessonNumber + 1).padStart(2, '0')}`,
                   `Complete & Next (L${String(activeLessonNumber + 1).padStart(2, '0')})`
                 )
-              : t('Hoàn thành Bài 25', 'Complete Lesson 25')}
+              : t(
+                  `Hoàn thành Bài ${AVAILABLE_LESSONS_COUNT}`,
+                  `Complete Lesson ${AVAILABLE_LESSONS_COUNT}`
+                )}
           </span>
         </button>
       </div>
@@ -199,14 +205,14 @@ export function InteractiveLessonView() {
       {/* Shared 50-Lesson Switcher + 6-Skill Links */}
       <LessonSwitcherBar showSkillLinks showCompleteToggle />
 
-      {/* N4 Milestone 2 Preview State */}
+      {/* N4 Milestone 2 Preview State (Lessons 31–50) */}
       {meta.status === 'coming-soon' ? (
         <div className="bg-surface-container-lowest rounded-lg border border-secondary/30 p-8 space-y-5">
           <div className="flex items-center gap-2 text-xs font-mono font-bold text-secondary uppercase">
             <Lock className="w-4 h-4" />
             <span>
               {t(
-                'Xem trước Giai đoạn 2 · Minna no Nihongo II (N4)',
+                'Lộ trình N4 · Minna no Nihongo II (Sắp mở khóa)',
                 'Milestone 2 Syllabus Preview · Minna no Nihongo II (N4)'
               )}
             </span>
@@ -237,18 +243,28 @@ export function InteractiveLessonView() {
           </div>
           <p className="text-xs text-outline leading-relaxed max-w-2xl">
             {t(
-              'Bộ học liệu 6 kỹ năng đầy đủ cho N4 (Bài 26–50) sẽ được mở rộng ở Giai đoạn 2. Hiện toàn bộ 25 bài N5 (Minna I) đều đã hoạt động đầy đủ.',
-              'Full 6-skill N4 study packs (Lessons 26–50) will be loaded in Milestone 2. All 25 N5 lessons (Minna I) are live and ready right now.'
+              'Hiện toàn bộ 25 bài N5 (Bài 01–25) và Unit 6 N4 (Bài 26–30) đã hoạt động đầy đủ 6 kỹ năng. Các bài N4 tiếp theo (Bài 31–50) sẽ được mở rộng theo các đợt kế tiếp.',
+              'All 25 N5 lessons (L01–25) and N4 Unit 6 (L26–30) are live across all 6 skills. Remaining N4 units (L31–50) will unlock in subsequent batches.'
             )}
           </p>
-          <button
-            type="button"
-            onClick={() => setActiveLessonNumber(1)}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-primary text-on-primary text-xs font-semibold cursor-pointer"
-          >
-            <span>{t('Quay lại N5 Bài 01', 'Return to N5 Lesson 01')}</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setActiveLessonNumber(26)}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-secondary text-on-secondary text-xs font-semibold cursor-pointer"
+            >
+              <span>{t('Học N4 Bài 26 (Mới mở)', 'Open N4 Lesson 26')}</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveLessonNumber(1)}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-primary text-on-primary text-xs font-semibold cursor-pointer"
+            >
+              <span>{t('Quay lại N5 Bài 01', 'Return to N5 Lesson 01')}</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
       ) : loading ? (
         <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-12 flex items-center justify-center gap-2 text-sm text-outline">
@@ -259,6 +275,41 @@ export function InteractiveLessonView() {
         </div>
       ) : (
         <>
+          {/* Lesson Activity Switcher: Syntactic Assembly vs Conjugation & Particle Dojo */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap gap-1 p-1 rounded-md bg-surface-container border border-on-surface/10">
+              <button
+                type="button"
+                onClick={() => setLessonMode('studio')}
+                className={`px-3.5 py-1.5 rounded-sm text-xs font-semibold cursor-pointer whitespace-nowrap ${
+                  lessonMode === 'studio'
+                    ? 'bg-primary text-on-primary'
+                    : 'text-on-surface-variant hover:text-on-surface'
+                }`}
+              >
+                {t('Luyện ghép câu & Bài tập', 'Sentence Assembly & Drills')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setLessonMode('dojo')}
+                className={`px-3.5 py-1.5 rounded-sm text-xs font-semibold cursor-pointer whitespace-nowrap ${
+                  lessonMode === 'dojo'
+                    ? 'bg-primary text-on-primary'
+                    : 'text-on-surface-variant hover:text-on-surface'
+                }`}
+              >
+                {t('Dojo Chia thể & Trợ từ', 'Conjugation & Particle Dojo')}
+              </button>
+            </div>
+            <span className="text-[11px] font-mono text-outline">
+              {t('Đồng bộ trực tiếp theo Bài', 'Synced with Lesson')} {String(activeLessonNumber).padStart(2, '0')}
+            </span>
+          </div>
+
+          {lessonMode === 'dojo' ? (
+            <ConjugationDrillLab defaultLessonNumber={activeLessonNumber} compactHeader />
+          ) : (
+            <>
           {/* Challenge Selector */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
@@ -733,6 +784,8 @@ export function InteractiveLessonView() {
               </button>
             </aside>
           </div>
+            </>
+          )}
         </>
       )}
     </div>

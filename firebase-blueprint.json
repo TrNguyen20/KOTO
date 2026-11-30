@@ -296,7 +296,7 @@
         },
         "scope": {
           "type": "string",
-          "enum": ["all-n5", "studied-only"]
+          "enum": ["all-n5", "studied-only", "n4-unit6", "all-available"]
         },
         "correctCount": {
           "type": "number"
@@ -467,6 +467,93 @@
         "updatedAt"
       ]
     },
+    "WritingSubmission": {
+      "title": "WritingSubmission",
+      "description": "Persisted learner Japanese composition and AI Sensei grading feedback per Minna lesson.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "lessonNumber": {
+          "type": "number"
+        },
+        "promptId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "promptTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 180
+        },
+        "submissionText": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "correctedJapanese": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "romaji": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "naturalnessScore": {
+          "type": "number"
+        },
+        "targetGrammarUsed": {
+          "type": "boolean"
+        },
+        "grammarCheckNote": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "feedback": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "keyTakeaway": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "uiLocale": {
+          "type": "string",
+          "enum": ["vi", "en"]
+        },
+        "createdAt": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "uid",
+        "lessonNumber",
+        "promptId",
+        "promptTitle",
+        "submissionText",
+        "correctedJapanese",
+        "romaji",
+        "naturalnessScore",
+        "targetGrammarUsed",
+        "grammarCheckNote",
+        "feedback",
+        "keyTakeaway",
+        "uiLocale",
+        "createdAt"
+      ]
+    },
     "CurriculumOverrides": {
       "title": "CurriculumOverrides",
       "description": "Teacher-pulled custom N5 vocabulary and drill exercises from Google Sheets merged into lessons for all active learners.",
@@ -520,6 +607,10 @@
     "/users/{userId}/senseiSessions/{sessionId}": {
       "schema": { "$ref": "#/entities/SenseiSession" },
       "description": "Saved AI Sensei conversation sessions, goal progress, and grammar mistake summaries per learner."
+    },
+    "/users/{userId}/writingSubmissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/WritingSubmission" },
+      "description": "Saved learner writing compositions and AI Sensei corrections per lesson."
     },
     "/adminConfig/{docId}": {
       "schema": { "$ref": "#/entities/WorkspaceSheetConfig" },

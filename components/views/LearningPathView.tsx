@@ -109,7 +109,7 @@ export function LearningPathView() {
             </h1>
           </div>
           <span className="text-xs text-outline font-mono tabular-nums">
-            {t('N5 Đầy đủ (Bài 01–25) · N4 Lộ trình (Bài 26–50)', 'N5 Complete (L01–25) · N4 Roadmap (L26–50)')}
+            {t('N5 Đầy đủ (Bài 01–25) · N4 Unit 6 Đã mở (Bài 26–30)', 'N5 Full (L01–25) · N4 Unit 6 Live (L26–30)')}
           </span>
         </div>
 
@@ -122,13 +122,13 @@ export function LearningPathView() {
               lvl.id === 'N5'
                 ? `${completedN5Count} / 25 ${t('Bài', 'Lessons')}`
                 : lvl.id === 'N4'
-                  ? `${completedN4Count} / 25 ${t('Đã ánh xạ', 'Mapped')}`
+                  ? `${completedN4Count} / 25 ${t('Bài N4', 'N4 Lessons')}`
                   : lvl.modulesDone;
             const remainingText =
               lvl.id === 'N5'
                 ? `${masteredN5Count} ${t('đạt chuẩn (≥70%)', 'mastered (≥70%)')}`
                 : lvl.id === 'N4'
-                  ? t('Gói Giai đoạn 2', 'Milestone 2 Packs')
+                  ? t('Unit 6 (L26–30) Đã mở', 'Unit 6 (L26–30) Live')
                   : lvl.remaining;
 
             return (

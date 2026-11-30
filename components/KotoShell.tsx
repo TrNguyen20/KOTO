@@ -652,8 +652,8 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={t(
-                  'Tìm 750 từ vựng, 150 Kanji, 125 ngữ pháp (Tiếng Nhật, romaji, Việt, Anh, L01–L25)...',
-                  'Search 750 vocab, 150 kanji, 125 grammar (JP, romaji, EN, VI, L01–L25)...'
+                  'Tìm từ vựng, Kanji, ngữ pháp N5 + N4 U6 (Tiếng Nhật, romaji, Việt, Anh, L01–L30)...',
+                  'Search N5 + N4 U6 vocab, kanji, grammar (JP, romaji, EN, VI, L01–L30)...'
                 )}
                 className="w-full text-sm bg-transparent outline-none text-on-surface placeholder:text-outline"
               />
@@ -692,7 +692,7 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
                 ))}
               </div>
               <span className="text-[10px] font-mono text-outline">
-                {t('Kho chỉ mục Minna N5 · Bài 01–25', 'Minna N5 Complete Index · L01–25')}
+                {t('Kho chỉ mục Minna N5 + N4 U6 · Bài 01–30', 'Minna N5 + N4 U6 Index · L01–30')}
               </span>
             </div>
 
@@ -702,16 +702,16 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
                   <Loader2 className="w-4 h-4 animate-spin text-primary" />
                   <span>
                     {t(
-                      'Đang lập chỉ mục 25 bài Minna N5 (1.025 mục)...',
-                      'Indexing 25 Minna N5 lessons (1,025 items)...'
+                      'Đang lập chỉ mục 30 bài Minna (N5 L01–25 & N4 L26–30)...',
+                      'Indexing 30 Minna lessons (N5 L01–25 & N4 L26–30)...'
                     )}
                   </span>
                 </div>
               ) : searchResults.length === 0 ? (
                 <div className="py-8 text-center text-xs text-outline">
                   {t(
-                    `Không tìm thấy kết quả trong kho N5 cho「${searchQuery}」. Hãy thử tiếng Nhật, romaji, tiếng Việt hoặc tiếng Anh.`,
-                    `No matches in the N5 corpus for「${searchQuery}」. Try Japanese, romaji, English, or Vietnamese.`
+                    `Không tìm thấy kết quả trong kho N5/N4 cho「${searchQuery}」. Hãy thử tiếng Nhật, romaji, tiếng Việt hoặc tiếng Anh.`,
+                    `No matches in the N5/N4 corpus for「${searchQuery}」. Try Japanese, romaji, English, or Vietnamese.`
                   )}
                 </div>
               ) : (
@@ -748,6 +748,15 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
                           className={`text-[10px] font-serif font-bold px-1.5 py-0.5 rounded-xs shrink-0 ${kindTag.cls}`}
                         >
                           {kindTag.label}
+                        </span>
+                        <span
+                          className={`text-[9px] font-mono font-bold px-1 py-0.5 rounded-xs shrink-0 ${
+                            entry.jlpt === 'N4'
+                              ? 'bg-secondary-fixed text-secondary'
+                              : 'bg-surface-container text-outline'
+                          }`}
+                        >
+                          {entry.jlpt}
                         </span>
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-baseline gap-2">

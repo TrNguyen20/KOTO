@@ -152,7 +152,7 @@ export function VocabularyLabView() {
                   : 'text-on-surface-variant border-transparent'
               }`}
             >
-              {t('Bài Minna (L01–25)', 'Minna Lesson (L01–25)')}
+              {t('Bài Minna (L01–30)', 'Minna Lesson (L01–30)')}
             </button>
             <button
               type="button"
@@ -241,8 +241,8 @@ export function VocabularyLabView() {
               </div>
               <p className="text-sm text-on-surface-variant">
                 {t(
-                  `Bộ từ vựng đầy đủ cho Bài ${meta.lessonNumber} (${meta.titleJp}) đang được chuẩn bị cho Chặng 2. Hãy chọn Bài 01–25 N5 ở trên để học đầy đủ từ vựng.`,
-                  `Full N4 vocabulary packs for Lesson ${meta.lessonNumber} (${meta.titleJp}) are queued for Milestone 2. Switch to N5 Lessons 01–25 above to study live vocabulary packs.`
+                  `Bộ từ vựng đầy đủ cho Bài ${meta.lessonNumber} (${meta.titleJp}) nằm trong các đợt mở rộng N4 tiếp theo. Hiện Bài 01–25 (N5) và Bài 26–30 (N4 Unit 6) đã mở khóa đầy đủ.`,
+                  `Full N4 vocabulary packs for Lesson ${meta.lessonNumber} (${meta.titleJp}) are queued for upcoming N4 units. Lessons 01–25 (N5) and 26–30 (N4 Unit 6) are live now.`
                 )}
               </p>
             </div>

@@ -22,6 +22,8 @@ import {
   Square,
   AlertTriangle,
   Languages,
+  History,
+  Trash2,
 } from 'lucide-react';
 import { useKoto } from '@/context/KotoContext';
 import { RubySegment } from '@/lib/koto-data';
@@ -1091,7 +1093,7 @@ export function ReadingLibraryView() {
                   : 'text-on-surface-variant hover:text-on-surface'
               }`}
             >
-              {t('Bài Minna (L01–25)', 'Minna Lesson (L01–25)')}
+              {t('Bài Minna (L01–30)', 'Minna Lesson (L01–30)')}
             </button>
             <button
               type="button"
@@ -1150,8 +1152,8 @@ export function ReadingLibraryView() {
               </div>
               <p className="text-xs text-outline leading-relaxed">
                 {t(
-                  'Bài đọc phân cấp và câu hỏi đọc hiểu cho Minna no Nihongo II (N4 Bài 26–50) nằm trong Chặng 2. Toàn bộ 25 bài N5 hiện đã sẵn sàng để học ngay.',
-                  'Full graded reading passages and comprehension drills for Minna no Nihongo II (N4 Lessons 26–50) are scheduled in Milestone 2. All 25 N5 lessons are ready for study now.'
+                  'Bài đọc phân cấp và câu hỏi đọc hiểu cho N4 Bài 31–50 đang được hoàn thiện ở các đợt tiếp theo. Toàn bộ Bài 01–25 (N5) và Bài 26–30 (N4 Unit 6) hiện đã mở khóa đầy đủ.',
+                  'Graded reading passages for N4 Lessons 31–50 are scheduled in upcoming units. Lessons 01–25 (N5) and 26–30 (N4 Unit 6) are ready for study now.'
                 )}
               </p>
               <button
@@ -1544,7 +1546,15 @@ export function ReadingLibraryView() {
  * 4. Writing & Composition Lab (Lesson L01-L25 Contextualized Prompts)
  * ========================================================================== */
 export function WritingCompositionView() {
-  const { activeLessonNumber, speakJapanese, uiLocale, t } = useKoto();
+  const {
+    activeLessonNumber,
+    speakJapanese,
+    uiLocale,
+    t,
+    writingSubmissions,
+    saveWritingSubmission,
+    deleteWritingSubmission,
+  } = useKoto();
   const isVi = uiLocale === 'vi';
   const clampedLesson = Math.max(1, Math.min(25, activeLessonNumber));
   const prompts = useMemo(
@@ -1555,6 +1565,7 @@ export function WritingCompositionView() {
   const [selectedPromptIdx, setSelectedPromptIdx] = useState(0);
   const safePromptIdx = Math.min(selectedPromptIdx, Math.max(0, prompts.length - 1));
   const activePrompt = prompts[safePromptIdx] ?? prompts[0];
+  const [historyFilter, setHistoryFilter] = useState<'lesson' | 'all'>('lesson');
 
   const [draftsByPromptId, setDraftsByPromptId] = useState<Record<string, string>>({});
   const draft = draftsByPromptId[activePrompt.id] ?? '';
@@ -1578,6 +1589,11 @@ export function WritingCompositionView() {
 
   const result = resultByPromptId[activePrompt.id] ?? null;
 
+  const filteredArchive = useMemo(() => {
+    if (historyFilter === 'all') return writingSubmissions;
+    return writingSubmissions.filter((item) => item.lessonNumber === clampedLesson);
+  }, [writingSubmissions, historyFilter, clampedLesson]);
+
   const setDraftForActive = (val: string) => {
     setDraftsByPromptId((prev) => ({
       ...prev,
@@ -1586,7 +1602,8 @@ export function WritingCompositionView() {
   };
 
   const submitEvaluate = async () => {
-    if (!draft.trim() || loading) return;
+    const cleanDraft = draft.trim();
+    if (!cleanDraft || loading) return;
     setLoading(true);
     setError(null);
     try {
@@ -1605,7 +1622,7 @@ export function WritingCompositionView() {
           lessonNumber: activePrompt.lesson,
           requiredGrammar: activePrompt.targetGrammar,
           uiLocale,
-          message: draft.trim(),
+          message: cleanDraft,
         },
         uiLocale
       );
@@ -1619,6 +1636,20 @@ export function WritingCompositionView() {
           ...prev,
           [activePrompt.id]: data,
         }));
+        saveWritingSubmission({
+          lessonNumber: activePrompt.lesson,
+          promptId: activePrompt.id,
+          promptTitle: activePrompt.title,
+          submissionText: cleanDraft,
+          correctedJapanese: data.correctedJapanese ?? '',
+          romaji: data.romaji ?? '',
+          naturalnessScore: Number(data.naturalnessScore) || 0,
+          targetGrammarUsed: Boolean(data.targetGrammarUsed),
+          grammarCheckNote: data.grammarCheckNote ?? '',
+          feedback: data.feedback ?? '',
+          keyTakeaway: data.keyTakeaway ?? '',
+          uiLocale,
+        });
       }
     } catch {
       setError(t('Lỗi mạng khi gọi /api/sensei.', 'Network error calling /api/sensei.'));
@@ -1637,8 +1668,8 @@ export function WritingCompositionView() {
       <div>
         <div className="text-[11px] font-mono uppercase tracking-[0.14em] text-outline">
           {t(
-            '作文添削スタジオ · Luyện viết câu bám sát ngữ pháp từng bài (L01–25)',
-            '作文添削スタジオ · Lesson-Anchored Grammar Composition (L01–25)'
+            '作文添削スタジオ · Luyện viết câu bám sát ngữ pháp từng bài (L01–30)',
+            '作文添削スタジオ · Lesson-Anchored Grammar Composition (L01–30)'
           )}
         </div>
         <h1 className="font-serif text-3xl font-bold text-on-surface mt-1">
@@ -1876,6 +1907,163 @@ export function WritingCompositionView() {
           </div>
         )}
       </form>
+
+      {/* Graded Writing Submission Archive */}
+      <section className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-6 space-y-4 max-w-4xl">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-outline-variant/15 pb-3">
+          <div className="flex items-center gap-2">
+            <History className="w-4 h-4 text-primary" />
+            <div>
+              <h2 className="font-serif text-lg font-bold text-on-surface">
+                {t('Lịch sử Bài viết đã chấm', 'Graded Writing Archive')}
+              </h2>
+              <p className="text-xs text-outline">
+                {t(
+                  'Tự động lưu trữ bản gốc, câu Sensei đã sửa và nhận xét ngữ pháp vào hồ sơ học tập.',
+                  'Automatically saves your drafts, Sensei corrections, and grammar notes.'
+                )}
+              </p>
+            </div>
+          </div>
+
+          <div className="inline-flex rounded-md border border-on-surface/10 bg-surface-container-low p-0.5">
+            <button
+              type="button"
+              onClick={() => setHistoryFilter('lesson')}
+              className={`px-3 py-1 rounded-sm text-xs font-semibold cursor-pointer whitespace-nowrap ${
+                historyFilter === 'lesson'
+                  ? 'bg-primary text-on-primary'
+                  : 'text-on-surface-variant'
+              }`}
+            >
+              {t(`Bài ${String(clampedLesson).padStart(2, '0')}`, `Lesson ${String(clampedLesson).padStart(2, '0')}`)}
+            </button>
+            <button
+              type="button"
+              onClick={() => setHistoryFilter('all')}
+              className={`px-3 py-1 rounded-sm text-xs font-semibold cursor-pointer whitespace-nowrap ${
+                historyFilter === 'all'
+                  ? 'bg-primary text-on-primary'
+                  : 'text-on-surface-variant'
+              }`}
+            >
+              {t(`Tất cả N5 (${writingSubmissions.length})`, `All N5 (${writingSubmissions.length})`)}
+            </button>
+          </div>
+        </div>
+
+        {filteredArchive.length === 0 ? (
+          <p className="text-xs text-outline py-6 text-center">
+            {t(
+              'Chưa có bài viết nào được lưu trong phạm vi lọc này. Hãy nộp bài ở khung trên để lưu kết quả.',
+              'No graded submissions yet in this filter. Submit a composition above to archive it here.'
+            )}
+          </p>
+        ) : (
+          <div className="space-y-3">
+            {filteredArchive.map((item) => {
+              const dateLabel = item.createdAtMs
+                ? new Date(item.createdAtMs).toLocaleDateString(isVi ? 'vi-VN' : 'en-US', {
+                    day: '2-digit',
+                    month: '2-digit',
+                    year: 'numeric',
+                  })
+                : '';
+              return (
+                <div
+                  key={item.id}
+                  className="p-4 rounded-md bg-surface-container-low border border-outline-variant/20 space-y-2.5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <span className="px-2 py-0.5 rounded-xs bg-primary-fixed text-primary font-mono text-[10px] font-bold">
+                        L{String(item.lessonNumber).padStart(2, '0')}
+                      </span>
+                      <span className="font-serif font-bold text-on-surface">
+                        {item.promptTitle}
+                      </span>
+                      {dateLabel && (
+                        <span className="text-[10px] font-mono text-outline">{dateLabel}</span>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`text-[10px] font-mono font-bold ${
+                          item.targetGrammarUsed ? 'text-tertiary' : 'text-error'
+                        }`}
+                      >
+                        {item.targetGrammarUsed
+                          ? t('Đạt ngữ pháp', 'Grammar OK')
+                          : t('Thiếu mẫu', 'Missing Pattern')}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-xs bg-tertiary-fixed/50 text-tertiary font-mono text-[11px] font-bold tabular-nums">
+                        {item.naturalnessScore}%
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => deleteWritingSubmission(item.id)}
+                        className="p-1 rounded-sm text-outline hover:text-error cursor-pointer"
+                        aria-label={t('Xóa bài viết khỏi lịch sử', 'Delete writing submission')}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                    <div className="p-3 rounded-sm bg-surface-container-lowest border border-on-surface/10 space-y-1">
+                      <div className="text-[10px] font-mono uppercase text-outline">
+                        {t('Bài bạn đã viết', 'Your Draft')}
+                      </div>
+                      <div className="font-serif text-sm text-on-surface">
+                        {item.submissionText}
+                      </div>
+                    </div>
+
+                    <div className="p-3 rounded-sm bg-surface-container-lowest border border-tertiary/25 space-y-1 flex items-start justify-between gap-2">
+                      <div>
+                        <div className="text-[10px] font-mono uppercase text-tertiary font-bold">
+                          {t('Sensei đề xuất sửa', 'Sensei Correction')}
+                        </div>
+                        <div className="font-serif text-sm font-bold text-on-surface">
+                          {item.correctedJapanese}
+                        </div>
+                        {item.romaji && (
+                          <div className="text-[11px] font-mono text-outline romaji-sub">
+                            {item.romaji}
+                          </div>
+                        )}
+                      </div>
+                      {item.correctedJapanese && (
+                        <button
+                          type="button"
+                          onClick={() => speakJapanese(item.correctedJapanese)}
+                          className="p-1.5 rounded-sm border border-on-surface/10 text-secondary hover:text-primary shrink-0 cursor-pointer"
+                          aria-label={t('Nghe câu đã sửa', 'Play corrected Japanese')}
+                        >
+                          <Volume2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {(item.feedback || item.keyTakeaway) && (
+                    <div className="text-[11px] text-on-surface-variant leading-relaxed">
+                      <span>{item.feedback}</span>
+                      {item.keyTakeaway && (
+                        <span className="block text-on-surface font-medium mt-1">
+                          {t('Lưu ý:', 'Takeaway:')} {item.keyTakeaway}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
     </div>
   );
 }

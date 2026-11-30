@@ -54,7 +54,7 @@ export interface ExamAttemptRecord {
   uid: string;
   jlpt: JlptLevel;
   mode: 'mock' | 'sprint';
-  scope: 'all-n5' | 'studied-only';
+  scope: 'all-n5' | 'studied-only' | 'n4-unit6' | 'all-available';
   correctCount: number;
   totalQuestions: number;
   percentage: number;
@@ -99,6 +99,25 @@ export interface SenseiSessionRecord {
   createdAt?: unknown;
   updatedAt?: unknown;
   updatedAtMs?: number;
+}
+
+export interface WritingSubmissionRecord {
+  id: string;
+  uid: string;
+  lessonNumber: number;
+  promptId: string;
+  promptTitle: string;
+  submissionText: string;
+  correctedJapanese: string;
+  romaji: string;
+  naturalnessScore: number;
+  targetGrammarUsed: boolean;
+  grammarCheckNote: string;
+  feedback: string;
+  keyTakeaway: string;
+  uiLocale: UiLocale;
+  createdAt?: unknown;
+  createdAtMs?: number;
 }
 
 export interface StudyTaskItem {

@@ -14,9 +14,14 @@ import {
   RotateCcw,
   Target,
   Flag,
+  Volume2,
+  Square,
+  BookOpen,
+  Headphones,
 } from 'lucide-react';
 import { useKoto } from '@/context/KotoContext';
 import {
+  computeJlptN5ScaledBreakdown,
   DynamicExamQuestion,
   generateN5ExamQuestions,
 } from '@/lib/minna/n5-engine';
@@ -24,7 +29,7 @@ import { computeLessonMasteryBreakdown } from '@/lib/koto-srs';
 
 type ExamTab = 'arena' | 'telemetry' | 'weakness' | 'history';
 type ExamMode = 'sprint' | 'mock';
-type ExamScope = 'all-n5' | 'studied-only';
+type ExamScope = 'all-n5' | 'n4-unit6' | 'all-available' | 'studied-only';
 
 const MODE_CONFIG: Record<
   ExamMode,
@@ -39,12 +44,12 @@ const MODE_CONFIG: Record<
     badgeVi: 'Luyện nhanh 5 phút',
   },
   mock: {
-    labelEn: 'JLPT N5 Mock (30 Items)',
-    labelVi: 'Thi thử JLPT N5 (30 câu)',
+    labelEn: 'JLPT Mock (30 Items)',
+    labelVi: 'Thi thử JLPT (30 câu)',
     count: 30,
     seconds: 1200,
     badgeEn: 'Mock Exam',
-    badgeVi: 'Đề thi thử N5',
+    badgeVi: 'Đề thi thử',
   },
 };
 
@@ -55,6 +60,9 @@ export function ExamCenterView() {
     openMinnaLesson,
     setRoute,
     showToast,
+    speakJapanese,
+    stopSpeaking,
+    speakingText,
     examBestScore,
     examAttempts,
     recordExamAttempt,
@@ -84,6 +92,7 @@ export function ExamCenterView() {
   const [activeIdx, setActiveIdx] = useState(0);
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [flaggedIds, setFlaggedIds] = useState<Record<string, boolean>>({});
+  const [listeningPlays, setListeningPlays] = useState<Record<string, number>>({});
   const [secondsLeft, setSecondsLeft] = useState(MODE_CONFIG.sprint.seconds);
 
   const endTimeMsRef = useRef<number | null>(null);
@@ -107,6 +116,7 @@ export function ExamCenterView() {
       useMissedPriority: boolean,
       autoStart: boolean
     ) => {
+      stopSpeaking();
       setLoadingExam(true);
       try {
         const res = await generateN5ExamQuestions({
@@ -123,6 +133,7 @@ export function ExamCenterView() {
         setActiveIdx(0);
         setAnswers({});
         setFlaggedIds({});
+        setListeningPlays({});
         setExamDone(false);
         const totalSec = MODE_CONFIG[targetMode].seconds;
         setSecondsLeft(totalSec);
@@ -140,7 +151,7 @@ export function ExamCenterView() {
         setLoadingExam(false);
       }
     },
-    [completedLessons, activeLessonNumber, recentMissedIds]
+    [completedLessons, activeLessonNumber, recentMissedIds, stopSpeaking]
   );
 
   // Prepare an initial preview deck once on mount
@@ -181,20 +192,29 @@ export function ExamCenterView() {
         }
         topicStats[lessonKey].total += 1;
 
+        const secKey = `SEC_${q.kind}`;
+        if (!topicStats[secKey]) {
+          topicStats[secKey] = { correct: 0, total: 0 };
+        }
+        topicStats[secKey].total += 1;
+
         const isCorrect = answers[q.id] === q.correctIdx;
         if (isCorrect) {
           correctCount += 1;
           topicStats[lessonKey].correct += 1;
+          topicStats[secKey].correct += 1;
         } else {
           missedQuestionIds.push(q.id);
         }
       }
 
       const percentage = Math.round((correctCount / questions.length) * 100);
-      const scaledScore = Math.round((correctCount / questions.length) * 180);
+      const breakdown = computeJlptN5ScaledBreakdown(questions, answers);
+      const scaledScore = breakdown.totalScaled;
 
+      stopSpeaking();
       recordExamAttempt({
-        jlpt: 'N5',
+        jlpt: scope === 'n4-unit6' ? 'N4' : 'N5',
         mode,
         scope,
         correctCount,
@@ -219,7 +239,7 @@ export function ExamCenterView() {
             )
       );
     },
-    [examDone, questions, mode, scope, answers, recordExamAttempt, showToast, isVi, t]
+    [examDone, questions, mode, scope, answers, recordExamAttempt, showToast, isVi, t, stopSpeaking]
   );
 
   useEffect(() => {
@@ -249,6 +269,10 @@ export function ExamCenterView() {
   const currentCorrectCount = questions.reduce(
     (acc, q) => acc + (answers[q.id] === q.correctIdx ? 1 : 0),
     0
+  );
+  const currentBreakdown = useMemo(
+    () => computeJlptN5ScaledBreakdown(questions, answers),
+    [questions, answers]
   );
 
   // Telemetry Calculations from real user progress
@@ -344,7 +368,7 @@ export function ExamCenterView() {
       .filter(
         (x) =>
           x.lesson >= 1 &&
-          x.lesson <= 25 &&
+          x.lesson <= 50 &&
           !x.breakdown.mastered &&
           (x.stat.drillsTotal > 0 ||
             x.stat.grammarTotal > 0 ||
@@ -445,8 +469,8 @@ export function ExamCenterView() {
         <div>
           <div className="text-[11px] font-mono uppercase tracking-[0.14em] text-outline">
             {t(
-              '模擬試験センター · Sinh đề N5 động & Phân tích Điểm yếu',
-              '模擬試験センター · Dynamic N5 Exam Engine & Weakness Analytics'
+              '模擬試験センター · Sinh đề N5/N4 động & Phân tích Điểm yếu',
+              '模擬試験センター · Dynamic N5/N4 Exam Engine & Weakness Analytics'
             )}
           </div>
           <h1 className="font-serif text-3xl font-bold text-on-surface mt-1">
@@ -618,8 +642,8 @@ export function ExamCenterView() {
               </p>
               <p className="font-mono text-[11px] text-outline">
                 {t(
-                  `Kho câu hỏi: 250 Bài tập Minna + 125 Trắc nghiệm Ngữ pháp = 375 câu N5 · ${masteredN5Count}/25 bài Thành thạo (≥70%)`,
-                  `Question pool: 250 Minna Drills + 125 Grammar Checks = 375 N5 items · ${masteredN5Count}/25 Lessons Mastered (≥70%)`
+                  `Kho đề 4 kỹ năng: 250 Bài tập + 125 Ngữ pháp + 85 Đọc hiểu (読解) + 75 Nghe hiểu (聴解) · ${masteredN5Count}/25 bài Thành thạo`,
+                  `4-Skill Exam Pool: 250 Drills + 125 Grammar + 85 Reading (読解) + 75 Listening (聴解) · ${masteredN5Count}/25 Mastered`
                 )}
               </p>
             </div>
@@ -755,7 +779,11 @@ export function ExamCenterView() {
                         <span className="text-[11px] font-mono text-outline">
                           {att.scope === 'studied-only'
                             ? t('Chỉ bài đã học', 'Studied Lessons')
-                            : t('Đề toàn bộ N5 (25 bài)', 'All 25 N5')}
+                            : att.scope === 'n4-unit6'
+                              ? t('N4 Unit 6 (L26–30)', 'N4 Unit 6 (L26–30)')
+                              : att.scope === 'all-available'
+                                ? t('Tất cả 30 bài (N5+N4)', 'All 30 Lessons (N5+N4)')
+                                : t('Đề toàn bộ N5 (25 bài)', 'All 25 N5')}
                         </span>
                       </div>
                       <div className="text-xs text-outline tabular-nums">
@@ -799,7 +827,7 @@ export function ExamCenterView() {
                 <div className="flex items-center gap-2">
                   <Award className="w-4 h-4 text-primary" />
                   <h2 className="font-serif text-base font-bold text-on-surface">
-                    {t('Máy sinh đề JLPT N5 động', 'Dynamic N5 Exam Generator')}
+                    {t('Máy sinh đề JLPT N5/N4 động', 'Dynamic JLPT Exam Generator')}
                   </h2>
                 </div>
                 <span className="inline-flex items-center gap-1 font-mono text-xs font-bold text-primary tabular-nums">
@@ -837,6 +865,14 @@ export function ExamCenterView() {
                       {
                         id: 'all-n5',
                         label: t('Toàn bộ 25 bài N5', 'All 25 N5 Lessons'),
+                      },
+                      {
+                        id: 'n4-unit6',
+                        label: t('N4 Unit 6 (L26–30)', 'N4 Unit 6 (L26–30)'),
+                      },
+                      {
+                        id: 'all-available',
+                        label: t('Tất cả 30 bài (N5+N4)', 'All 30 (N5+N4)'),
                       },
                       {
                         id: 'studied-only',
@@ -929,22 +965,42 @@ export function ExamCenterView() {
 
               {examDone && (
                 <div className="space-y-3">
-                  <div className="p-3.5 rounded-md bg-tertiary-fixed/35 border border-tertiary/25 text-xs space-y-1">
+                  <div className="p-3.5 rounded-md bg-tertiary-fixed/35 border border-tertiary/25 text-xs space-y-2">
                     <div className="font-mono font-bold text-tertiary tabular-nums">
-                      {t('Kết quả:', 'Result:')} {currentCorrectCount} / {questions.length} (
+                      {t('Tổng điểm:', 'Total:')} {currentCorrectCount} / {questions.length} (
                       {questions.length > 0
                         ? Math.round((currentCorrectCount / questions.length) * 100)
                         : 0}
-                      % ·{' '}
-                      {questions.length > 0
-                        ? Math.round((currentCorrectCount / questions.length) * 180)
-                        : 0}
-                      /180 {t('điểm', 'pts')})
+                      % · {currentBreakdown.totalScaled} / 180 {t('điểm', 'pts')})
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 pt-1">
+                      <div className="p-2 rounded-xs bg-surface-container-lowest border border-on-surface/10">
+                        <div className="text-[10px] font-mono text-outline uppercase">
+                          {t('Từ vựng·Ngữ pháp·Đọc', 'Lang & Reading')}
+                        </div>
+                        <div className="font-mono font-bold text-on-surface tabular-nums mt-0.5">
+                          {currentBreakdown.langReadScaled} / 120
+                          <span className="text-[10px] font-normal text-outline ml-1">
+                            ({currentBreakdown.langReadCorrect}/{currentBreakdown.langReadTotal})
+                          </span>
+                        </div>
+                      </div>
+                      <div className="p-2 rounded-xs bg-surface-container-lowest border border-on-surface/10">
+                        <div className="text-[10px] font-mono text-outline uppercase">
+                          {t('Nghe hiểu (聴解)', 'Listening (聴解)')}
+                        </div>
+                        <div className="font-mono font-bold text-secondary tabular-nums mt-0.5">
+                          {currentBreakdown.listeningScaled} / 60
+                          <span className="text-[10px] font-normal text-outline ml-1">
+                            ({currentBreakdown.listeningCorrect}/{currentBreakdown.listeningTotal})
+                          </span>
+                        </div>
+                      </div>
                     </div>
                     <div className="text-on-surface-variant">
                       {t(
-                        'Nhấn vào từng câu ở bên dưới để xem giải thích chi tiết và ghim câu sai vào thẻ SM-2.',
-                        'Click any question chip below to dissect explanations and pin misses to SM-2 SRS.'
+                        'Nhấn vào từng câu ở bên dưới để xem giải thích chi tiết, đọc script nghe hiểu và ghim câu sai vào thẻ SM-2.',
+                        'Click any question chip below to dissect explanations, view listening scripts, and pin misses to SM-2 SRS.'
                       )}
                     </div>
                   </div>
@@ -975,15 +1031,29 @@ export function ExamCenterView() {
                   {questions.length} {t('câu', 'Items')}
                 </span>
               </div>
+              <div className="flex flex-wrap gap-2 text-[10px] font-mono text-outline">
+                <span>語 = {t('Từ vựng', 'Vocab')}</span>
+                <span>文 = {t('Ngữ pháp', 'Grammar')}</span>
+                <span>読 = {t('Đọc hiểu', 'Reading')}</span>
+                <span>聴 = {t('Nghe hiểu', 'Listening')}</span>
+              </div>
               <div className="grid grid-cols-5 sm:grid-cols-6 gap-1.5">
                 {questions.map((q, idx) => {
                   const selected = idx === activeIdx;
                   const answered = typeof answers[q.id] === 'number';
                   const isCorrect = answered && answers[q.id] === q.correctIdx;
                   const isFlagged = Boolean(flaggedIds[q.id]);
+                  const kindTag =
+                    q.kind === 'reading'
+                      ? '読'
+                      : q.kind === 'listening'
+                        ? '聴'
+                        : q.kind === 'grammar'
+                          ? '文'
+                          : '語';
 
                   let chipCls = 'bg-surface-container-low border-on-surface/12 text-on-surface-variant';
-                  let marker = '';
+                  let marker = kindTag;
                   if (examDone) {
                     if (isCorrect) {
                       chipCls = 'bg-tertiary-fixed/60 border-tertiary/30 text-tertiary';
@@ -1004,17 +1074,18 @@ export function ExamCenterView() {
                     <button
                       key={q.id}
                       type="button"
-                      onClick={() => setActiveIdx(idx)}
+                      onClick={() => {
+                        stopSpeaking();
+                        setActiveIdx(idx);
+                      }}
                       className={`h-8 px-1 rounded-sm font-mono text-[11px] font-bold transition-all cursor-pointer tabular-nums flex items-center justify-center gap-0.5 border ${
                         selected ? 'ring-2 ring-on-surface ring-offset-1 ' : ''
                       }${chipCls}`}
                     >
                       <span>{idx + 1}</span>
-                      {marker && (
-                        <span className="text-[9px] opacity-85" aria-hidden="true">
-                          {marker}
-                        </span>
-                      )}
+                      <span className="text-[9px] opacity-80" aria-hidden="true">
+                        {marker}
+                      </span>
                     </button>
                   );
                 })}
@@ -1028,7 +1099,7 @@ export function ExamCenterView() {
               <div className="py-16 flex items-center justify-center gap-2 text-sm text-outline">
                 <Loader2 className="w-4 h-4 animate-spin text-primary" />
                 <span>
-                  {t('Đang tạo bộ đề JLPT N5 động...', 'Generating dynamic JLPT N5 exam set...')}
+                  {t('Đang tạo bộ đề JLPT động...', 'Generating dynamic JLPT exam set...')}
                 </span>
               </div>
             ) : (
@@ -1083,12 +1154,132 @@ export function ExamCenterView() {
                   </div>
                 </div>
 
+                {/* Dokkai Reading Passage Box */}
+                {activeQuestion.kind === 'reading' &&
+                  activeQuestion.passageLines &&
+                  activeQuestion.passageLines.length > 0 && (
+                    <div className="p-4 rounded-md bg-surface-container border border-on-surface/12 space-y-2.5">
+                      <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-secondary font-bold">
+                        <span className="inline-flex items-center gap-1.5">
+                          <BookOpen className="w-3.5 h-3.5" />
+                          <span>
+                            {isVi
+                              ? activeQuestion.passageTitleVi || activeQuestion.passageTitle
+                              : activeQuestion.passageTitle}
+                          </span>
+                        </span>
+                        <span className="text-[10px] text-outline uppercase">
+                          {t('Bài đọc JLPT N5', 'Dokkai Passage')}
+                        </span>
+                      </div>
+                      <div className="space-y-1.5 font-serif text-base leading-relaxed text-on-surface">
+                        {activeQuestion.passageLines.map((line, lineIdx) => (
+                          <p key={lineIdx}>{line.plain}</p>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                {/* Choukai Listening Audio Box */}
+                {activeQuestion.kind === 'listening' && activeQuestion.audioText && (
+                  <div className="p-4 rounded-md bg-secondary-fixed/20 border border-secondary/30 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 text-xs font-bold text-secondary">
+                        <Headphones className="w-4 h-4" />
+                        <span>
+                          {t('Phần Nghe hiểu (聴解)', 'Choukai Listening Audio')} ·{' '}
+                          {activeQuestion.audioSpeaker}
+                        </span>
+                      </div>
+                      <span className="text-[11px] font-mono text-outline tabular-nums">
+                        {examDone
+                          ? t('Mở khóa nghe không giới hạn', 'Unlimited replay unlocked')
+                          : t(
+                              `Lượt nghe: ${listeningPlays[activeQuestion.id] ?? 0}/${activeQuestion.maxReplays ?? 2}`,
+                              `Replays: ${listeningPlays[activeQuestion.id] ?? 0}/${activeQuestion.maxReplays ?? 2}`
+                            )}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-3">
+                      {speakingText === activeQuestion.audioText ? (
+                        <button
+                          type="button"
+                          onClick={stopSpeaking}
+                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-error text-on-error text-xs font-semibold cursor-pointer"
+                        >
+                          <Square className="w-3.5 h-3.5 fill-current" />
+                          <span>{t('Dừng phát âm', 'Stop Audio')}</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={
+                            (!examRunning && !examDone) ||
+                            (!examDone &&
+                              (listeningPlays[activeQuestion.id] ?? 0) >=
+                                (activeQuestion.maxReplays ?? 2))
+                          }
+                          onClick={() => {
+                            if (!examDone) {
+                              setListeningPlays((prev) => ({
+                                ...prev,
+                                [activeQuestion.id]: (prev[activeQuestion.id] ?? 0) + 1,
+                              }));
+                            }
+                            speakJapanese(
+                              activeQuestion.audioText ?? '',
+                              undefined,
+                              activeQuestion.audioUrl
+                            );
+                          }}
+                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-secondary text-on-secondary text-xs font-semibold hover:opacity-95 disabled:opacity-45 cursor-pointer"
+                        >
+                          <Volume2 className="w-4 h-4" />
+                          <span>{t('Nghe đoạn hội thoại', 'Play Listening Clip')}</span>
+                        </button>
+                      )}
+                      {!examRunning && !examDone && (
+                        <span className="text-[11px] text-outline">
+                          {t(
+                            'Bắt đầu làm bài để mở phát audio câu nghe.',
+                            'Start the exam timer to play listening audio.'
+                          )}
+                        </span>
+                      )}
+                    </div>
+
+                    {examDone && (
+                      <div className="p-3 rounded-sm bg-surface-container-lowest border border-on-surface/10 space-y-1">
+                        <div className="text-[10px] font-mono uppercase text-outline">
+                          {t('Nội dung audio (Script)', 'Audio Transcript')}
+                        </div>
+                        <div className="font-serif text-sm font-bold text-on-surface">
+                          {activeQuestion.audioText}
+                        </div>
+                        {activeQuestion.audioRomaji && (
+                          <div className="text-[11px] font-mono text-outline">
+                            {activeQuestion.audioRomaji}
+                          </div>
+                        )}
+                        <div className="text-xs text-on-surface-variant">
+                          {isVi ? activeQuestion.audioVi : activeQuestion.audioEn}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 <div className="p-4 rounded-md bg-surface-container-low border border-outline-variant/20 space-y-1.5">
                   <div className="font-serif text-xl font-bold text-on-surface leading-relaxed">
-                    {activeQuestion.prompt}
+                    {isVi && activeQuestion.promptVi && activeQuestion.kind === 'reading'
+                      ? activeQuestion.promptVi
+                      : activeQuestion.prompt}
                   </div>
                   <div className="text-xs text-on-surface-variant">
-                    {activeQuestion.promptEn}
+                    {isVi && activeQuestion.promptVi && activeQuestion.kind !== 'reading'
+                      ? activeQuestion.promptVi
+                      : activeQuestion.promptEn}
                   </div>
                 </div>
 
@@ -1155,7 +1346,10 @@ export function ExamCenterView() {
                   <button
                     type="button"
                     disabled={activeIdx === 0}
-                    onClick={() => setActiveIdx((i) => Math.max(0, i - 1))}
+                    onClick={() => {
+                      stopSpeaking();
+                      setActiveIdx((i) => Math.max(0, i - 1));
+                    }}
                     className="px-3 py-1.5 rounded-md bg-surface-container-low border border-on-surface/10 text-xs font-semibold text-on-surface disabled:opacity-40 cursor-pointer"
                   >
                     {t('← Câu trước', '← Prev Question')}
@@ -1163,7 +1357,10 @@ export function ExamCenterView() {
                   <button
                     type="button"
                     disabled={activeIdx + 1 >= questions.length}
-                    onClick={() => setActiveIdx((i) => Math.min(questions.length - 1, i + 1))}
+                    onClick={() => {
+                      stopSpeaking();
+                      setActiveIdx((i) => Math.min(questions.length - 1, i + 1));
+                    }}
                     className="px-3 py-1.5 rounded-md bg-secondary text-on-secondary text-xs font-semibold disabled:opacity-40 cursor-pointer"
                   >
                     {t('Câu tiếp →', 'Next Question →')}
@@ -1174,7 +1371,11 @@ export function ExamCenterView() {
                   <div className="p-4 rounded-md bg-secondary-fixed/25 border border-secondary/20 space-y-3">
                     <div className="flex items-start gap-2 text-xs text-on-surface leading-relaxed">
                       <AlertCircle className="w-4 h-4 text-secondary shrink-0 mt-0.5" />
-                      <span>{activeQuestion.explanation}</span>
+                      <span>
+                        {isVi && activeQuestion.explanationVi
+                          ? activeQuestion.explanationVi
+                          : activeQuestion.explanation}
+                      </span>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                       <button
@@ -1182,10 +1383,10 @@ export function ExamCenterView() {
                         onClick={() =>
                           addSrsCard({
                             sourceId: activeQuestion.id,
-                            front: activeQuestion.prompt,
+                            front: activeQuestion.audioText || activeQuestion.prompt,
                             reading: activeQuestion.options[activeQuestion.correctIdx] ?? '',
                             meaning: activeQuestion.promptEn,
-                            jlpt: 'N5',
+                            jlpt: activeQuestion.lesson <= 25 ? 'N5' : 'N4',
                             context: activeQuestion.explanation,
                             lesson: activeQuestion.lesson,
                             kind: activeQuestion.kind === 'grammar' ? 'grammar' : 'vocab',

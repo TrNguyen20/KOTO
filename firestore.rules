@@ -258,13 +258,13 @@ service cloud.firestore {
       data.uid == userId &&
       data.jlpt in ['N5', 'N4', 'N3', 'N2', 'N1'] &&
       data.mode in ['mock', 'sprint'] &&
-      data.scope in ['all-n5', 'studied-only'] &&
+      data.scope in ['all-n5', 'studied-only', 'n4-unit6', 'all-available'] &&
       data.correctCount is number && data.correctCount >= 0 && data.correctCount <= 200 &&
       data.totalQuestions is number && data.totalQuestions >= 1 && data.totalQuestions <= 200 &&
       data.percentage is number && data.percentage >= 0 && data.percentage <= 100 &&
       data.scaledScore is number && data.scaledScore >= 0 && data.scaledScore <= 180 &&
       data.durationSec is number && data.durationSec >= 0 && data.durationSec <= 14400 &&
-      data.topicStats is map && data.topicStats.keys().size() <= 10 &&
+      data.topicStats is map && data.topicStats.keys().size() <= 60 &&
       data.missedQuestionIds is list && data.missedQuestionIds.size() <= 100 &&
       (data.missedQuestionIds.size() == 0 || data.missedQuestionIds[0] is string) &&
       data.createdAt is timestamp;
@@ -320,6 +320,58 @@ service cloud.firestore {
       data.avgNaturalness is number && data.avgNaturalness >= 0 && data.avgNaturalness <= 100 &&
       data.createdAt is timestamp &&
       data.updatedAt is timestamp;
+    }
+
+    function isValidWritingSubmission(data, userId, submissionId) {
+      return data.keys().hasAll([
+        'id',
+        'uid',
+        'lessonNumber',
+        'promptId',
+        'promptTitle',
+        'submissionText',
+        'correctedJapanese',
+        'romaji',
+        'naturalnessScore',
+        'targetGrammarUsed',
+        'grammarCheckNote',
+        'feedback',
+        'keyTakeaway',
+        'uiLocale',
+        'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id',
+        'uid',
+        'lessonNumber',
+        'promptId',
+        'promptTitle',
+        'submissionText',
+        'correctedJapanese',
+        'romaji',
+        'naturalnessScore',
+        'targetGrammarUsed',
+        'grammarCheckNote',
+        'feedback',
+        'keyTakeaway',
+        'uiLocale',
+        'createdAt'
+      ]) &&
+      data.id == submissionId &&
+      data.uid == userId &&
+      data.lessonNumber is number && data.lessonNumber >= 1 && data.lessonNumber <= 50 &&
+      data.promptId is string && data.promptId.size() >= 1 && data.promptId.size() <= 64 &&
+      data.promptTitle is string && data.promptTitle.size() >= 1 && data.promptTitle.size() <= 180 &&
+      data.submissionText is string && data.submissionText.size() >= 1 && data.submissionText.size() <= 2000 &&
+      data.correctedJapanese is string && data.correctedJapanese.size() <= 2000 &&
+      data.romaji is string && data.romaji.size() <= 2000 &&
+      data.naturalnessScore is number && data.naturalnessScore >= 0 && data.naturalnessScore <= 100 &&
+      data.targetGrammarUsed is bool &&
+      data.grammarCheckNote is string && data.grammarCheckNote.size() <= 1000 &&
+      data.feedback is string && data.feedback.size() <= 2000 &&
+      data.keyTakeaway is string && data.keyTakeaway.size() <= 600 &&
+      data.uiLocale in ['vi', 'en'] &&
+      data.createdAt is timestamp;
     }
 
     function isValidSheetConfig(data) {
@@ -554,6 +606,21 @@ service cloud.firestore {
 
       allow delete: if isValidId(userId) &&
         isValidId(sessionId) &&
+        (isActiveOwner(userId) || isAdmin());
+    }
+
+    match /users/{userId}/writingSubmissions/{submissionId} {
+      allow get: if isValidId(userId) && isValidId(submissionId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+
+      allow create: if isValidId(userId) &&
+        isValidId(submissionId) &&
+        (isActiveOwner(userId) || isAdmin()) &&
+        isValidWritingSubmission(incoming(), userId, submissionId) &&
+        incoming().createdAt == request.time;
+
+      allow delete: if isValidId(userId) &&
+        isValidId(submissionId) &&
         (isActiveOwner(userId) || isAdmin());
     }
 

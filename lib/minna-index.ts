@@ -394,7 +394,7 @@ export const MINNA_LESSONS_META: MinnaLessonMeta[] = [
     titleVi: 'Bài 26: Nhấn mạnh giải thích (んです)',
     topicTag: 'Nuance · Explanations',
     grammarSummary: ['Plain んです', '〜んですが、〜ていただけませんか', '〜たらいいですか'],
-    status: 'coming-soon',
+    status: 'available',
   },
   {
     lessonNumber: 27,
@@ -405,7 +405,7 @@ export const MINNA_LESSONS_META: MinnaLessonMeta[] = [
     titleVi: 'Bài 27: Động từ thể Khả năng',
     topicTag: 'Capabilities · Visibility & Audibility',
     grammarSummary: ['Potential Verbs (書けます)', '見えます / 聞こえます / できます', 'しか〜ない'],
-    status: 'coming-soon',
+    status: 'available',
   },
   {
     lessonNumber: 28,
@@ -416,7 +416,7 @@ export const MINNA_LESSONS_META: MinnaLessonMeta[] = [
     titleVi: 'Bài 28: Vừa làm vừa (ながら) & Liệt kê lý do (し)',
     topicTag: 'Habits · Simultaneous Actions',
     grammarSummary: ['Vます ながら', 'Vて います (Habit)', '〜し、〜し、それに'],
-    status: 'coming-soon',
+    status: 'available',
   },
   {
     lessonNumber: 29,
@@ -427,7 +427,7 @@ export const MINNA_LESSONS_META: MinnaLessonMeta[] = [
     titleVi: 'Bài 29: Trạng thái kết quả & Hoàn thành (てしまう)',
     topicTag: 'States · Intransitive Results',
     grammarSummary: ['Vて います (Result state)', 'Vて しまいました', 'ありました (Found)'],
-    status: 'coming-soon',
+    status: 'available',
   },
   {
     lessonNumber: 30,
@@ -438,7 +438,7 @@ export const MINNA_LESSONS_META: MinnaLessonMeta[] = [
     titleVi: 'Bài 30: Trạng thái có chủ đích (てある) & Chuẩn bị trước (ておく)',
     topicTag: 'Preparation · Room & Events',
     grammarSummary: ['N が Vて あります', 'Vて おきます', 'まだ Vて います'],
-    status: 'coming-soon',
+    status: 'available',
   },
   {
     lessonNumber: 31,
@@ -661,6 +661,17 @@ export const MINNA_LESSONS_META: MinnaLessonMeta[] = [
     status: 'coming-soon',
   },
 ];
+
+export const AVAILABLE_LESSON_NUMBERS: number[] = MINNA_LESSONS_META.filter(
+  (l) => l.status === 'available'
+).map((l) => l.lessonNumber);
+
+export const AVAILABLE_LESSONS_COUNT = AVAILABLE_LESSON_NUMBERS.length;
+
+export function isLessonAvailable(lessonNumber: number): boolean {
+  const meta = MINNA_LESSONS_META.find((l) => l.lessonNumber === lessonNumber);
+  return meta?.status === 'available';
+}
 
 export function getLessonMeta(lessonNumber: number): MinnaLessonMeta {
   return (

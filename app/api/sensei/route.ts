@@ -94,8 +94,21 @@ export async function POST(req: NextRequest) {
     const isVi = uiLocale === 'vi';
     const explanationLang = isVi ? 'Vietnamese (tiếng Việt tự nhiên, dễ hiểu)' : 'English';
 
-    if (!message || typeof message !== 'string' || !message.trim() || message.length > 4000) {
-      return NextResponse.json({ error: 'Valid message input is required.' }, { status: 400 });
+    const hasValidAudio = typeof audioBase64 === 'string' && audioBase64.length > 64;
+    if (typeof audioBase64 === 'string' && audioBase64.length > 4_500_000) {
+      return NextResponse.json(
+        { error: 'Recorded audio clip exceeds maximum size (keep voice takes under 20s).' },
+        { status: 413 }
+      );
+    }
+
+    const safeMessage = typeof message === 'string' ? message.trim() : '';
+    const canAcceptAudioOnly =
+      hasValidAudio &&
+      (action === 'roleplay' || action === 'tutor' || action === 'pronunciation_evaluate');
+
+    if ((!safeMessage && !canAcceptAudioOnly) || safeMessage.length > 4000) {
+      return NextResponse.json({ error: 'Valid message or voice input is required.' }, { status: 400 });
     }
 
     if (action === 'grammar_ask') {
@@ -283,26 +296,61 @@ export async function POST(req: NextRequest) {
           .join('\n')
       : '';
 
+    const learnerTurnDescriptor = hasValidAudio
+      ? [
+          'The learner responded using their microphone (see attached audio clip).',
+          typeof transcriptHint === 'string' && transcriptHint.trim()
+            ? `Browser SpeechRecognition rough hint (verify against actual audio): "${transcriptHint.trim()}"`
+            : '',
+          safeMessage && safeMessage !== '[voice]'
+            ? `Optional learner note: "${safeMessage}"`
+            : '',
+          'Transcribe accurately in natural Japanese (kanji/kana) what the learner actually spoke into transcribedUserJapanese, evaluate both their spoken grammar/naturalness and clarity, then reply in-character.',
+        ]
+          .filter(Boolean)
+          .join('\n')
+      : `Learner just said (typed): "${safeMessage}"\nSet transcribedUserJapanese to the clean Japanese text the learner entered.`;
+
+    const roleplayPromptText = [
+      scenarioContext,
+      lessonPromptBlock,
+      goalsPromptBlock,
+      `JLPT Level: ${jlptLevel}`,
+      `Register Policy: ${registerPolicy}`,
+      `Explanation Language: ${explanationLang}`,
+      `Recent conversation:\n${historyText}`,
+      learnerTurnDescriptor,
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+
+    const roleplayParts: Array<
+      { inlineData: { mimeType: string; data: string } } | { text: string }
+    > = [];
+    if (hasValidAudio) {
+      roleplayParts.push({
+        inlineData: {
+          mimeType: typeof audioMimeType === 'string' && audioMimeType ? audioMimeType : 'audio/webm',
+          data: audioBase64,
+        },
+      });
+    }
+    roleplayParts.push({ text: roleplayPromptText });
+
     const response = await ai.models.generateContent({
       model: MODEL_NAME,
-      contents: [
-        scenarioContext,
-        lessonPromptBlock,
-        goalsPromptBlock,
-        `JLPT Level: ${jlptLevel}`,
-        `Register Policy: ${registerPolicy}`,
-        `Explanation Language: ${explanationLang}`,
-        `Recent conversation:\n${historyText}`,
-        `Learner just said: "${message}"`,
-      ]
-        .filter(Boolean)
-        .join('\n\n'),
+      contents: { parts: roleplayParts },
       config: {
         systemInstruction: `You are KOTO AI Sensei acting in-character for a Japanese roleplay while providing immediate morphological and sociolinguistic diagnostics on what the learner just said. Respond naturally in Japanese appropriate to the scenario, JLPT level, and the learner's active Minna lesson vocabulary/grammar targets. ALL non-Japanese explanatory fields (replyEnglish translation, pedagogicalHint, pitchAssessment, cultureNote, betterAlternative, suggestedReplies[].en glosses, morphologyTokens[].partOfSpeech & explanation, and mistakeSummary) MUST be written in ${explanationLang}. Check Communicative Goals accurately and return their exact IDs in completedGoalIds when the learner genuinely completes them. Return strictly JSON.`,
         responseMimeType: 'application/json',
         responseSchema: {
           type: Type.OBJECT,
           properties: {
+            transcribedUserJapanese: {
+              type: Type.STRING,
+              description:
+                'Natural Japanese transcription (kanji/kana) of what the learner spoke in audio, or the clean typed Japanese message.',
+            },
             replyJapanese: {
               type: Type.STRING,
               description: 'In-character Japanese reply without furigana markup.',
@@ -376,6 +424,7 @@ export async function POST(req: NextRequest) {
             },
           },
           required: [
+            'transcribedUserJapanese',
             'replyJapanese',
             'replyRomaji',
             'replyEnglish',

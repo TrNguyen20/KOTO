@@ -37,6 +37,7 @@ import {
   UserProgressPayload,
   UserRole,
   WorkspaceSheetConfigRecord,
+  WritingSubmissionRecord,
 } from '@/lib/koto-db-types';
 import { buildDeterministicSrsId, getIsoWeekKey } from '@/lib/koto-srs';
 import { JlptLevel, SRS_REVIEW_CARDS } from '@/lib/koto-data';
@@ -642,17 +643,96 @@ export async function deleteUserSenseiSession(
   }
 }
 
+/* ============================================================================
+ * Writing Submissions Subcollection (users/{uid}/writingSubmissions/{id})
+ * ========================================================================== */
+export async function fetchUserWritingSubmissions(
+  uid: string
+): Promise<WritingSubmissionRecord[]> {
+  try {
+    const q = query(
+      collection(db, 'users', uid, 'writingSubmissions'),
+      where('uid', '==', uid)
+    );
+    const snap = await getDocs(q);
+    const list = snap.docs.map((d) => {
+      const data = d.data() as WritingSubmissionRecord;
+      let createdAtMs = data.createdAtMs ?? 0;
+      const ts = data.createdAt as { toMillis?: () => number } | undefined;
+      if (!createdAtMs && ts && typeof ts.toMillis === 'function') {
+        createdAtMs = ts.toMillis();
+      }
+      return { ...data, createdAtMs };
+    });
+    return list.sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, `users/${uid}/writingSubmissions`);
+  }
+}
+
+export async function saveUserWritingSubmission(
+  uid: string,
+  sub: Omit<WritingSubmissionRecord, 'createdAt' | 'createdAtMs'>
+): Promise<void> {
+  const safeId = sub.id.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 128);
+  const safePayload = {
+    id: safeId,
+    uid,
+    lessonNumber: Math.max(1, Math.min(50, Math.round(sub.lessonNumber || 1))),
+    promptId: String(sub.promptId || 'prompt').slice(0, 64),
+    promptTitle: String(sub.promptTitle || 'Composition').slice(0, 180),
+    submissionText: String(sub.submissionText || '').slice(0, 2000),
+    correctedJapanese: String(sub.correctedJapanese || '').slice(0, 2000),
+    romaji: String(sub.romaji || '').slice(0, 2000),
+    naturalnessScore: Math.max(0, Math.min(100, Math.round(sub.naturalnessScore || 0))),
+    targetGrammarUsed: Boolean(sub.targetGrammarUsed),
+    grammarCheckNote: String(sub.grammarCheckNote || '').slice(0, 1000),
+    feedback: String(sub.feedback || '').slice(0, 2000),
+    keyTakeaway: String(sub.keyTakeaway || '').slice(0, 600),
+    uiLocale: sub.uiLocale === 'en' ? 'en' : 'vi',
+    createdAt: serverTimestamp(),
+  };
+
+  try {
+    await setDoc(doc(db, 'users', uid, 'writingSubmissions', safeId), safePayload);
+  } catch (err) {
+    handleFirestoreError(
+      err,
+      OperationType.CREATE,
+      `users/${uid}/writingSubmissions/${safeId}`
+    );
+  }
+}
+
+export async function deleteUserWritingSubmission(
+  uid: string,
+  submissionId: string
+): Promise<void> {
+  const safeId = submissionId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 128);
+  try {
+    await deleteDoc(doc(db, 'users', uid, 'writingSubmissions', safeId));
+  } catch (err) {
+    handleFirestoreError(
+      err,
+      OperationType.DELETE,
+      `users/${uid}/writingSubmissions/${safeId}`
+    );
+  }
+}
+
 export async function clearUserSubcollectionsForReset(uid: string): Promise<void> {
   try {
-    const [srsSnap, examSnap, senseiSnap] = await Promise.all([
+    const [srsSnap, examSnap, senseiSnap, writingSnap] = await Promise.all([
       getDocs(query(collection(db, 'users', uid, 'srsCards'), where('uid', '==', uid))),
       getDocs(query(collection(db, 'users', uid, 'examAttempts'), where('uid', '==', uid))),
       getDocs(query(collection(db, 'users', uid, 'senseiSessions'), where('uid', '==', uid))),
+      getDocs(query(collection(db, 'users', uid, 'writingSubmissions'), where('uid', '==', uid))),
     ]);
     const refs = [
       ...srsSnap.docs.map((d) => d.ref),
       ...examSnap.docs.map((d) => d.ref),
       ...senseiSnap.docs.map((d) => d.ref),
+      ...writingSnap.docs.map((d) => d.ref),
     ];
     for (let i = 0; i < refs.length; i += 400) {
       const batch = writeBatch(db);
@@ -800,7 +880,7 @@ export async function saveAdminSheetConfig(
 function sanitizeCustomVocabList(list: CustomVocabOverride[]): CustomVocabOverride[] {
   return (list ?? []).slice(0, 300).map((item) => ({
     id: String(item.id || 'custom-v').slice(0, 80),
-    lesson: Math.max(1, Math.min(25, Math.round(Number(item.lesson) || 1))),
+    lesson: Math.max(1, Math.min(50, Math.round(Number(item.lesson) || 1))),
     word: String(item.word || '').slice(0, 120),
     reading: String(item.reading || '').slice(0, 160),
     romaji: String(item.romaji || '').slice(0, 160),
@@ -820,7 +900,7 @@ function sanitizeCustomDrillList(list: CustomDrillOverride[]): CustomDrillOverri
     const safeIdx = Math.max(0, Math.min(Math.max(0, options.length - 1), Math.round(Number(item.correctIdx) || 0)));
     return {
       id: String(item.id || 'custom-d').slice(0, 80),
-      lesson: Math.max(1, Math.min(25, Math.round(Number(item.lesson) || 1))),
+      lesson: Math.max(1, Math.min(50, Math.round(Number(item.lesson) || 1))),
       prompt: String(item.prompt || '').slice(0, 320),
       en: String(item.en || '').slice(0, 320),
       options,

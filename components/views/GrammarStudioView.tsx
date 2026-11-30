@@ -21,8 +21,9 @@ import { RubyText } from '@/components/RubyText';
 import { useMinnaLesson } from '@/hooks/use-minna-lesson';
 import { LessonSwitcherBar } from '@/components/LessonSwitcherBar';
 import { postSenseiApi } from '@/lib/sensei-client';
+import { ConjugationDrillLab } from '@/components/ConjugationDrillLab';
 
-type GrammarScope = 'minna' | 'core';
+type GrammarScope = 'minna' | 'conjugation' | 'core';
 
 export function GrammarStudioView() {
   const {
@@ -155,7 +156,7 @@ export function GrammarStudioView() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <div className="flex gap-1 p-1 rounded-md bg-surface-container border border-on-surface/10">
+          <div className="flex flex-wrap gap-1 p-1 rounded-md bg-surface-container border border-on-surface/10">
             <button
               type="button"
               onClick={() => {
@@ -168,7 +169,21 @@ export function GrammarStudioView() {
                   : 'text-on-surface-variant border-transparent'
               }`}
             >
-              {t('Bài Minna (L01–25)', 'Minna Lesson (L01–25)')}
+              {t('Bài Minna (L01–30)', 'Minna Lesson (L01–30)')}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setUserScope('conjugation');
+                setOverriddenCoreForId(selectedGrammarId);
+              }}
+              className={`px-3 py-1.5 rounded-sm text-xs font-semibold cursor-pointer border whitespace-nowrap ${
+                scope === 'conjugation'
+                  ? 'bg-primary text-on-primary border-primary'
+                  : 'text-on-surface-variant border-transparent'
+              }`}
+            >
+              {t('Dojo Chia thể & Trợ từ', 'Conjugation & Particle Dojo')}
             </button>
             <button
               type="button"
@@ -199,23 +214,27 @@ export function GrammarStudioView() {
             </div>
           )}
 
-          <button
-            type="button"
-            onClick={() => setSideBySide((s) => !s)}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold border cursor-pointer transition-colors ${
-              sideBySide
-                ? 'bg-secondary text-on-secondary border-secondary'
-                : 'bg-surface-container-lowest text-on-surface border-outline-variant/30'
-            }`}
-          >
-            <Columns2 className="w-3.5 h-3.5" />
-            <span>{t('So sánh song song', 'Side-by-Side')}</span>
-          </button>
+          {scope !== 'conjugation' && (
+            <button
+              type="button"
+              onClick={() => setSideBySide((s) => !s)}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold border cursor-pointer transition-colors whitespace-nowrap ${
+                sideBySide
+                  ? 'bg-secondary text-on-secondary border-secondary'
+                  : 'bg-surface-container-lowest text-on-surface border-outline-variant/30'
+              }`}
+            >
+              <Columns2 className="w-3.5 h-3.5" />
+              <span>{t('So sánh song song', 'Side-by-Side')}</span>
+            </button>
+          )}
         </div>
       </div>
 
-      {/* Minna Lesson Mode */}
-      {scope === 'minna' ? (
+      {/* Conjugation Drill Lab */}
+      {scope === 'conjugation' ? (
+        <ConjugationDrillLab />
+      ) : scope === 'minna' ? (
         <div className="space-y-5">
           <LessonSwitcherBar showSkillLinks showCompleteToggle={false} />
 
@@ -226,8 +245,8 @@ export function GrammarStudioView() {
               </div>
               <p className="text-sm text-on-surface-variant">
                 {t(
-                  `Gói ngữ pháp đầy đủ cho Bài ${meta.lessonNumber} (${meta.titleJp}) đang được chuẩn bị cho Chặng 2. Các mẫu trọng tâm: ${meta.grammarSummary.join(' · ')}.`,
-                  `Full grammar packs for Lesson ${meta.lessonNumber} (${meta.titleJp}) are queued for Milestone 2. Target formulas: ${meta.grammarSummary.join(' · ')}.`
+                  `Gói ngữ pháp cho Bài ${meta.lessonNumber} (${meta.titleJp}) nằm trong các đợt mở rộng N4 tiếp theo (Unit 7–10). Các mẫu trọng tâm: ${meta.grammarSummary.join(' · ')}. Hiện Bài 01–30 đã sẵn sàng.`,
+                  `Full grammar packs for Lesson ${meta.lessonNumber} (${meta.titleJp}) are queued in Units 7–10. Target formulas: ${meta.grammarSummary.join(' · ')}. Lessons 01–30 are live now.`
                 )}
               </p>
             </div>

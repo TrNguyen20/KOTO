@@ -120,7 +120,11 @@ export function LessonSwitcherBar({
         <div className="flex flex-wrap items-center justify-between lg:justify-end gap-2.5">
           <div className="text-xs text-outline font-mono tabular-nums">
             Minna {meta.jlpt === 'N5' ? 'I' : 'II'} · {t('Chương', 'Unit')} {String(meta.unitNumber).padStart(2, '0')} ·{' '}
-            <span className="text-on-surface font-semibold">{completedLessons.length}/25 N5</span>
+            <span className="text-on-surface font-semibold">
+              {meta.jlpt === 'N4'
+                ? `${completedLessons.filter((n) => n >= 26 && n <= 50).length}/25 N4`
+                : `${completedLessons.filter((n) => n >= 1 && n <= 25).length}/25 N5`}
+            </span>
           </div>
 
           {meta.status === 'available' && (

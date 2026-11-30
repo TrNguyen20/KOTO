@@ -1,11 +1,14 @@
 'use client';
 
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import { motion } from 'motion/react';
 import {
   Sparkles,
   Volume2,
+  VolumeX,
+  Mic,
+  Square,
   Send,
   CheckCircle2,
   Circle,
@@ -34,6 +37,49 @@ interface MorphToken {
   reading: string;
   partOfSpeech: string;
   explanation: string;
+}
+
+interface VoiceSpeechRecognitionEvent {
+  results: ArrayLike<{ 0: { transcript: string } }>;
+}
+
+interface VoiceSpeechRecognition {
+  lang: string;
+  interimResults: boolean;
+  continuous: boolean;
+  onresult: ((e: VoiceSpeechRecognitionEvent) => void) | null;
+  onerror: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+}
+
+interface VoicePayload {
+  audioBase64: string;
+  audioMimeType: string;
+  transcriptHint: string;
+  localAudioUrl?: string;
+}
+
+function getVoiceSpeechRecognitionCtor(): (new () => VoiceSpeechRecognition) | null {
+  if (typeof window === 'undefined') return null;
+  const win = window as unknown as {
+    SpeechRecognition?: new () => VoiceSpeechRecognition;
+    webkitSpeechRecognition?: new () => VoiceSpeechRecognition;
+  };
+  return win.SpeechRecognition ?? win.webkitSpeechRecognition ?? null;
+}
+
+function voiceBlobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const res = typeof reader.result === 'string' ? reader.result : '';
+      const commaIdx = res.indexOf(',');
+      resolve(commaIdx >= 0 ? res.slice(commaIdx + 1) : res);
+    };
+    reader.onerror = () => reject(new Error('Failed to encode audio blob'));
+    reader.readAsDataURL(blob);
+  });
 }
 
 const DEFAULT_MORPH_TOKENS: { vi: MorphToken[]; en: MorphToken[] } = {
@@ -134,7 +180,9 @@ export function AiSenseiTutorView() {
     activeLessonNumber,
     uiLocale,
     t,
+    audioEnabled,
     speakJapanese,
+    stopSpeaking,
     openGrammar,
     setRoute,
     showToast,
@@ -291,8 +339,74 @@ export function AiSenseiTutorView() {
   const [loading, setLoading] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
   const [lastFailedMessage, setLastFailedMessage] = useState<string | null>(null);
+  const [lastFailedVoicePayload, setLastFailedVoicePayload] = useState<VoicePayload | null>(null);
   const [counterQuizIdx, setCounterQuizIdx] = useState<number | null>(null);
   const turnSeqRef = useRef(1);
+
+  // Voice-First controls (Hold-to-Talk Push-to-Talk + Auto-Speak Sensei)
+  const [autoSpeakSensei, setAutoSpeakSensei] = useState(true);
+  const [isRecordingVoice, setIsRecordingVoice] = useState(false);
+  const [isPttCancelled, setIsPttCancelled] = useState(false);
+  const [voiceDurationSec, setVoiceDurationSec] = useState(0);
+  const [voiceLevels, setVoiceLevels] = useState<number[]>([18, 26, 20, 32, 24, 28, 18, 22]);
+  const [liveVoiceTranscript, setLiveVoiceTranscript] = useState('');
+  const [voiceError, setVoiceError] = useState<string | null>(null);
+  const [ephemeralVoiceUrls, setEphemeralVoiceUrls] = useState<Record<string, string>>({});
+
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const chunksRef = useRef<BlobPart[]>([]);
+  const speechRecRef = useRef<VoiceSpeechRecognition | null>(null);
+  const transcriptRef = useRef('');
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const meterTimerRef = useRef<number | null>(null);
+  const startMsRef = useRef(0);
+  const userAudioPlayerRef = useRef<HTMLAudioElement | null>(null);
+  const createdBlobUrlsRef = useRef<string[]>([]);
+  const pttActiveRef = useRef(false);
+  const pttCancelledRef = useRef(false);
+  const pttStartYRef = useRef(0);
+  const pttPointerIdRef = useRef<number | null>(null);
+  const spaceHoldActiveRef = useRef(false);
+  const sendMessageRef = useRef<
+    (textToSend: string, isRetry?: boolean, voicePayload?: VoicePayload) => Promise<void>
+  >(async () => {});
+  const startVoiceRef = useRef<() => Promise<void>>(async () => {});
+  const stopVoiceRef = useRef<(cancel?: boolean) => void>(() => {});
+
+  const cleanupVoiceCapture = useCallback(() => {
+    if (meterTimerRef.current !== null) {
+      window.clearInterval(meterTimerRef.current);
+      meterTimerRef.current = null;
+    }
+    if (speechRecRef.current) {
+      try {
+        speechRecRef.current.stop();
+      } catch {
+        // Ignore stop errors
+      }
+      speechRecRef.current = null;
+    }
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((tr) => tr.stop());
+      streamRef.current = null;
+    }
+    if (audioCtxRef.current) {
+      void audioCtxRef.current.close().catch(() => {});
+      audioCtxRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    const urlsToRevoke = createdBlobUrlsRef.current;
+    return () => {
+      cleanupVoiceCapture();
+      if (userAudioPlayerRef.current) {
+        userAudioPlayerRef.current.pause();
+      }
+      urlsToRevoke.forEach((url) => URL.revokeObjectURL(url));
+    };
+  }, [cleanupVoiceCapture]);
 
   const turns: SenseiTurnRecord[] =
     turnsByScenario[activeScenario.id] ?? (activeScenario.initialTurns as SenseiTurnRecord[]);
@@ -387,11 +501,18 @@ export function AiSenseiTutorView() {
     );
   };
 
-  const sendMessage = async (textToSend: string, isRetry = false) => {
-    const clean = textToSend.trim();
-    if (!clean || loading) return;
+  const sendMessage = async (
+    textToSend: string,
+    isRetry = false,
+    voicePayload?: VoicePayload
+  ) => {
+    const rawTrimmed = textToSend.trim();
+    const hasAudio = Boolean(voicePayload?.audioBase64);
+    const clean = rawTrimmed || (hasAudio ? voicePayload?.transcriptHint?.trim() || '[voice]' : '');
+    if ((!clean && !hasAudio) || loading) return;
 
     setApiError(null);
+    setVoiceError(null);
     const nowTime = new Date().toLocaleTimeString([], {
       hour: '2-digit',
       minute: '2-digit',
@@ -411,6 +532,11 @@ export function AiSenseiTutorView() {
       text: turnItem.japanese,
     }));
 
+    const displayUserText =
+      hasAudio && clean === '[voice]'
+        ? t('🎙 Đang nhận diện giọng nói tiếng Nhật...', '🎙 Transcribing spoken Japanese...')
+        : clean;
+
     let updatedPreTurns = baseTurns;
     if (!isRetry) {
       const userSeq = turnSeqRef.current++;
@@ -421,11 +547,16 @@ export function AiSenseiTutorView() {
         role: 'user',
         senderName: `客 · ${learnerName}`,
         time: nowTime,
-        japanese: clean,
-        segments: [{ text: clean }],
+        japanese: displayUserText,
+        segments: [{ text: displayUserText }],
         romaji: '',
         english: '',
       };
+
+      if (voicePayload?.localAudioUrl) {
+        const audioUrl = voicePayload.localAudioUrl;
+        setEphemeralVoiceUrls((prev) => ({ ...prev, [targetUserTurnId]: audioUrl }));
+      }
 
       updatedPreTurns = [...baseTurns, userTurn];
       setTurnsByScenario((prev) => ({
@@ -439,6 +570,7 @@ export function AiSenseiTutorView() {
     }
 
     setLastFailedMessage(null);
+    setLastFailedVoicePayload(null);
     setLoading(true);
 
     try {
@@ -464,6 +596,7 @@ export function AiSenseiTutorView() {
       }));
 
       const { ok, data } = await postSenseiApi<{
+        transcribedUserJapanese?: string;
         replyJapanese: string;
         replyRomaji: string;
         replyEnglish: string;
@@ -480,6 +613,13 @@ export function AiSenseiTutorView() {
         {
           action: 'roleplay',
           message: clean,
+          ...(voicePayload
+            ? {
+                audioBase64: voicePayload.audioBase64,
+                audioMimeType: voicePayload.audioMimeType,
+                transcriptHint: voicePayload.transcriptHint,
+              }
+            : {}),
           jlptLevel: activeJlpt,
           registerPolicy,
           uiLocale,
@@ -502,12 +642,19 @@ export function AiSenseiTutorView() {
             t('AI Sensei không thể xử lý lượt thoại này.', 'AI Sensei could not process that turn.')
         );
         setLastFailedMessage(clean);
+        setLastFailedVoicePayload(voicePayload ?? null);
         return;
       }
 
       const senseiSeq = turnSeqRef.current++;
       const mistakeLine =
         typeof data.mistakeSummary === 'string' ? data.mistakeSummary.trim() : '';
+      const resolvedUserJapanese =
+        typeof data.transcribedUserJapanese === 'string' &&
+        data.transcribedUserJapanese.trim() &&
+        data.transcribedUserJapanese.trim() !== '[voice]'
+          ? data.transcribedUserJapanese.trim()
+          : undefined;
 
       const senseiTurn: SenseiTurnRecord = {
         id: `sensei-${senseiSeq}`,
@@ -523,16 +670,19 @@ export function AiSenseiTutorView() {
       };
 
       const finalTurns: SenseiTurnRecord[] = [
-        ...updatedPreTurns.map((item) =>
-          item.id === targetUserTurnId
-            ? {
-                ...item,
-                naturalnessScore: data.naturalnessScore,
-                pitchNote: data.pitchAssessment,
-                ...(mistakeLine ? { mistakeSummary: mistakeLine } : {}),
-              }
-            : item
-        ),
+        ...updatedPreTurns.map((item) => {
+          if (item.id !== targetUserTurnId) return item;
+          const finalText = resolvedUserJapanese ?? item.japanese;
+          return {
+            ...item,
+            japanese: finalText,
+            segments: [{ text: finalText }],
+            naturalnessScore: data.naturalnessScore,
+            pitchNote: data.pitchAssessment,
+            ...(hasAudio ? { verifiedTag: t('Giọng nói', 'Voice') } : {}),
+            ...(mistakeLine ? { mistakeSummary: mistakeLine } : {}),
+          };
+        }),
         senseiTurn,
       ];
 
@@ -540,6 +690,11 @@ export function AiSenseiTutorView() {
         ...prev,
         [activeScenario.id]: finalTurns,
       }));
+
+      // Auto-speak Sensei reply in Voice-First mode
+      if (autoSpeakSensei && audioEnabled && data.replyJapanese) {
+        speakJapanese(data.replyJapanese);
+      }
 
       // Merge newly completed goal IDs
       const validGoalIds = new Set(activeScenario.goals.map((g) => g.id));
@@ -610,9 +765,342 @@ export function AiSenseiTutorView() {
         )
       );
       setLastFailedMessage(clean);
+      setLastFailedVoicePayload(voicePayload ?? null);
     } finally {
       setLoading(false);
     }
+  };
+
+  useEffect(() => {
+    sendMessageRef.current = sendMessage;
+  });
+
+  const startVoiceRecording = async () => {
+    if (isRecordingVoice || loading) return;
+    stopSpeaking();
+    setVoiceError(null);
+    setApiError(null);
+    setLiveVoiceTranscript('');
+    transcriptRef.current = '';
+    setVoiceDurationSec(0);
+
+    if (
+      typeof navigator === 'undefined' ||
+      !navigator.mediaDevices ||
+      !navigator.mediaDevices.getUserMedia
+    ) {
+      pttActiveRef.current = false;
+      setVoiceError(
+        t(
+          'Trình duyệt không hỗ trợ micro. Hãy gõ câu trả lời tiếng Nhật vào ô bên dưới.',
+          'Microphone capture is unavailable here. Type your Japanese reply below.'
+        )
+      );
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      // Guard against user releasing Push-to-Talk before mic permission/stream resolves
+      if (!pttActiveRef.current || pttCancelledRef.current) {
+        stream.getTracks().forEach((tr) => tr.stop());
+        setIsRecordingVoice(false);
+        setIsPttCancelled(false);
+        return;
+      }
+
+      streamRef.current = stream;
+      chunksRef.current = [];
+      startMsRef.current = Date.now();
+
+      const preferredTypes = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'];
+      const supportedType =
+        typeof MediaRecorder !== 'undefined'
+          ? preferredTypes.find((type) => MediaRecorder.isTypeSupported(type))
+          : undefined;
+
+      const recorder = supportedType
+        ? new MediaRecorder(stream, { mimeType: supportedType })
+        : new MediaRecorder(stream);
+      recorderRef.current = recorder;
+
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) {
+          chunksRef.current.push(ev.data);
+        }
+      };
+
+      recorder.onstop = async () => {
+        setIsRecordingVoice(false);
+        const wasCancelled = pttCancelledRef.current;
+        pttCancelledRef.current = false;
+        setIsPttCancelled(false);
+
+        const rawMime = recorder.mimeType || 'audio/webm';
+        const semi = rawMime.indexOf(';');
+        const cleanMime = semi !== -1 ? rawMime.slice(0, semi) : rawMime;
+        const blob = new Blob(chunksRef.current, { type: rawMime });
+        cleanupVoiceCapture();
+
+        if (wasCancelled) {
+          showToast(t('Đã hủy lượt ghi âm.', 'Voice recording cancelled.'));
+          return;
+        }
+
+        const heldMs = Date.now() - startMsRef.current;
+        const capturedHint = transcriptRef.current.trim();
+        if (heldMs < 240 && !capturedHint) {
+          setVoiceError(
+            t(
+              'Hãy nhấn giữ nút Mic và nói tiếng Nhật (tối thiểu ~0.3 giây), rồi thả tay để gửi.',
+              'Hold down the Mic button while speaking Japanese, then release to send.'
+            )
+          );
+          return;
+        }
+
+        if (blob.size <= 0 && !capturedHint) {
+          setVoiceError(
+            t(
+              'Chưa thu được âm thanh. Hãy giữ nút Mic lâu hơn một chút.',
+              'No audio detected. Please hold the Mic button slightly longer.'
+            )
+          );
+          return;
+        }
+
+        if (blob.size > 3_000_000) {
+          setVoiceError(
+            t('Đoạn ghi âm vượt quá 3MB (tối đa 20 giây). Vui lòng nói ngắn gọn hơn.', 'Recording exceeds 3MB (max 20s).')
+          );
+          return;
+        }
+
+        try {
+          const localAudioUrl = URL.createObjectURL(blob);
+          createdBlobUrlsRef.current.push(localAudioUrl);
+          const audioBase64 = await voiceBlobToBase64(blob);
+          await sendMessageRef.current(capturedHint || '[voice]', false, {
+            audioBase64,
+            audioMimeType: cleanMime,
+            transcriptHint: capturedHint,
+            localAudioUrl,
+          });
+        } catch {
+          setVoiceError(
+            t('Không thể xử lý tệp âm thanh vừa ghi.', 'Failed to process recorded voice clip.')
+          );
+        }
+      };
+
+      try {
+        const AudioCtx =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        if (AudioCtx) {
+          const ctx = new AudioCtx();
+          audioCtxRef.current = ctx;
+          const src = ctx.createMediaStreamSource(stream);
+          const analyser = ctx.createAnalyser();
+          analyser.fftSize = 32;
+          src.connect(analyser);
+          const dataArray = new Uint8Array(analyser.frequencyBinCount);
+          meterTimerRef.current = window.setInterval(() => {
+            analyser.getByteFrequencyData(dataArray);
+            const bars = Array.from({ length: 8 }, (_, idx) => {
+              const val = dataArray[idx % dataArray.length] ?? 0;
+              return Math.max(14, Math.min(100, Math.round((val / 255) * 100)));
+            });
+            setVoiceLevels(bars);
+            const elapsed = Math.round((Date.now() - startMsRef.current) / 1000);
+            setVoiceDurationSec(elapsed);
+            if (elapsed >= 20 && recorder.state === 'recording') {
+              pttActiveRef.current = false;
+              recorder.stop();
+            }
+          }, 110);
+        }
+      } catch {
+        meterTimerRef.current = window.setInterval(() => {
+          const elapsed = Math.round((Date.now() - startMsRef.current) / 1000);
+          setVoiceDurationSec(elapsed);
+          if (elapsed >= 20 && recorder.state === 'recording') {
+            pttActiveRef.current = false;
+            recorder.stop();
+          }
+        }, 250);
+      }
+
+      const RecognitionCtor = getVoiceSpeechRecognitionCtor();
+      if (RecognitionCtor) {
+        try {
+          const rec = new RecognitionCtor();
+          rec.lang = 'ja-JP';
+          rec.interimResults = true;
+          rec.continuous = true;
+          rec.onresult = (event) => {
+            let full = '';
+            for (let i = 0; i < event.results.length; i++) {
+              full += event.results[i][0]?.transcript ?? '';
+            }
+            transcriptRef.current = full.trim();
+            setLiveVoiceTranscript(full.trim());
+          };
+          rec.onerror = () => {};
+          rec.start();
+          speechRecRef.current = rec;
+        } catch {
+          // Ignore SpeechRecognition unavailable
+        }
+      }
+
+      recorder.start(250);
+      setIsRecordingVoice(true);
+    } catch {
+      cleanupVoiceCapture();
+      pttActiveRef.current = false;
+      setIsRecordingVoice(false);
+      setIsPttCancelled(false);
+      setVoiceError(
+        t(
+          'Quyền truy cập micro bị từ chối hoặc không khả dụng.',
+          'Microphone permission was denied or unavailable.'
+        )
+      );
+    }
+  };
+
+  const stopVoiceRecording = (cancel = false) => {
+    pttActiveRef.current = false;
+    if (cancel) {
+      pttCancelledRef.current = true;
+      setIsPttCancelled(true);
+    }
+    const rec = recorderRef.current;
+    if (rec && rec.state === 'recording') {
+      rec.stop();
+    } else {
+      cleanupVoiceCapture();
+      setIsRecordingVoice(false);
+      setIsPttCancelled(false);
+      pttCancelledRef.current = false;
+    }
+  };
+
+  useEffect(() => {
+    startVoiceRef.current = startVoiceRecording;
+    stopVoiceRef.current = stopVoiceRecording;
+  });
+
+  // Global Spacebar Push-to-Talk when outside text inputs
+  useEffect(() => {
+    if (activeTab !== 'studio') return;
+    const isEditableElement = (el: EventTarget | null) => {
+      if (!(el instanceof HTMLElement)) return false;
+      const tag = el.tagName;
+      return (
+        tag === 'INPUT' ||
+        tag === 'TEXTAREA' ||
+        tag === 'SELECT' ||
+        el.isContentEditable
+      );
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code === 'Escape' && pttActiveRef.current) {
+        e.preventDefault();
+        spaceHoldActiveRef.current = false;
+        stopVoiceRef.current(true);
+        return;
+      }
+      if (e.code !== 'Space' || e.repeat) return;
+      if (isEditableElement(e.target) || isEditableElement(document.activeElement)) return;
+      e.preventDefault();
+      if (spaceHoldActiveRef.current || pttActiveRef.current || loading) return;
+      spaceHoldActiveRef.current = true;
+      pttActiveRef.current = true;
+      pttCancelledRef.current = false;
+      setIsPttCancelled(false);
+      void startVoiceRef.current();
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code !== 'Space' || !spaceHoldActiveRef.current) return;
+      e.preventDefault();
+      spaceHoldActiveRef.current = false;
+      stopVoiceRef.current(false);
+    };
+
+    const onWindowBlur = () => {
+      if (spaceHoldActiveRef.current || pttActiveRef.current) {
+        spaceHoldActiveRef.current = false;
+        stopVoiceRef.current(true);
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onWindowBlur);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onWindowBlur);
+    };
+  }, [activeTab, loading]);
+
+  const handlePttPointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (loading || e.button > 0) return;
+    e.preventDefault();
+    stopSpeaking();
+    pttActiveRef.current = true;
+    pttCancelledRef.current = false;
+    setIsPttCancelled(false);
+    pttStartYRef.current = e.clientY;
+    pttPointerIdRef.current = e.pointerId;
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore synthetic capture failures
+    }
+    void startVoiceRecording();
+  };
+
+  const handlePttPointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (!pttActiveRef.current) return;
+    const draggedUpPx = pttStartYRef.current - e.clientY;
+    const shouldCancel = draggedUpPx > 65;
+    if (shouldCancel !== pttCancelledRef.current) {
+      pttCancelledRef.current = shouldCancel;
+      setIsPttCancelled(shouldCancel);
+    }
+  };
+
+  const handlePttPointerUpOrCancel = (
+    e: React.PointerEvent<HTMLButtonElement>,
+    forceCancel = false
+  ) => {
+    if (!pttActiveRef.current) return;
+    if (pttPointerIdRef.current === e.pointerId) {
+      try {
+        if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+          e.currentTarget.releasePointerCapture(e.pointerId);
+        }
+      } catch {
+        // Ignore release errors
+      }
+      pttPointerIdRef.current = null;
+    }
+    stopVoiceRecording(forceCancel || pttCancelledRef.current);
+  };
+
+  const playUserVoiceTurn = (url: string) => {
+    if (userAudioPlayerRef.current) {
+      userAudioPlayerRef.current.pause();
+      userAudioPlayerRef.current.currentTime = 0;
+    }
+    const audio = new Audio(url);
+    userAudioPlayerRef.current = audio;
+    void audio.play().catch(() => {});
   };
 
   const scenarioMistakeCount = mistakeNotes.length;
@@ -665,8 +1153,33 @@ export function AiSenseiTutorView() {
 
           <button
             type="button"
+            onClick={() => {
+              const next = !autoSpeakSensei;
+              setAutoSpeakSensei(next);
+              if (!next) stopSpeaking();
+            }}
+            className={`px-3 py-1.5 rounded-md border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors ${
+              autoSpeakSensei
+                ? 'bg-secondary text-on-secondary border-secondary'
+                : 'bg-surface-container-lowest border-on-surface/15 text-on-surface-variant'
+            }`}
+          >
+            {autoSpeakSensei ? (
+              <Volume2 className="w-3.5 h-3.5" />
+            ) : (
+              <VolumeX className="w-3.5 h-3.5" />
+            )}
+            <span>
+              {autoSpeakSensei
+                ? t('Tự đọc Sensei: BẬT', 'Auto-Speak: ON')
+                : t('Tự đọc Sensei: TẮT', 'Auto-Speak: OFF')}
+            </span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => startFreshSession(activeScenario.id)}
-            className="px-3 py-1.5 rounded-md border border-on-surface/15 bg-surface-container-lowest text-xs font-semibold text-on-surface hover:border-primary/40 inline-flex items-center gap-1.5 cursor-pointer"
+            className="px-3 py-1.5 rounded-md border border-on-surface/15 bg-surface-container-lowest text-xs font-semibold text-on-surface hover:border-primary/40 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
           >
             <Plus className="w-3.5 h-3.5 text-primary" />
             <span>{t('Phiên mới', 'New Session')}</span>
@@ -1034,14 +1547,27 @@ export function AiSenseiTutorView() {
                           <div className="font-serif text-base font-bold leading-relaxed">
                             <RubyText segments={turn.segments} />
                           </div>
-                          <button
-                            type="button"
-                            onClick={() => speakJapanese(turn.japanese)}
-                            className="p-1.5 rounded-lg bg-surface-container-lowest text-secondary hover:text-primary shrink-0 cursor-pointer"
-                            aria-label={t('Nghe lượt thoại', 'Play turn audio')}
-                          >
-                            <Volume2 className="w-3.5 h-3.5" />
-                          </button>
+                          <div className="flex items-center gap-1 shrink-0">
+                            {isUser && ephemeralVoiceUrls[turn.id] && (
+                              <button
+                                type="button"
+                                onClick={() => playUserVoiceTurn(ephemeralVoiceUrls[turn.id])}
+                                className="p-1.5 rounded-lg bg-surface-container-lowest text-primary hover:bg-primary-fixed/40 cursor-pointer"
+                                aria-label={t('Nghe lại giọng nói của bạn', 'Replay your recorded voice')}
+                                title={t('Nghe lại bản ghi của bạn', 'Replay your recording')}
+                              >
+                                <Mic className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => speakJapanese(turn.japanese)}
+                              className="p-1.5 rounded-lg bg-surface-container-lowest text-secondary hover:text-primary cursor-pointer"
+                              aria-label={t('Nghe lượt thoại', 'Play turn audio')}
+                            >
+                              <Volume2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
                         </div>
 
                         {turn.romaji && (
@@ -1115,7 +1641,13 @@ export function AiSenseiTutorView() {
                       {lastFailedMessage && (
                         <button
                           type="button"
-                          onClick={() => sendMessage(lastFailedMessage, true)}
+                          onClick={() =>
+                            sendMessage(
+                              lastFailedMessage,
+                              true,
+                              lastFailedVoicePayload ?? undefined
+                            )
+                          }
                           disabled={loading}
                           className="inline-flex items-center gap-1 px-2.5 py-1 rounded-sm bg-surface-container-lowest border border-error/40 text-on-surface font-semibold hover:border-primary shrink-0 cursor-pointer disabled:opacity-50"
                         >
@@ -1147,6 +1679,80 @@ export function AiSenseiTutorView() {
                   </div>
                 )}
 
+                {voiceError && (
+                  <div className="p-2.5 rounded-md bg-error-container/40 border border-error/25 text-xs text-on-error-container">
+                    {voiceError}
+                  </div>
+                )}
+
+                {isRecordingVoice && (
+                  <div
+                    className={`p-3 rounded-md border flex flex-wrap items-center justify-between gap-3 transition-colors ${
+                      isPttCancelled
+                        ? 'bg-error-container/50 border-error/50'
+                        : 'bg-primary-fixed/25 border-primary/40'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <span
+                        className={`w-2.5 h-2.5 rounded-full animate-pulse shrink-0 ${
+                          isPttCancelled ? 'bg-error' : 'bg-primary'
+                        }`}
+                      />
+                      <span
+                        className={`font-mono text-xs font-bold tabular-nums ${
+                          isPttCancelled ? 'text-error' : 'text-primary'
+                        }`}
+                      >
+                        {isPttCancelled
+                          ? t('THẢ ĐỂ HỦY', 'RELEASE TO CANCEL')
+                          : `PTT ${String(Math.floor(voiceDurationSec / 60)).padStart(2, '0')}:${String(voiceDurationSec % 60).padStart(2, '0')} / 00:20`}
+                      </span>
+                      <div className="flex items-end gap-0.5 h-5">
+                        {voiceLevels.map((lvl, idx) => (
+                          <span
+                            key={idx}
+                            className={`w-1 rounded-xs transition-all ${
+                              isPttCancelled ? 'bg-error/70' : 'bg-primary'
+                            }`}
+                            style={{ height: `${Math.max(20, lvl)}%` }}
+                          />
+                        ))}
+                      </div>
+                    </div>
+
+                    {liveVoiceTranscript ? (
+                      <span className="font-serif text-xs text-on-surface truncate max-w-[220px]">
+                        「{liveVoiceTranscript}」
+                      </span>
+                    ) : (
+                      <span className="text-[11px] font-mono text-outline">
+                        {isPttCancelled
+                          ? t('Đã kéo lên vùng hủy', 'Slide-up cancel active')
+                          : t('Thả tay để gửi · Kéo lên để hủy', 'Release to send · Slide up to cancel')}
+                      </span>
+                    )}
+
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => stopVoiceRecording(true)}
+                        className="px-2.5 py-1.5 rounded-sm bg-surface-container-lowest border border-on-surface/15 text-on-surface-variant text-xs font-semibold cursor-pointer whitespace-nowrap"
+                      >
+                        {t('Hủy', 'Cancel')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => stopVoiceRecording(false)}
+                        className="px-3 py-1.5 rounded-sm bg-primary text-on-primary text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                      >
+                        <Square className="w-3 h-3 fill-current" />
+                        <span>{t('Gửi ngay', 'Send Now')}</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 <div className="flex flex-wrap gap-1.5">
                   {suggestions.map((sug, idx) => (
                     <button
@@ -1168,27 +1774,75 @@ export function AiSenseiTutorView() {
                     e.preventDefault();
                     sendMessage(input);
                   }}
-                  className="flex items-center gap-2"
+                  className="flex flex-wrap sm:flex-nowrap items-center gap-2"
                 >
+                  <button
+                    type="button"
+                    onPointerDown={handlePttPointerDown}
+                    onPointerMove={handlePttPointerMove}
+                    onPointerUp={(e) => handlePttPointerUpOrCancel(e, false)}
+                    onPointerCancel={(e) => handlePttPointerUpOrCancel(e, true)}
+                    disabled={loading}
+                    title={t(
+                      'Nhấn giữ nút này (hoặc giữ phím Space) để nói tiếng Nhật, thả tay để gửi',
+                      'Hold this button (or hold Spacebar) to speak Japanese, release to send'
+                    )}
+                    className={`px-3.5 py-2.5 rounded-md border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap transition-all touch-none select-none ${
+                      isRecordingVoice
+                        ? isPttCancelled
+                          ? 'bg-error text-on-error border-error scale-[0.98]'
+                          : 'bg-primary text-on-primary border-primary shadow-sm scale-[1.02]'
+                        : 'bg-surface-container-lowest border-secondary/40 text-secondary hover:border-primary hover:text-primary'
+                    } disabled:opacity-50`}
+                    aria-label={
+                      isRecordingVoice
+                        ? t('Đang ghi âm — thả ra để gửi cho Sensei', 'Recording — release to send to Sensei')
+                        : t('Giữ để nói tiếng Nhật (Push-to-Talk)', 'Hold to talk in Japanese')
+                    }
+                  >
+                    <Mic className={`w-3.5 h-3.5 ${isRecordingVoice ? 'animate-pulse' : ''}`} />
+                    <span>
+                      {isRecordingVoice
+                        ? isPttCancelled
+                          ? t('Thả để hủy', 'Cancel')
+                          : t('Đang thu... thả gửi', 'Release to send')
+                        : t('Giữ để nói', 'Hold to Talk')}
+                    </span>
+                  </button>
+
                   <input
                     type="text"
                     value={input}
                     onChange={(e) => setInput(e.target.value)}
+                    disabled={isRecordingVoice}
                     placeholder={t(
-                      'Trả lời bằng tiếng Nhật (kana, kanji hoặc romaji)...',
-                      'Reply in Japanese (kana, kanji, or romaji)...'
+                      'Giữ Mic (hoặc phím Space) để nói, hoặc gõ tiếng Nhật...',
+                      'Hold Mic (or Spacebar) to speak, or type Japanese...'
                     )}
-                    className="flex-1 px-4 py-2.5 rounded-md bg-surface-container-lowest border border-outline-variant/30 text-sm font-serif outline-none focus:border-primary"
+                    className="flex-1 min-w-0 px-4 py-2.5 rounded-md bg-surface-container-lowest border border-outline-variant/30 text-sm font-serif outline-none focus:border-primary disabled:opacity-60"
                   />
                   <button
                     type="submit"
-                    disabled={loading || !input.trim()}
-                    className="px-4 py-2.5 rounded-md bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer"
+                    disabled={loading || isRecordingVoice || !input.trim()}
+                    className="px-4 py-2.5 rounded-md bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
                   >
                     <Send className="w-3.5 h-3.5" />
                     <span>{t('Gửi', 'Send')}</span>
                   </button>
                 </form>
+                <div className="flex items-center justify-between text-[10px] font-mono text-outline">
+                  <span>
+                    {t(
+                      'Mẹo rảnh tay: Nhấn giữ nút «Giữ để nói» hoặc giữ phím Space khi không gõ chữ.',
+                      'Hands-free tip: Hold «Hold to Talk» or hold Spacebar outside text inputs.'
+                    )}
+                  </span>
+                  <span>
+                    {autoSpeakSensei
+                      ? t('Sensei sẽ tự đọc phản hồi', 'Sensei auto-speaks replies')
+                      : t('Chế độ im lặng (Tự đọc: TẮT)', 'Silent text mode (Auto-Speak OFF)')}
+                  </span>
+                </div>
               </div>
             </section>
 

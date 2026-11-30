@@ -7,6 +7,7 @@ import {
   SrsCardRecord,
   UserAccountRecord,
   UserProgressPayload,
+  WritingSubmissionRecord,
 } from '@/lib/koto-db-types';
 import { MinnaLessonPack } from '@/lib/minna-types';
 
@@ -27,6 +28,7 @@ export interface LearnerOfflineSnapshot {
   srsCards: SrsCardRecord[];
   examAttempts: ExamAttemptRecord[];
   senseiSessions: SenseiSessionRecord[];
+  writingSubmissions?: WritingSubmissionRecord[];
   savedAt: number;
 }
 
@@ -35,7 +37,9 @@ export type PendingSyncKind =
   | 'srsCard'
   | 'examAttempt'
   | 'senseiSession'
-  | 'deleteSenseiSession';
+  | 'deleteSenseiSession'
+  | 'writingSubmission'
+  | 'deleteWritingSubmission';
 
 export interface PendingSyncOperation {
   key: string;
@@ -126,7 +130,7 @@ export async function getAllCachedLessonNumbersFromIdb(): Promise<number[]> {
   if (!Array.isArray(res)) return [];
   return res
     .map((k) => Number(k))
-    .filter((n) => Number.isFinite(n) && n >= 1 && n <= 25)
+    .filter((n) => Number.isFinite(n) && n >= 1 && n <= 50)
     .sort((a, b) => a - b);
 }
 

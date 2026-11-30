@@ -26,15 +26,18 @@ import {
 import {
   clearUserSubcollectionsForReset,
   deleteUserSenseiSession,
+  deleteUserWritingSubmission,
   ensureUserProvisioned,
   fetchCurriculumOverrides,
   fetchUserExamAttempts,
   fetchUserSenseiSessions,
   fetchUserSrsCards,
+  fetchUserWritingSubmissions,
   migrateLegacySrsQueueToSubcollection,
   refreshUserAccount,
   saveUserExamAttempt,
   saveUserProgressToFirestore,
+  saveUserWritingSubmission,
   upsertUserSenseiSession,
   upsertUserSrsCard,
 } from '@/lib/firestore-service';
@@ -51,6 +54,7 @@ import {
   StudyTaskItem,
   UserAccountRecord,
   UserProgressPayload,
+  WritingSubmissionRecord,
 } from '@/lib/koto-db-types';
 import {
   buildDeterministicSrsId,
@@ -72,8 +76,9 @@ import {
   saveCurriculumOverridesToIdb,
   saveLearnerSnapshotToIdb,
 } from '@/lib/offline-db';
+import { AVAILABLE_LESSONS_COUNT } from '@/lib/minna-index';
 import {
-  precacheAll25LessonsToIdb,
+  precacheAllAvailableLessonsToIdb,
   setActiveCurriculumOverrides,
 } from '@/lib/minna/loader';
 import { invalidateN5EngineCache } from '@/lib/minna/n5-engine';
@@ -199,6 +204,11 @@ interface KotoContextValue {
     session: Omit<SenseiSessionRecord, 'uid' | 'createdAt' | 'updatedAt' | 'updatedAtMs'>
   ) => void;
   deleteSenseiSession: (sessionId: string) => void;
+  writingSubmissions: WritingSubmissionRecord[];
+  saveWritingSubmission: (
+    submission: Omit<WritingSubmissionRecord, 'id' | 'uid' | 'createdAt' | 'createdAtMs'>
+  ) => void;
+  deleteWritingSubmission: (submissionId: string) => void;
 
   // Curriculum Overrides & Offline Sync
   curriculumOverrides: CurriculumOverridesRecord | null;
@@ -296,6 +306,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
   const [examBestScore, setExamBestScore] = useState(0);
   const [examAttempts, setExamAttempts] = useState<ExamAttemptRecord[]>([]);
   const [senseiSessions, setSenseiSessions] = useState<SenseiSessionRecord[]>([]);
+  const [writingSubmissions, setWritingSubmissions] = useState<WritingSubmissionRecord[]>([]);
   const [curriculumOverrides, setCurriculumOverrides] =
     useState<CurriculumOverridesRecord | null>(null);
   const [offlineCachedCount, setOfflineCachedCount] = useState(0);
@@ -313,6 +324,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
   const srsCardsRef = useRef<SrsCardRecord[]>([]);
   const examAttemptsRef = useRef<ExamAttemptRecord[]>([]);
   const senseiSessionsRef = useRef<SenseiSessionRecord[]>([]);
+  const writingSubmissionsRef = useRef<WritingSubmissionRecord[]>([]);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const lastAudioUrlRef = useRef<string | undefined>(undefined);
   const speechSessionRef = useRef(0);
@@ -329,6 +341,10 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     senseiSessionsRef.current = senseiSessions;
   }, [senseiSessions]);
+
+  useEffect(() => {
+    writingSubmissionsRef.current = writingSubmissions;
+  }, [writingSubmissions]);
 
   // Periodically refresh srsNowMs so 10-minute relearn cards become due automatically
   useEffect(() => {
@@ -409,7 +425,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const precacheOfflineLessons = useCallback(async () => {
-    const count = await precacheAll25LessonsToIdb((curr) => {
+    const count = await precacheAllAvailableLessonsToIdb((curr) => {
       setOfflineCachedCount(curr);
     });
     setOfflineCachedCount(count);
@@ -425,12 +441,14 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
           fetchedCards,
           fetchedAttempts,
           fetchedSessions,
+          fetchedWritings,
           fetchedOverrides,
         ] = await Promise.all([
           ensureUserProvisioned(user),
           fetchUserSrsCards(user.uid),
           fetchUserExamAttempts(user.uid),
           fetchUserSenseiSessions(user.uid),
+          fetchUserWritingSubmissions(user.uid).catch(() => []),
           fetchCurriculumOverrides().catch(() => null),
         ]);
 
@@ -460,6 +478,11 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
           cachedSnapshot && cachedSnapshot.senseiSessions.length > fetchedSessions.length
             ? cachedSnapshot.senseiSessions
             : fetchedSessions;
+        const effectiveWritings =
+          cachedSnapshot?.writingSubmissions &&
+          cachedSnapshot.writingSubmissions.length > fetchedWritings.length
+            ? cachedSnapshot.writingSubmissions
+            : fetchedWritings;
 
         setFirebaseUser(user);
         setUserAccount(account);
@@ -470,6 +493,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         setSrsNowMs(Date.now());
         setExamAttempts(effectiveAttempts);
         setSenseiSessions(effectiveSessions);
+        setWritingSubmissions(effectiveWritings);
         applyProgressState(effectiveProgress);
         hydratedUidRef.current = user.uid;
 
@@ -487,6 +511,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
           srsCards: effectiveCards,
           examAttempts: effectiveAttempts,
           senseiSessions: effectiveSessions,
+          writingSubmissions: effectiveWritings,
           savedAt: Date.now(),
         });
         setOfflineSyncPendingCount(pendingOps.length);
@@ -509,6 +534,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
           setSrsNowMs(Date.now());
           setExamAttempts(offlineSnap.examAttempts);
           setSenseiSessions(offlineSnap.senseiSessions);
+          setWritingSubmissions(offlineSnap.writingSubmissions ?? []);
           applyProgressState(offlineSnap.progress);
           applyOverrides(offlineOverrides);
           hydratedUidRef.current = user.uid;
@@ -545,6 +571,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         setSrsCards([]);
         setExamAttempts([]);
         setSenseiSessions([]);
+        setWritingSubmissions([]);
         applyProgressState(createZeroProgressPayload('', getIsoWeekKey()));
         setAuthLoading(false);
       }
@@ -661,6 +688,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         srsCards: srsCardsRef.current,
         examAttempts: examAttemptsRef.current,
         senseiSessions: senseiSessionsRef.current,
+        writingSubmissions: writingSubmissionsRef.current,
         savedAt: Date.now(),
       });
     }
@@ -768,6 +796,13 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
             );
           } else if (op.kind === 'deleteSenseiSession') {
             await deleteUserSenseiSession(uid, op.entityId);
+          } else if (op.kind === 'writingSubmission') {
+            await saveUserWritingSubmission(
+              uid,
+              op.payload as Omit<WritingSubmissionRecord, 'createdAt' | 'createdAtMs'>
+            );
+          } else if (op.kind === 'deleteWritingSubmission') {
+            await deleteUserWritingSubmission(uid, op.entityId);
           }
           completedKeys.push(op.key);
         } catch (err) {
@@ -790,7 +825,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
     }
   }, [firebaseUser?.uid, isOnline, showToast, uiLocale, userAccount?.displayName, userAccount?.status]);
 
-  // Auto-precache all 25 N5 lessons into IndexedDB and count cached lessons
+  // Auto-precache all available Minna lessons (N5 + N4 Unit 6) into IndexedDB and count cached lessons
   useEffect(() => {
     if (userAccount?.status !== 'active') return;
     let cancelled = false;
@@ -798,8 +833,8 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
       if (!cancelled) {
         setOfflineCachedCount(keys.length);
       }
-      if (keys.length < 25) {
-        void precacheAll25LessonsToIdb((curr) => {
+      if (keys.length < AVAILABLE_LESSONS_COUNT) {
+        void precacheAllAvailableLessonsToIdb((curr) => {
           if (!cancelled) setOfflineCachedCount(curr);
         });
       }
@@ -1683,12 +1718,77 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
     [firebaseUser?.uid, isOnline, userAccount?.status, refreshPendingQueueCount, showToast, uiLocale]
   );
 
+  const saveWritingSubmission = useCallback(
+    (
+      submission: Omit<WritingSubmissionRecord, 'id' | 'uid' | 'createdAt' | 'createdAtMs'>
+    ) => {
+      const uid = firebaseUser?.uid || '';
+      const now = Date.now();
+      const record: WritingSubmissionRecord = {
+        ...submission,
+        id: `write_L${submission.lessonNumber}_${now}`,
+        uid,
+        createdAtMs: now,
+      };
+      setWritingSubmissions((prev) => [record, ...prev]);
+      recordStudyActivity(3);
+
+      if (uid && userAccount?.status === 'active') {
+        if (isOnline) {
+          void saveUserWritingSubmission(uid, record).catch((err) => {
+            console.error('Failed to persist writing submission:', err);
+            void enqueuePendingSync({
+              uid,
+              kind: 'writingSubmission',
+              entityId: record.id,
+              payload: record,
+            }).then(() => refreshPendingQueueCount(uid));
+          });
+        } else {
+          void enqueuePendingSync({
+            uid,
+            kind: 'writingSubmission',
+            entityId: record.id,
+            payload: record,
+          }).then(() => refreshPendingQueueCount(uid));
+        }
+      }
+    },
+    [firebaseUser?.uid, isOnline, userAccount?.status, recordStudyActivity, refreshPendingQueueCount]
+  );
+
+  const deleteWritingSubmission = useCallback(
+    (submissionId: string) => {
+      const uid = firebaseUser?.uid || '';
+      setWritingSubmissions((prev) => prev.filter((w) => w.id !== submissionId));
+      if (uid && userAccount?.status === 'active') {
+        if (isOnline) {
+          void deleteUserWritingSubmission(uid, submissionId).catch((err) => {
+            console.error('Failed to delete writing submission:', err);
+          });
+        } else {
+          void enqueuePendingSync({
+            uid,
+            kind: 'deleteWritingSubmission',
+            entityId: submissionId,
+            payload: null,
+          }).then(() => refreshPendingQueueCount(uid));
+        }
+      }
+      showToast(
+        uiLocale === 'vi' ? 'Đã xóa bài viết đã lưu.' : 'Deleted saved writing submission.'
+      );
+    },
+    [firebaseUser?.uid, isOnline, userAccount?.status, refreshPendingQueueCount, showToast, uiLocale]
+  );
+
   const resetLocalProgress = useCallback(() => {
     const uid = firebaseUser?.uid || '';
     const zero = createZeroProgressPayload(uid, getIsoWeekKey());
     setSrsCards([]);
     setExamAttempts([]);
     setSenseiSessions([]);
+    setWritingSubmissions([]);
     applyProgressState(zero);
     if (typeof window !== 'undefined' && uid) {
       try {
@@ -1813,6 +1913,9 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         senseiSessions,
         saveSenseiSession,
         deleteSenseiSession,
+        writingSubmissions,
+        saveWritingSubmission,
+        deleteWritingSubmission,
         curriculumOverrides,
         refreshCurriculumOverrides,
         isOnline,

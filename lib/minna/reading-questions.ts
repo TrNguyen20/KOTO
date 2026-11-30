@@ -1026,6 +1026,146 @@ const EXTRA_READING_QUESTIONS: Record<number, MinnaReadingQuestion[]> = {
       explanationVi: 'Câu 6: Sau khi xong N5, sẽ cố gắng học tiếp lên N4.',
     },
   ],
+  26: [
+    {
+      id: 'q2',
+      prompt: 'What are two good points about the writer’s new apartment?',
+      promptVi: 'Căn hộ mới của tác giả có hai ưu điểm gì?',
+      options: [
+        { id: 'near_bright', label: '駅からも近いし、部屋もとても明るいです (Close to station and very bright room)' },
+        { id: 'big_cheap', label: '広くて家賃がとても安いです (Spacious and very cheap rent)' },
+        { id: 'quiet_park', label: '公園の隣でとても静かです (Next to a park and very quiet)' },
+      ],
+      correctId: 'near_bright',
+      explanation: 'Sentence 2: 駅からも近いし、部屋もとても明るいです。',
+      explanationVi: 'Câu 2: Vừa gần nhà ga, căn phòng lại rất sáng sủa.',
+    },
+    {
+      id: 'q3',
+      prompt: 'How did the building manager help the writer?',
+      promptVi: 'Bác quản lý tòa nhà đã giúp tác giả làm gì?',
+      options: [
+        { id: 'carried_trash', label: 'ごみを全部捨ててくれました (Threw out all the trash)' },
+        { id: 'guided_area', label: 'ごみ置き場まで案内してくれました (Guided the writer to the trash area)' },
+        { id: 'gave_key', label: '新しい鍵を貸してくれました (Lent a new key)' },
+      ],
+      correctId: 'guided_area',
+      explanation: 'Sentence 5: 管理人さんは親切にごみ置き場まで案内してくれました。',
+      explanationVi: 'Câu 5: Bác quản lý đã nhiệt tình dẫn tác giả tới tận khu vực tập kết rác.',
+    },
+  ],
+  27: [
+    {
+      id: 'q2',
+      prompt: 'What tasks will the writer’s dream robot be able to perform?',
+      promptVi: 'Chú robot trong ước mơ của tác giả có thể làm được những việc gì?',
+      options: [
+        { id: 'hear_speak_cook_carry', label: '声が聞こえ、外国語を話し、料理を作り、重い荷物を運べる (Hear voices, speak languages, cook & carry luggage)' },
+        { id: 'only_clean', label: '掃除と洗濯しかできません (Can only clean and do laundry)' },
+        { id: 'drive_train', label: '電車を運転することができます (Can drive a train)' },
+      ],
+      correctId: 'hear_speak_cook_carry',
+      explanation: 'Sentences 1–2 list hearing human voices, speaking multiple languages, cooking, and carrying heavy luggage.',
+      explanationVi: 'Câu 1–2 nêu: nghe được giọng nói, nói nhiều thứ tiếng, nấu ăn và mang vác hành lý nặng.',
+    },
+    {
+      id: 'q3',
+      prompt: 'What will open next year near the university in Tokyo?',
+      promptVi: 'Năm tới, gần trường đại học ở Tokyo sẽ có cơ sở nào mới được hoàn thành?',
+      options: [
+        { id: 'research_center', label: '新しい研究センター (A new research center)' },
+        { id: 'robot_museum', label: 'ロボット美術館 (A robot museum)' },
+        { id: 'language_school', label: '日本語学校 (A Japanese language school)' },
+      ],
+      correctId: 'research_center',
+      explanation: 'Sentence 4: 来年、東京の大学の近くに新しい研究センターができます。',
+      explanationVi: 'Câu 4: Năm tới gần trường đại học ở Tokyo sẽ khánh thành trung tâm nghiên cứu mới.',
+    },
+  ],
+  28: [
+    {
+      id: 'q2',
+      prompt: 'What two benefits does the writer gain from attending the tea class?',
+      promptVi: 'Tác giả nhận được hai lợi ích gì từ việc đi học lớp trà đạo?',
+      options: [
+        { id: 'culture_calm', label: '日本の文化も学べるし、心も落ち着く (Learns Japanese culture and calms the mind)' },
+        { id: 'cheap_fast', label: '授業料が安いし、駅から近い (Cheap tuition and close to station)' },
+        { id: 'speak_cook', label: '料理が上手になるし、英語も話せる (Better at cooking and speaks English)' },
+      ],
+      correctId: 'culture_calm',
+      explanation: 'Sentence 2: 日本の文化も学べるし、心も落ち着くし、とてもいい経験になっています。',
+      explanationVi: 'Câu 2: Vừa học được văn hóa Nhật, tâm trí lại thư thái nhẹ nhàng.',
+    },
+    {
+      id: 'q3',
+      prompt: 'What does everyone do in the classroom while eating seasonal sweets?',
+      promptVi: 'Ở lớp học, mọi người vừa ăn bánh ngọt theo mùa vừa làm gì?',
+      options: [
+        { id: 'watch_tv', label: 'テレビを見ています (Watch TV)' },
+        { id: 'chat_jp_life', label: '日本の生活について話しています (Chat about daily life in Japan)' },
+        { id: 'write_kanji', label: '漢字を練習しています (Practice writing kanji)' },
+      ],
+      correctId: 'chat_jp_life',
+      explanation: 'Sentence 4: 季節の和菓子を食べながら、みんなで日本の生活について話しています。',
+      explanationVi: 'Câu 4: Vừa thưởng thức bánh wagashi theo mùa vừa trò chuyện về cuộc sống ở Nhật.',
+    },
+  ],
+  29: [
+    {
+      id: 'q2',
+      prompt: 'Why did the writer carry the umbrella when leaving home this morning?',
+      promptVi: 'Vì sao sáng nay tác giả lại mang theo chiếc ô khi ra khỏi nhà?',
+      options: [
+        { id: 'raining_mom', label: '雨が降っていて、母がくれた大切な傘だったから (It was raining, and it was a precious umbrella from mom)' },
+        { id: 'lend_friend', label: '友達に貸すつもりだったから (Planned to lend it to a friend)' },
+        { id: 'sunny_hot', label: 'とても暑くて日差しが強かったから (Because it was very sunny and hot)' },
+      ],
+      correctId: 'raining_mom',
+      explanation: 'Sentence 1: 今朝、雨が降っていたから、母がくれた大切な傘を持って出かけました。',
+      explanationVi: 'Câu 1: Sáng nay trời mưa nên đã mang theo chiếc ô quý giá mẹ tặng.',
+    },
+    {
+      id: 'q3',
+      prompt: 'In what condition was the umbrella found an hour later?',
+      promptVi: 'Một tiếng sau, chiếc ô được tìm thấy trong tình trạng như thế nào?',
+      options: [
+        { id: 'broken_handle', label: '少し壊れていました (It was slightly broken)' },
+        { id: 'intact_clean', label: '壊れてもいないし、汚れてもいないで無事でした (Neither broken nor dirty—safe and sound)' },
+        { id: 'lost_forever', label: '見つかりませんでした (It was never found)' },
+      ],
+      correctId: 'intact_clean',
+      explanation: 'Sentence 5: 1時間後、傘は壊れてもいないし、汚れてもいないで、無事に見つかりました！',
+      explanationVi: 'Câu 5: Chiếc ô không bị hỏng cũng chẳng bị bẩn, đã tìm thấy nguyên vẹn.',
+    },
+  ],
+  30: [
+    {
+      id: 'q2',
+      prompt: 'What has been decorated or pasted on the blackboard and the entrance wall?',
+      promptVi: 'Trên bảng đen và bức tường lối vào lớp học có dán/trang trí sẵn những gì?',
+      options: [
+        { id: 'drawings_flowers', label: '黒板に絵やプログラム、入口の壁に花 (Drawings & programs on board; flowers on entrance wall)' },
+        { id: 'maps_clocks', label: '世界地図と時計 (World maps and clocks)' },
+        { id: 'posters_desks', label: 'ポスターと棚 (Posters and shelves)' },
+      ],
+      correctId: 'drawings_flowers',
+      explanation: 'Sentences 2–3: 黒板にはきれいな絵やプログラムが貼ってあります and 入口の壁にも色とりどりの花が飾ってあります。',
+      explanationVi: 'Câu 2–3: Trên bảng đen dán tranh và chương trình; tường lối vào trang trí hoa nhiều màu sắc.',
+    },
+    {
+      id: 'q3',
+      prompt: 'Where were the tables and chairs lined up in advance?',
+      promptVi: 'Bàn ghế cần dùng đã được xếp sẵn ở đâu?',
+      options: [
+        { id: 'hallway', label: '廊下の前 (In front of the hallway)' },
+        { id: 'garden', label: '庭の中 (In the garden)' },
+        { id: 'rooftop', label: '屋上 (On the rooftop)' },
+      ],
+      correctId: 'hallway',
+      explanation: 'Sentence 4: 使うテーブルといすは、もう廊下の前に並べておきました。',
+      explanationVi: 'Câu 4: Bàn ghế cần dùng đã được xếp gọn sẵn ở trước hành lang.',
+    },
+  ],
 };
 
 export function getReadingQuestions(reading: MinnaReadingPassage): MinnaReadingQuestion[] {

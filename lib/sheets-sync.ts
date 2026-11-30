@@ -897,7 +897,7 @@ export async function pullCurriculumFromGoogleSheets(
         const id = String(row[idIdx] ?? '').trim();
         const lesson = Number(row[lessonIdx]);
         const word = String(row[wordIdx] ?? '').trim();
-        if (!id || !word || !Number.isFinite(lesson) || lesson < 1 || lesson > 25) continue;
+        if (!id || !word || !Number.isFinite(lesson) || lesson < 1 || lesson > 50) continue;
 
         const candidate: CustomVocabOverride = {
           id,
@@ -957,7 +957,7 @@ export async function pullCurriculumFromGoogleSheets(
         const lesson = Number(row[lessonIdx]);
         const prompt = String(row[promptIdx] ?? '').trim();
         const options = parseOptionsCell(String(row[optIdx] ?? ''));
-        if (!id || !prompt || options.length < 2 || !Number.isFinite(lesson) || lesson < 1 || lesson > 25) {
+        if (!id || !prompt || options.length < 2 || !Number.isFinite(lesson) || lesson < 1 || lesson > 50) {
           continue;
         }
         const rawCorrect = corrIdx !== -1 ? Number(row[corrIdx]) : 0;

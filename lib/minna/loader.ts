@@ -1,4 +1,5 @@
 import { CurriculumOverridesRecord } from '@/lib/koto-db-types';
+import { AVAILABLE_LESSONS_COUNT, isLessonAvailable } from '@/lib/minna-index';
 import { MinnaDrillQuestion, MinnaLessonPack, MinnaVocabEntry } from '@/lib/minna-types';
 import {
   getAllCachedLessonNumbersFromIdb,
@@ -43,6 +44,10 @@ async function loadUnitLessons(unitNum: number): Promise<MinnaLessonPack[]> {
     case 5: {
       const mod = await import('@/lib/minna/n5-unit5');
       return mod.N5_UNIT_5_LESSONS;
+    }
+    case 6: {
+      const mod = await import('@/lib/minna/n4-unit6');
+      return mod.N4_UNIT_6_LESSONS;
     }
     default:
       return [];
@@ -175,7 +180,7 @@ export function getCachedMinnaLessonPack(lessonNumber: number): MinnaLessonPack 
 export async function loadBaseMinnaLessonPack(
   lessonNumber: number
 ): Promise<MinnaLessonPack | null> {
-  if (lessonNumber < 1 || lessonNumber > 25) {
+  if (!isLessonAvailable(lessonNumber)) {
     return null;
   }
   const cached = baseLessonCache.get(lessonNumber);
@@ -210,10 +215,11 @@ export async function loadMinnaLessonPack(
   return applyOverridesToLessonPack(base);
 }
 
-export async function precacheAll25LessonsToIdb(
+export async function precacheAllAvailableLessonsToIdb(
   onProgress?: (cachedCount: number) => void
 ): Promise<number> {
-  for (let unit = 1; unit <= 5; unit += 1) {
+  const maxUnits = Math.ceil(AVAILABLE_LESSONS_COUNT / 5);
+  for (let unit = 1; unit <= maxUnits; unit += 1) {
     try {
       const unitLessons = await loadUnitLessons(unit);
       for (const pack of unitLessons) {
@@ -234,3 +240,5 @@ export async function precacheAll25LessonsToIdb(
   }
   return finalKeys.length;
 }
+
+export const precacheAll25LessonsToIdb = precacheAllAvailableLessonsToIdb;

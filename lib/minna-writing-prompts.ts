@@ -462,10 +462,84 @@ const CURATED_LESSON_PROMPTS: Record<number, Omit<LessonWritingPrompt, 'id' | 'l
       sampleStarter: '漢字は難しくても、毎日少しずつ書きます。忙しくても、諦めません。',
     },
   ],
+  26: [
+    {
+      title: 'Giving Reasons with 〜んです',
+      instructionEn: 'Explain why you were late, absent, or need help using Plain Form + んです / なんです.',
+      instructionVi: 'Giải thích lý do bạn đi trễ, nghỉ học hoặc cần giúp đỡ bằng mẫu thể thông thường + んです / なんです.',
+      targetGrammar: ['〜んです', '〜なんです'],
+      suggestedVocab: ['熱', '都合が悪い', '電車', '遅れます'],
+      sampleStarter: '昨日、熱があったんです。それで、会社を休みました。明日はちょっと都合が悪いんです。',
+    },
+    {
+      title: 'Soft Polite Favor (〜んですが、〜ていただけませんか)',
+      instructionEn: 'Preface your situation with 〜んですが and ask someone politely to check, teach, or lend something.',
+      instructionVi: 'Mở đầu bối cảnh bằng 〜んですが và nhờ vả lịch sự bằng 〜ていただけませんか.',
+      targetGrammar: ['〜んですが、〜ていただけませんか'],
+      suggestedVocab: ['日本語', '作文', '連絡します', '教えます'],
+      sampleStarter: '日本語のメールを書いたんですが、ちょっと見ていただけませんか。',
+    },
+  ],
+  27: [
+    {
+      title: 'Personal Abilities & Limits (可能動詞 & 〜しか〜ない)',
+      instructionEn: 'Write what skills you can do using potential verbs with が, and one limit using 〜しか〜ません.',
+      instructionVi: 'Kể các kỹ năng bạn có thể làm dùng động từ khả năng (với trợ từ が) và một giới hạn dùng 〜しか〜ません.',
+      targetGrammar: ['Nが Potential Verb', '〜しか〜ません'],
+      suggestedVocab: ['漢字', '話せます', '泳げます', '作れます'],
+      sampleStarter: '私は日本語が少し話せますが、漢字は簡単な字しか書けません。',
+    },
+    {
+      title: 'Sights & Sounds Around You (見えます・聞こえます)',
+      instructionEn: 'Describe what you can naturally see or hear from your room or neighborhood using 見えます / 聞こえます.',
+      instructionVi: 'Miêu tả cảnh vật hoặc âm thanh tự nhiên nghe/thấy được từ phòng của bạn dùng 見えます / 聞こえます.',
+      targetGrammar: ['〜が見えます', '〜が聞こえます'],
+      suggestedVocab: ['窓', '山', '声', '景色'],
+      sampleStarter: '部屋の窓から高い山が見えます。朝は鳥の声がよく聞こえます。',
+    },
+  ],
+  28: [
+    {
+      title: 'Multitasking Habits (Vます ながら & Vています)',
+      instructionEn: 'Write one simultaneous action using Vますながら and one daily habit using Vています.',
+      instructionVi: 'Viết một câu vừa làm việc A vừa làm việc B dùng Vますながら và một thói quen hằng ngày dùng Vています.',
+      targetGrammar: ['Vます ながら', 'Vています (習慣)'],
+      suggestedVocab: ['音楽', 'コーヒー', '毎朝', '走ります'],
+      sampleStarter: '音楽を聞きながら、朝ご飯を作ります。健康のために毎朝公園を走っています。',
+    },
+    {
+      title: 'Listing Reasons & Qualities (〜し、〜し、それに)',
+      instructionEn: 'Recommend a town, restaurant, or friend by listing 2–3 good traits using 〜し、〜し、それに.',
+      instructionVi: 'Giới thiệu một thành phố, quán ăn hoặc người bạn bằng cách liệt kê 2–3 ưu điểm dùng 〜し、〜し、それに.',
+      targetGrammar: ['〜し、〜し', 'それに'],
+      suggestedVocab: ['静か', '便利', '親切', '熱心'],
+      sampleStarter: 'この町は駅に近いし、スーパーも多いです。それに、静かで住みやすいです。',
+    },
+  ],
+  29: [
+    {
+      title: 'Noticing States & Mishaps (自動詞ています & 〜てしまいました)',
+      instructionEn: 'Describe an observed state (e.g., window open, item broken) and an accidental mishap using 〜てしまいました.',
+      instructionVi: 'Miêu tả trạng thái quan sát thấy (tự động từ + ています) và một sự cố lỡ tay dùng 〜てしまいました.',
+      targetGrammar: ['Nが 自動詞ています', 'Vてしまいました'],
+      suggestedVocab: ['窓', '鍵', '壊れます', '忘れます'],
+      sampleStarter: '教室の電気がついていますよ。あっ、電車の中に傘を忘れてしまいました。',
+    },
+  ],
+  30: [
+    {
+      title: 'Prepared Arrangements (他動詞てあります & 〜ておきます)',
+      instructionEn: 'Describe what is already arranged in a room (てあります) and what you will prepare beforehand (ておきます).',
+      instructionVi: 'Miêu tả những gì đã được sắp đặt sẵn (てあります) và việc bạn sẽ chuẩn bị trước (ておきます).',
+      targetGrammar: ['Nが 他動詞てあります', 'Vておきます'],
+      suggestedVocab: ['壁', '予定', '予約します', '並べます'],
+      sampleStarter: '壁に旅行の地図が貼ってあります。出発の前にホテルを予約しておきます。',
+    },
+  ],
 };
 
 export function getLessonWritingPrompts(lessonNumber: number): LessonWritingPrompt[] {
-  const clamped = Math.max(1, Math.min(25, lessonNumber));
+  const clamped = Math.max(1, Math.min(50, lessonNumber));
   const curated = CURATED_LESSON_PROMPTS[clamped];
   const meta = MINNA_LESSONS_META.find((m) => m.lessonNumber === clamped);
 

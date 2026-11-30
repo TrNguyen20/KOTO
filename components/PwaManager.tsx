@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useKoto } from '@/context/KotoContext';
 import { usePWAInstall } from '@/hooks/use-pwa-install';
+import { AVAILABLE_LESSONS_COUNT } from '@/lib/minna-index';
 
 export function ServiceWorkerRegistrar() {
   useEffect(() => {
@@ -66,8 +67,8 @@ export function OfflineIndicator() {
                 </div>
                 <div className="text-[11px] font-mono text-outline tabular-nums">
                   {t(
-                    `Đã lưu ${offlineCachedCount}/25 bài N5 · ${offlineSyncPendingCount} thay đổi chờ đồng bộ`,
-                    `${offlineCachedCount}/25 N5 lessons cached · ${offlineSyncPendingCount} changes queued`
+                    `Đã lưu ${offlineCachedCount}/${AVAILABLE_LESSONS_COUNT} bài (N5+N4) · ${offlineSyncPendingCount} thay đổi chờ đồng bộ`,
+                    `${offlineCachedCount}/${AVAILABLE_LESSONS_COUNT} lessons cached · ${offlineSyncPendingCount} changes queued`
                   )}
                 </div>
               </div>
@@ -133,8 +134,8 @@ export function PWAInstallCard() {
       const count = await precacheOfflineLessons();
       showToast(
         t(
-          `Đã lưu trọn vẹn ${count}/25 bài Minna N5 vào IndexedDB để học offline.`,
-          `Cached ${count}/25 Minna N5 lessons in IndexedDB for offline study.`
+          `Đã lưu trọn vẹn ${count}/${AVAILABLE_LESSONS_COUNT} bài Minna (N5 + N4 U6) vào IndexedDB để học offline.`,
+          `Cached ${count}/${AVAILABLE_LESSONS_COUNT} Minna lessons (N5 + N4 U6) in IndexedDB for offline study.`
         )
       );
     } finally {
@@ -160,8 +161,8 @@ export function PWAInstallCard() {
 
       <p className="text-xs text-outline leading-relaxed">
         {t(
-          'Cài đặt KOTO lên màn hình chính và lưu sẵn 25 bài Minna N5 vào IndexedDB để ôn thẻ SRS, đọc ngữ pháp, xem Kanji ngay cả khi không có Internet. Mọi thay đổi khi ngoại tuyến sẽ tự động đồng bộ lên Firestore ngay khi có mạng trở lại.',
-          'Install KOTO to your home screen and keep all 25 Minna N5 lessons cached in IndexedDB for offline SRS reviews, grammar, and kanji study. Any offline progress automatically syncs to Firestore once reconnected.'
+          `Cài đặt KOTO lên màn hình chính và lưu sẵn ${AVAILABLE_LESSONS_COUNT} bài Minna (N5 Bài 01–25 & N4 Unit 6 Bài 26–30) vào IndexedDB để ôn thẻ SRS, đọc ngữ pháp, xem Kanji ngay cả khi không có Internet.`,
+          `Install KOTO to your home screen and keep all ${AVAILABLE_LESSONS_COUNT} Minna lessons (N5 L01–25 & N4 Unit 6 L26–30) cached in IndexedDB for offline SRS reviews, grammar, and kanji study.`
         )}
       </p>
 
@@ -217,16 +218,18 @@ export function PWAInstallCard() {
         <div className="p-4 rounded-md bg-surface-container-low space-y-2.5">
           <div className="flex items-center justify-between text-xs">
             <span className="font-semibold text-on-surface">
-              {t('Kho 25 bài Minna N5', '25 N5 Lessons Cache')}
+              {t(`Kho ${AVAILABLE_LESSONS_COUNT} bài Minna (N5+N4)`, `${AVAILABLE_LESSONS_COUNT} Lessons Cache`)}
             </span>
             <span className="font-mono font-bold text-primary tabular-nums">
-              {offlineCachedCount} / 25
+              {offlineCachedCount} / {AVAILABLE_LESSONS_COUNT}
             </span>
           </div>
           <div className="w-full h-1.5 bg-surface-container rounded-xs overflow-hidden">
             <div
               className="h-full bg-primary transition-all"
-              style={{ width: `${Math.round((offlineCachedCount / 25) * 100)}%` }}
+              style={{
+                width: `${Math.min(100, Math.round((offlineCachedCount / AVAILABLE_LESSONS_COUNT) * 100))}%`,
+              }}
             />
           </div>
           <button
@@ -240,7 +243,9 @@ export function PWAInstallCard() {
             ) : (
               <HardDriveDownload className="w-3.5 h-3.5 text-secondary" />
             )}
-            <span>{t('Lưu lại đủ 25 bài Offline', 'Cache All 25 Lessons Offline')}</span>
+            <span>
+              {t(`Lưu lại đủ ${AVAILABLE_LESSONS_COUNT} bài Offline`, `Cache All ${AVAILABLE_LESSONS_COUNT} Lessons`)}
+            </span>
           </button>
         </div>
 

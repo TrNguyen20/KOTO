@@ -153,7 +153,7 @@ export function ListeningLabView() {
                   : 'text-on-surface-variant border-transparent'
               }`}
             >
-              {t('Bài Minna (L01–25)', 'Minna Lesson (L01–25)')}
+              {t('Bài Minna (L01–30)', 'Minna Lesson (L01–30)')}
             </button>
             <button
               type="button"
@@ -210,8 +210,8 @@ export function ListeningLabView() {
           </div>
           <p className="text-sm text-on-surface-variant">
             {t(
-              `Bản nghe cho Bài ${meta.lessonNumber} (N4) dự kiến ra mắt trong Chặng 2. Hãy chọn Bài 01–25 N5 hoặc Mẫu ga Shinjuku ở trên.`,
-              `Listening tracks for N4 Lesson ${meta.lessonNumber} are scheduled for Milestone 2. Switch to N5 Lessons 01–25 or Flagship Track above.`
+              `Bản nghe cho Bài ${meta.lessonNumber} (N4) dự kiến ra mắt ở các đợt N4 tiếp theo. Hiện Bài 01–25 (N5) và Bài 26–30 (N4 Unit 6) đã có đầy đủ hội thoại nghe hiểu.`,
+              `Listening tracks for N4 Lesson ${meta.lessonNumber} are scheduled in upcoming N4 units. Lessons 01–25 (N5) and 26–30 (N4 Unit 6) are live now.`
             )}
           </p>
         </div>
