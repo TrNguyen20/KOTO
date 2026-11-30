@@ -1,16 +1,10 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import {
   Bookmark,
   Volume2,
-  Play,
-  RotateCcw,
-  Eye,
-  EyeOff,
-  CheckCircle2,
   Layers,
-  PenTool,
   Sparkles,
   Loader2,
 } from 'lucide-react';
@@ -18,6 +12,7 @@ import { useKoto } from '@/context/KotoContext';
 import { KANJI_ITEMS } from '@/lib/koto-data';
 import { useMinnaLesson } from '@/hooks/use-minna-lesson';
 import { LessonSwitcherBar } from '@/components/LessonSwitcherBar';
+import { KanjiVgSandbox } from '@/components/KanjiVgSandbox';
 
 type KanjiTab = 'minna' | 'dissection' | 'strokes' | 'lexicon' | 'matrix';
 
@@ -39,7 +34,6 @@ export function KanjiStudioView() {
     bookmarkedKanji,
     toggleBookmarkKanji,
     addSrsCard,
-    showToast,
   } = useKoto();
 
   const { meta, pack, loading } = useMinnaLesson(activeLessonNumber);
@@ -51,16 +45,6 @@ export function KanjiStudioView() {
     contextChar: string;
     char: string;
   } | null>(null);
-  const [strokeState, setStrokeState] = useState<{
-    char: string;
-    step: number | null;
-    playing: boolean;
-  }>({ char: '時', step: null, playing: false });
-  const [showStencil, setShowStencil] = useState(true);
-  const [hasInk, setHasInk] = useState(false);
-
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const isDrawingRef = useRef(false);
 
   const minnaKanjiList = pack?.kanji ?? [];
   const hasDeepLinkedMinnaKanji = minnaKanjiList.some(
@@ -86,82 +70,6 @@ export function KanjiStudioView() {
 
   const kanji =
     KANJI_ITEMS.find((k) => k.char === selectedKanjiChar) ?? KANJI_ITEMS[0];
-
-  const strokeStepIdx =
-    strokeState.char === kanji.char && strokeState.step !== null
-      ? Math.min(strokeState.step, kanji.strokeSteps.length - 1)
-      : kanji.strokeSteps.length - 1;
-  const isPlayingStrokes = strokeState.char === kanji.char && strokeState.playing;
-
-  useEffect(() => {
-    if (!isPlayingStrokes) return;
-    const timer = setInterval(() => {
-      setStrokeState((prev) => {
-        const currStep = prev.step ?? 0;
-        if (currStep + 1 >= kanji.strokeSteps.length) {
-          return { ...prev, playing: false };
-        }
-        return { ...prev, step: currStep + 1 };
-      });
-    }, 650);
-    return () => clearInterval(timer);
-  }, [isPlayingStrokes, kanji.strokeSteps.length]);
-
-  const startStrokeAnimation = () => {
-    setStrokeState({ char: kanji.char, step: 0, playing: true });
-  };
-
-  // HTML5 Canvas Freehand Calligraphy Handlers
-  const getCanvasPoint = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    const canvas = canvasRef.current;
-    if (!canvas) return { x: 0, y: 0 };
-    const rect = canvas.getBoundingClientRect();
-    return {
-      x: ((e.clientX - rect.left) / rect.width) * canvas.width,
-      y: ((e.clientY - rect.top) / rect.height) * canvas.height,
-    };
-  };
-
-  const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    canvas.setPointerCapture(e.pointerId);
-    const { x, y } = getCanvasPoint(e);
-    ctx.strokeStyle = '#1b1b1d';
-    ctx.lineWidth = 8;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    isDrawingRef.current = true;
-    setHasInk(true);
-  };
-
-  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!isDrawingRef.current) return;
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    const { x, y } = getCanvasPoint(e);
-    ctx.lineTo(x, y);
-    ctx.stroke();
-  };
-
-  const handlePointerUp = () => {
-    isDrawingRef.current = false;
-  };
-
-  const clearCanvas = () => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    setHasInk(false);
-  };
 
   const isBookmarked = bookmarkedKanji.includes(kanji.char);
 
@@ -378,6 +286,13 @@ export function KanjiStudioView() {
                     {activeMinnaKanji.mnemonic}
                   </div>
                 </div>
+
+                {/* KanjiVG Animated Vector Stroke Order + Graded Canvas for All 150 N5 Kanji */}
+                <KanjiVgSandbox
+                  char={activeMinnaKanji.char}
+                  expectedStrokesFallback={activeMinnaKanji.strokes}
+                  compact
+                />
 
                 {/* Lesson Kanji Compounds */}
                 <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-5 space-y-3">
@@ -714,123 +629,10 @@ export function KanjiStudioView() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                  <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-5 space-y-4">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <h3 className="font-serif text-base font-bold text-on-surface">
-                          Stroke Sequence ({kanji.strokeSteps.length})
-                        </h3>
-                        <p className="text-[11px] text-outline">
-                          Step {strokeStepIdx + 1} of {kanji.strokeSteps.length}:{' '}
-                          {kanji.strokeSteps[strokeStepIdx]?.label}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={startStrokeAnimation}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container cursor-pointer"
-                      >
-                        <Play className="w-3 h-3 fill-current" />
-                        <span>Animate</span>
-                      </button>
-                    </div>
-
-                    <div className="grid grid-cols-5 gap-1.5">
-                      {kanji.strokeSteps.map((st, idx) => (
-                        <button
-                          key={st.step}
-                          type="button"
-                          onClick={() =>
-                            setStrokeState({ char: kanji.char, step: idx, playing: false })
-                          }
-                          className={`p-2 rounded-md border text-center cursor-pointer transition-colors ${
-                            idx <= strokeStepIdx
-                              ? 'bg-primary-fixed/30 border-primary/40 text-on-surface'
-                              : 'bg-surface-container-low border-outline-variant/15 text-outline'
-                          }`}
-                        >
-                          <div className="text-[9px] font-mono text-outline">#{st.step}</div>
-                          <div className="font-serif text-base font-bold">{st.symbol}</div>
-                        </button>
-                      ))}
-                    </div>
-
-                    <div className="p-3 rounded-md bg-surface-container-low text-xs text-on-surface-variant leading-relaxed">
-                      <strong className="text-on-surface">Equilibrium Critique:</strong>{' '}
-                      {kanji.balanceCritique}
-                    </div>
-                  </div>
-
-                  <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-5 space-y-3">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-1.5">
-                        <PenTool className="w-4 h-4 text-primary" />
-                        <h3 className="font-serif text-base font-bold text-on-surface">
-                          Calligraphy Sandbox
-                        </h3>
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => setShowStencil((s) => !s)}
-                          className="p-1.5 rounded-md bg-surface-container-low hover:bg-surface-container text-on-surface-variant cursor-pointer"
-                          title={showStencil ? 'Hide stencil' : 'Show stencil'}
-                        >
-                          {showStencil ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={clearCanvas}
-                          className="p-1.5 rounded-md bg-surface-container-low hover:bg-surface-container text-on-surface-variant cursor-pointer"
-                          title="Clear ink"
-                        >
-                          <RotateCcw className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="relative w-full aspect-square max-h-[220px] mx-auto rounded-xs bg-surface-container-low border-2 border-outline-variant/45 overflow-hidden touch-none">
-                      <div className="pointer-events-none absolute inset-x-0 top-1/2 border-t border-dashed border-outline-variant/50" />
-                      <div className="pointer-events-none absolute inset-y-0 left-1/2 border-l border-dashed border-outline-variant/50" />
-                      {showStencil && (
-                        <div className="pointer-events-none absolute inset-0 flex items-center justify-center font-serif text-[130px] text-outline/15 select-none">
-                          {kanji.char}
-                        </div>
-                      )}
-                      <canvas
-                        ref={canvasRef}
-                        width={260}
-                        height={260}
-                        onPointerDown={handlePointerDown}
-                        onPointerMove={handlePointerMove}
-                        onPointerUp={handlePointerUp}
-                        onPointerLeave={handlePointerUp}
-                        className="relative w-full h-full cursor-crosshair"
-                      />
-                    </div>
-
-                    <div className="flex items-center justify-between">
-                      <span className="text-[11px] text-outline">
-                        {hasInk ? 'Sumi ink active — trace strokes 1 to ' + kanji.strokes : 'Draw inside grid with mouse or touch'}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (!hasInk) {
-                            showToast('Trace the character in the sandbox before verifying.');
-                            return;
-                          }
-                          showToast(`Balance verified for 「${kanji.char}」! Hanko stamp 良 awarded.`);
-                        }}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md bg-tertiary text-on-tertiary text-xs font-semibold cursor-pointer"
-                      >
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                        <span>Verify Brush</span>
-                      </button>
-                    </div>
-                  </div>
-                </div>
+                <KanjiVgSandbox
+                  char={kanji.char}
+                  expectedStrokesFallback={kanji.strokes}
+                />
 
                 <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-5 space-y-3">
                   <div className="flex items-center justify-between">

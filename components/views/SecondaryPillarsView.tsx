@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Volume2,
   RotateCw,
@@ -18,6 +18,9 @@ import {
   LogOut,
   UserCheck,
   Clock,
+  Play,
+  Square,
+  AlertTriangle,
 } from 'lucide-react';
 import { useKoto } from '@/context/KotoContext';
 import { RubySegment } from '@/lib/koto-data';
@@ -25,6 +28,10 @@ import { RubyText } from '@/components/RubyText';
 import { useMinnaLesson } from '@/hooks/use-minna-lesson';
 import { LessonSwitcherBar } from '@/components/LessonSwitcherBar';
 import { formatSrsIntervalPreview } from '@/lib/koto-srs';
+import { getLessonWritingPrompts } from '@/lib/minna-writing-prompts';
+import { buildListeningPitchPhrases, parseKaiwaDialogue } from '@/lib/pitch-accent';
+import { PitchContourSvg } from '@/components/PitchContourSvg';
+import { useAudioShadowing } from '@/hooks/use-audio-shadowing';
 
 /* ============================================================================
  * 1. SRS Review Center View
@@ -331,135 +338,456 @@ export function ReviewCenterView() {
 }
 
 /* ============================================================================
- * 2. Speaking & Dialogue Studio
+ * 2. Speaking & Dialogue Studio (Lesson L01-L25 Sync + Gemini Audio Grading)
  * ========================================================================== */
-const SPEAKING_PROMPTS = [
+const SITUATIONAL_PROMPTS = [
   {
     id: 'sp-1',
     title: 'Ordering at a Tokyo Kissaten',
+    speaker: 'Guest',
     jp: 'すみません、アイスコーヒーを一つお願いします。',
     romaji: 'Sumimasen, aisu koohii wo hitotsu onegaishimasu.',
     en: 'Excuse me, one iced coffee please.',
+    vi: 'Xin lỗi, cho tôi một ly cà phê đá.',
+    pitchMoras: ['す・み・ま・せ・ん', 'お・ね・が・い・し・ま・す'],
   },
   {
     id: 'sp-2',
     title: 'Asking Station Transfer Directions',
+    speaker: 'Commuter',
     jp: '新宿駅で山手線に乗り換えますか。',
     romaji: 'Shinjuku-eki de Yamanote-sen ni norikaemasu ka?',
     en: 'Do I transfer to the Yamanote Line at Shinjuku Station?',
+    vi: 'Tôi có đổi sang tuyến Yamanote ở ga Shinjuku không?',
+    pitchMoras: ['し・ん・じゅ・く・え・き・で', 'の・り・か・え・ま・す・か'],
   },
   {
     id: 'sp-3',
     title: 'Self-Introduction at Seminar',
+    speaker: 'Student',
     jp: 'はじめまして。私はベトナム人の学生です。',
     romaji: 'Hajimemashite. Watashi wa Betonamu-jin no gakusei desu.',
     en: 'Nice to meet you. I am a Vietnamese university student.',
+    vi: 'Rất vui được gặp. Tôi là sinh viên người Việt Nam.',
+    pitchMoras: ['は・じ・め・ま・し・て', 'が・く・せ・い・で・す'],
   },
 ];
 
 export function SpeakingDialogueView() {
-  const { speakJapanese, setRoute, showToast } = useKoto();
-  const [activeId, setActiveId] = useState(SPEAKING_PROMPTS[0].id);
-  const [recording, setRecording] = useState(false);
-  const [score, setScore] = useState<number | null>(null);
+  const {
+    activeLessonNumber,
+    speakJapanese,
+    speakDialogue,
+    stopSpeaking,
+    speakingText,
+    activeDialogueTurn,
+    setRoute,
+  } = useKoto();
+  const { meta, pack, loading } = useMinnaLesson(activeLessonNumber);
 
-  const prompt = SPEAKING_PROMPTS.find((p) => p.id === activeId) ?? SPEAKING_PROMPTS[0];
+  const [scope, setScope] = useState<'minna' | 'situational'>('minna');
+  const [selectedPromptId, setSelectedPromptId] = useState<string>('');
 
-  const toggleRecord = () => {
-    if (recording) {
-      setRecording(false);
-      setScore(94);
-      showToast('Pronunciation scored: 94% Mora & Pitch Alignment.');
+  const lessonPrompts = useMemo(() => {
+    if (!pack) return [];
+    const fromListening = pack.listening.map((seg) => ({
+      id: seg.id,
+      title: seg.title,
+      speaker: seg.speaker,
+      jp: seg.plain,
+      romaji: seg.romaji,
+      en: seg.en,
+      vi: seg.vi,
+      pitchMoras: seg.pitchMoras,
+    }));
+    const fromGrammar = pack.grammar.slice(0, 2).map((g, idx) => ({
+      id: `g-speak-${g.id}`,
+      title: `Pattern Drill: ${g.shortLabel}`,
+      speaker: 'Model Sentence',
+      jp: g.examples[0]?.plainText ?? '',
+      romaji: g.examples[0]?.romaji ?? '',
+      en: g.examples[0]?.en ?? '',
+      vi: g.examples[0]?.vi ?? '',
+      pitchMoras: [] as string[],
+      idx,
+    })).filter((item) => item.jp.length > 0);
+    return [...fromListening, ...fromGrammar];
+  }, [pack]);
+
+  const activeList = scope === 'minna' ? lessonPrompts : SITUATIONAL_PROMPTS;
+  const activePrompt =
+    activeList.find((p) => p.id === selectedPromptId) ??
+    activeList[0] ??
+    SITUATIONAL_PROMPTS[0];
+
+  const kaiwaTurns = useMemo(
+    () => parseKaiwaDialogue(activePrompt.jp, activePrompt.speaker),
+    [activePrompt.jp, activePrompt.speaker]
+  );
+
+  const pitchPhrases = useMemo(
+    () => buildListeningPitchPhrases(activePrompt.pitchMoras, activePrompt.jp),
+    [activePrompt.pitchMoras, activePrompt.jp]
+  );
+
+  const shadowing = useAudioShadowing({
+    targetJapanese: activePrompt.jp,
+    jlptLevel: meta.jlpt,
+    lessonNumber: scope === 'minna' ? meta.lessonNumber : undefined,
+  });
+
+  const playActiveModel = () => {
+    if (kaiwaTurns.length > 1) {
+      speakDialogue(kaiwaTurns);
     } else {
-      setRecording(true);
-      setScore(null);
+      speakJapanese(activePrompt.jp);
     }
   };
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
           <div className="text-[11px] font-mono uppercase tracking-[0.14em] text-outline">
-            会話・発音スタジオ · Expressive Speech Studio
+            会話・発音スタジオ · Real Mic + Gemini Audio Evaluation
           </div>
           <h1 className="font-serif text-3xl font-bold text-on-surface mt-1">
             Speaking &amp; Dialogue Drills
           </h1>
         </div>
-        <button
-          type="button"
-          onClick={() => setRoute('ai-sensei-tutor')}
-          className="px-4 py-2 rounded-md bg-primary text-on-primary text-xs font-semibold cursor-pointer"
-        >
-          Open Live AI Sensei Roleplay →
-        </button>
-      </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <div className="lg:col-span-4 space-y-2.5">
-          {SPEAKING_PROMPTS.map((p) => (
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex gap-1 p-1 rounded-md bg-surface-container border border-on-surface/10">
             <button
-              key={p.id}
               type="button"
               onClick={() => {
-                setActiveId(p.id);
-                setScore(null);
+                setScope('minna');
+                shadowing.resetTake();
               }}
-              className={`w-full p-4 rounded-lg border text-left cursor-pointer transition-colors ${
-                activeId === p.id
-                  ? 'bg-primary-fixed/25 border-primary'
-                  : 'bg-surface-container-lowest border-on-surface/10 hover:border-primary/40'
+              className={`px-3 py-1.5 rounded-sm text-xs font-semibold cursor-pointer border whitespace-nowrap ${
+                scope === 'minna'
+                  ? 'bg-primary text-on-primary border-primary'
+                  : 'text-on-surface-variant border-transparent'
               }`}
             >
-              <div className="text-xs font-bold text-on-surface">{p.title}</div>
-              <div className="font-serif text-sm text-primary mt-1">{p.jp}</div>
+              Minna L{String(meta.lessonNumber).padStart(2, '0')} Drills
             </button>
-          ))}
+            <button
+              type="button"
+              onClick={() => {
+                setScope('situational');
+                shadowing.resetTake();
+              }}
+              className={`px-3 py-1.5 rounded-sm text-xs font-semibold cursor-pointer border whitespace-nowrap ${
+                scope === 'situational'
+                  ? 'bg-primary text-on-primary border-primary'
+                  : 'text-on-surface-variant border-transparent'
+              }`}
+            >
+              Tokyo Scenarios
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={() => setRoute('ai-sensei-tutor')}
+            className="px-4 py-2 rounded-md bg-secondary text-on-secondary text-xs font-semibold cursor-pointer whitespace-nowrap"
+          >
+            Open Live AI Sensei Roleplay →
+          </button>
         </div>
+      </div>
 
-        <div className="lg:col-span-8 bg-surface-container-lowest rounded-lg border border-on-surface/10 p-6 space-y-5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-mono uppercase text-secondary font-bold">
-              {prompt.title}
-            </span>
-            <button
-              type="button"
-              onClick={() => speakJapanese(prompt.jp)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface-container-low text-xs font-semibold text-secondary cursor-pointer"
-            >
-              <Volume2 className="w-3.5 h-3.5" />
-              <span>Model Audio</span>
-            </button>
+      {scope === 'minna' && (
+        <LessonSwitcherBar showSkillLinks showCompleteToggle={false} />
+      )}
+
+      {scope === 'minna' && loading ? (
+        <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-12 flex items-center justify-center gap-2 text-sm text-outline">
+          <Loader2 className="w-4 h-4 animate-spin text-primary" />
+          <span>Loading Lesson {activeLessonNumber} speaking prompts...</span>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <div className="lg:col-span-4 space-y-2.5">
+            {activeList.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => {
+                  setSelectedPromptId(p.id);
+                  shadowing.resetTake();
+                }}
+                className={`w-full p-4 rounded-lg border text-left cursor-pointer transition-colors ${
+                  activePrompt.id === p.id
+                    ? 'bg-primary-fixed/25 border-primary'
+                    : 'bg-surface-container-lowest border-on-surface/10 hover:border-primary/40'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2 text-[10px] font-mono text-outline uppercase">
+                  <span>{p.speaker}</span>
+                  <span>
+                    {scope === 'minna'
+                      ? `L${String(meta.lessonNumber).padStart(2, '0')}`
+                      : 'Scenario'}
+                  </span>
+                </div>
+                <div className="text-xs font-bold text-on-surface mt-0.5">{p.title}</div>
+                <div className="font-serif text-sm text-primary mt-1 line-clamp-2">{p.jp}</div>
+              </button>
+            ))}
           </div>
 
-          <div className="p-5 rounded-md bg-surface-container-low border border-outline-variant/15 space-y-2">
-            <div className="font-serif text-2xl font-bold text-on-surface">{prompt.jp}</div>
-            <div className="text-xs font-mono text-outline romaji-sub">{prompt.romaji}</div>
-            <div className="text-sm text-on-surface-variant">{prompt.en}</div>
-          </div>
+          <div className="lg:col-span-8 bg-surface-container-lowest rounded-lg border border-on-surface/10 p-6 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-mono uppercase text-secondary font-bold">
+                {activePrompt.title}
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={speakingText ? stopSpeaking : playActiveModel}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold cursor-pointer ${
+                    speakingText
+                      ? 'bg-error text-on-error'
+                      : 'bg-surface-container-low text-secondary border border-on-surface/10'
+                  }`}
+                >
+                  {speakingText ? (
+                    <>
+                      <Square className="w-3.5 h-3.5 fill-current" />
+                      <span>Stop Audio</span>
+                    </>
+                  ) : (
+                    <>
+                      <Volume2 className="w-3.5 h-3.5" />
+                      <span>
+                        {kaiwaTurns.length > 1 ? 'Play Kaiwa (A/B)' : 'Model Audio'}
+                      </span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
 
-          <div className="flex items-center gap-4">
-            <button
-              type="button"
-              onClick={toggleRecord}
-              className={`px-5 py-3 rounded-md text-xs font-semibold inline-flex items-center gap-2 cursor-pointer ${
-                recording ? 'bg-error text-on-error' : 'bg-primary text-on-primary'
-              }`}
-            >
-              <Mic className="w-4 h-4" />
-              <span>{recording ? 'Stop & Analyze Pitch' : 'Record Response'}</span>
-            </button>
+            {kaiwaTurns.length > 1 ? (
+              <div className="space-y-2">
+                {kaiwaTurns.map((turn) => {
+                  const isActiveTurn =
+                    Boolean(speakingText) && activeDialogueTurn === turn.index;
+                  return (
+                    <div
+                      key={turn.index}
+                      className={`p-3.5 rounded-md border flex items-start justify-between gap-3 ${
+                        isActiveTurn
+                          ? 'bg-primary-fixed/25 border-primary/40'
+                          : 'bg-surface-container-low border-outline-variant/15'
+                      }`}
+                    >
+                      <div>
+                        <div className="text-[10px] font-mono uppercase font-bold text-outline">
+                          <span
+                            className={
+                              turn.role === 'A' ? 'text-primary' : 'text-secondary'
+                            }
+                          >
+                            {turn.speaker}
+                          </span>{' '}
+                          · Pitch {turn.pitch}×
+                        </div>
+                        <div className="font-serif text-xl font-bold text-on-surface mt-0.5">
+                          {turn.text}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => speakDialogue([turn])}
+                        className="p-2 rounded-md bg-surface-container-lowest text-secondary hover:text-primary shrink-0 cursor-pointer"
+                        aria-label="Play turn"
+                      >
+                        <Volume2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  );
+                })}
+                <div className="text-xs font-mono text-outline romaji-sub pt-1">
+                  {activePrompt.romaji}
+                </div>
+                <div className="text-xs text-on-surface-variant">
+                  {activePrompt.en} · {activePrompt.vi}
+                </div>
+              </div>
+            ) : (
+              <div className="p-5 rounded-md bg-surface-container-low border border-outline-variant/15 space-y-2">
+                <div className="font-serif text-2xl font-bold text-on-surface">
+                  {activePrompt.jp}
+                </div>
+                <div className="text-xs font-mono text-outline romaji-sub">
+                  {activePrompt.romaji}
+                </div>
+                <div className="text-sm text-on-surface-variant">
+                  {activePrompt.en} · {activePrompt.vi}
+                </div>
+              </div>
+            )}
 
-            {score !== null && (
-              <div className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-tertiary-fixed/40 text-tertiary text-xs font-bold tabular-nums">
-                <CheckCircle2 className="w-4 h-4" />
-                <span>Mora Rhythm Verified: {score}%</span>
+            {/* Dynamic SVG Pitch Contour Preview */}
+            {pitchPhrases.length > 0 && (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {pitchPhrases.slice(0, 2).map((phraseItem, idx) => (
+                  <PitchContourSvg
+                    key={`${phraseItem.phrase}-${idx}`}
+                    nodes={phraseItem.nodes}
+                    label={phraseItem.phrase}
+                    compact
+                  />
+                ))}
+              </div>
+            )}
+
+            {/* Live Recording Waveform */}
+            {shadowing.status === 'recording' && (
+              <div className="p-3.5 rounded-md bg-error-container/20 border border-error/25 space-y-2">
+                <div className="flex items-center justify-between text-[11px] font-mono text-error font-bold tabular-nums">
+                  <span>Microphone Active — Speak Japanese Prompt</span>
+                  <span>00:{String(shadowing.durationSec).padStart(2, '0')} / 00:20</span>
+                </div>
+                <div className="flex items-end justify-between gap-1.5 h-8">
+                  {shadowing.levels.map((lvl, idx) => (
+                    <div
+                      key={idx}
+                      className="flex-1 bg-error rounded-xs transition-all"
+                      style={{ height: `${Math.max(15, lvl)}%` }}
+                    />
+                  ))}
+                </div>
+                {shadowing.liveTranscript && (
+                  <div className="text-xs font-serif text-on-surface">
+                    Heard: {shadowing.liveTranscript}
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                disabled={shadowing.status === 'analyzing'}
+                onClick={
+                  shadowing.status === 'recording'
+                    ? shadowing.stopRecording
+                    : shadowing.startRecording
+                }
+                className={`px-5 py-3 rounded-md text-xs font-semibold inline-flex items-center gap-2 cursor-pointer disabled:opacity-60 ${
+                  shadowing.status === 'recording'
+                    ? 'bg-error text-on-error'
+                    : 'bg-primary text-on-primary'
+                }`}
+              >
+                {shadowing.status === 'analyzing' ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Evaluating Audio via AI Sensei...</span>
+                  </>
+                ) : shadowing.status === 'recording' ? (
+                  <>
+                    <Square className="w-3.5 h-3.5 fill-current" />
+                    <span>Stop &amp; Analyze Pronunciation</span>
+                  </>
+                ) : (
+                  <>
+                    <Mic className="w-4 h-4" />
+                    <span>Record Response</span>
+                  </>
+                )}
+              </button>
+
+              {shadowing.playbackUrl && (
+                <>
+                  <button
+                    type="button"
+                    onClick={shadowing.playUserTake}
+                    className="px-4 py-3 rounded-md bg-primary-fixed/30 border border-primary/30 text-primary text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Play className="w-3.5 h-3.5 fill-current" />
+                    <span>Play My Recording</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={shadowing.resetTake}
+                    className="px-3 py-3 rounded-md bg-surface-container-low border border-on-surface/10 text-outline text-xs font-semibold cursor-pointer"
+                  >
+                    Reset
+                  </button>
+                </>
+              )}
+            </div>
+
+            {shadowing.playbackUrl && (
+              <audio controls src={shadowing.playbackUrl} className="w-full h-9" />
+            )}
+
+            {shadowing.errorMessage && (
+              <div className="p-3 rounded-md bg-secondary-fixed/35 border border-secondary/25 text-xs text-on-secondary-fixed flex items-start gap-2">
+                <AlertTriangle className="w-4 h-4 text-secondary shrink-0 mt-0.5" />
+                <span>{shadowing.errorMessage}</span>
+              </div>
+            )}
+
+            {shadowing.evaluation && (
+              <div className="p-5 rounded-md bg-surface-container-low border border-outline-variant/20 space-y-3 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1.5 font-bold text-secondary">
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>
+                      {shadowing.evaluation.evaluationSource === 'gemini-audio'
+                        ? 'Gemini Multimodal Pronunciation Evaluation'
+                        : 'Web Speech Transcript Comparison'}
+                    </span>
+                  </span>
+                  <span className="font-mono text-sm font-bold text-tertiary tabular-nums">
+                    Overall: {shadowing.evaluation.overallScore}%
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2.5 text-[11px] font-mono tabular-nums">
+                  <div className="p-2.5 rounded-sm bg-surface-container-lowest border border-on-surface/10">
+                    <div className="text-[10px] text-outline">Mora Timing</div>
+                    <div className="font-bold text-on-surface">
+                      {shadowing.evaluation.moraAccuracyScore}%
+                    </div>
+                  </div>
+                  <div className="p-2.5 rounded-sm bg-surface-container-lowest border border-on-surface/10">
+                    <div className="text-[10px] text-outline">Particles</div>
+                    <div className="font-bold text-on-surface">
+                      {shadowing.evaluation.particleAccuracy}%
+                    </div>
+                  </div>
+                  <div className="p-2.5 rounded-sm bg-surface-container-lowest border border-on-surface/10">
+                    <div className="text-[10px] text-outline">Pitch / Intonation</div>
+                    <div className="font-bold text-on-surface">
+                      {shadowing.evaluation.intonationScore}%
+                    </div>
+                  </div>
+                </div>
+
+                <div className="font-serif text-base font-bold text-on-surface">
+                  Heard: 「{shadowing.evaluation.heardJapanese}」
+                </div>
+                <p className="text-on-surface-variant leading-relaxed">
+                  <strong className="text-on-surface">Mora:</strong>{' '}
+                  {shadowing.evaluation.moraFeedback} ·{' '}
+                  <strong className="text-on-surface">Particles:</strong>{' '}
+                  {shadowing.evaluation.particleFeedback}
+                </p>
+                <div className="p-3 rounded-sm bg-tertiary-fixed/30 border border-tertiary/20 text-on-surface">
+                  <strong>Coach Tip:</strong> {shadowing.evaluation.intonationTip}{' '}
+                  {shadowing.evaluation.modelTip}
+                </div>
               </div>
             )}
           </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }
@@ -821,20 +1149,48 @@ export function ReadingLibraryView() {
 }
 
 /* ============================================================================
- * 4. Writing & Composition Lab (Calls Gemini /api/sensei writing_evaluate)
+ * 4. Writing & Composition Lab (Lesson L01-L25 Contextualized Prompts)
  * ========================================================================== */
 export function WritingCompositionView() {
-  const { activeJlpt } = useKoto();
-  const [draft, setDraft] = useState('昨日、友達と喫茶店でコーヒーを飲みました。');
+  const { activeLessonNumber, speakJapanese } = useKoto();
+  const clampedLesson = Math.max(1, Math.min(25, activeLessonNumber));
+  const prompts = useMemo(
+    () => getLessonWritingPrompts(clampedLesson),
+    [clampedLesson]
+  );
+
+  const [selectedPromptIdx, setSelectedPromptIdx] = useState(0);
+  const safePromptIdx = Math.min(selectedPromptIdx, Math.max(0, prompts.length - 1));
+  const activePrompt = prompts[safePromptIdx] ?? prompts[0];
+
+  const [draftsByPromptId, setDraftsByPromptId] = useState<Record<string, string>>({});
+  const draft = draftsByPromptId[activePrompt.id] ?? '';
+
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<{
-    naturalnessScore: number;
-    correctedJapanese: string;
-    romaji: string;
-    feedback: string;
-    keyTakeaway: string;
-  } | null>(null);
+  const [resultByPromptId, setResultByPromptId] = useState<
+    Record<
+      string,
+      {
+        naturalnessScore: number;
+        targetGrammarUsed: boolean;
+        grammarCheckNote: string;
+        correctedJapanese: string;
+        romaji: string;
+        feedback: string;
+        keyTakeaway: string;
+      }
+    >
+  >({});
+
+  const result = resultByPromptId[activePrompt.id] ?? null;
+
+  const setDraftForActive = (val: string) => {
+    setDraftsByPromptId((prev) => ({
+      ...prev,
+      [activePrompt.id]: val,
+    }));
+  };
 
   const submitEvaluate = async () => {
     if (!draft.trim() || loading) return;
@@ -846,7 +1202,9 @@ export function WritingCompositionView() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'writing_evaluate',
-          jlptLevel: activeJlpt,
+          jlptLevel: 'N5',
+          lessonNumber: activePrompt.lesson,
+          requiredGrammar: activePrompt.targetGrammar,
           message: draft.trim(),
         }),
       });
@@ -854,7 +1212,10 @@ export function WritingCompositionView() {
       if (!res.ok) {
         setError(data.error || 'Could not evaluate composition.');
       } else {
-        setResult(data);
+        setResultByPromptId((prev) => ({
+          ...prev,
+          [activePrompt.id]: data,
+        }));
       }
     } catch {
       setError('Network error calling /api/sensei.');
@@ -869,36 +1230,111 @@ export function WritingCompositionView() {
   };
 
   return (
-    <div className="max-w-3xl space-y-6">
+    <div className="space-y-6">
       <div>
         <div className="text-[11px] font-mono uppercase tracking-[0.14em] text-outline">
-          作文添削スタジオ · AI Sensei Composition Critique
+          作文添削スタジオ · Lesson-Anchored Grammar Composition (L01–25)
         </div>
         <h1 className="font-serif text-3xl font-bold text-on-surface mt-1">
           Writing &amp; Composition
         </h1>
       </div>
 
+      <LessonSwitcherBar showSkillLinks showCompleteToggle={false} />
+
+      {/* Lesson Prompt Switcher */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        {prompts.map((p, idx) => {
+          const selected = p.id === activePrompt.id;
+          const evaluated = Boolean(resultByPromptId[p.id]);
+          return (
+            <button
+              key={p.id}
+              type="button"
+              onClick={() => {
+                setSelectedPromptIdx(idx);
+                setError(null);
+              }}
+              className={`p-4 rounded-lg border text-left transition-colors cursor-pointer ${
+                selected
+                  ? 'bg-primary-fixed/20 border-primary'
+                  : 'bg-surface-container-lowest border-on-surface/10 hover:border-primary/40'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2 text-[10px] font-mono uppercase">
+                <span className="text-primary font-bold">
+                  Lesson {String(p.lesson).padStart(2, '0')} · Task {idx + 1}
+                </span>
+                {evaluated && (
+                  <span className="inline-flex items-center gap-1 text-tertiary font-bold">
+                    <CheckCircle2 className="w-3 h-3" />
+                    <span>Checked</span>
+                  </span>
+                )}
+              </div>
+              <div className="font-serif text-base font-bold text-on-surface mt-1">
+                {p.title}
+              </div>
+              <div className="text-xs font-mono text-secondary mt-1.5">
+                Required: {p.targetGrammar.join(' · ')}
+              </div>
+            </button>
+          );
+        })}
+      </div>
+
       <form
         onSubmit={handleEvaluate}
-        className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-6 space-y-4"
+        className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-6 space-y-4 max-w-4xl"
       >
-        <div className="flex items-center justify-between">
-          <span className="inline-flex items-center gap-1.5 text-xs font-bold text-primary">
-            <PenTool className="w-4 h-4" />
-            <span>Prompt: Describe what you did yesterday using で or に</span>
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-sm font-bold text-primary">
+              <PenTool className="w-4 h-4" />
+              <span>{activePrompt.title}</span>
+            </span>
+            <span className="text-[10px] font-mono text-outline uppercase">
+              Target Patterns: {activePrompt.targetGrammar.join(' / ')}
+            </span>
+          </div>
+          <p className="text-sm text-on-surface leading-relaxed">
+            {activePrompt.instructionEn}
+          </p>
+          <p className="text-xs text-on-surface-variant">{activePrompt.instructionVi}</p>
+        </div>
+
+        {/* Clickable Lesson Vocab Bank */}
+        <div className="flex flex-wrap items-center gap-1.5 pt-1">
+          <span className="text-[10px] font-mono uppercase text-outline mr-1">
+            Lesson Vocab:
           </span>
-          <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-primary-fixed text-primary">
-            GEMINI CRITIQUE
-          </span>
+          {activePrompt.suggestedVocab.map((word) => (
+            <button
+              key={word}
+              type="button"
+              onClick={() =>
+                setDraftForActive(draft ? `${draft}${draft.endsWith(' ') ? '' : ''}${word}` : word)
+              }
+              className="px-2.5 py-1 rounded-xs bg-surface-container-low border border-on-surface/10 font-serif text-xs text-on-surface hover:border-primary/40 cursor-pointer"
+            >
+              + {word}
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={() => setDraftForActive(activePrompt.sampleStarter)}
+            className="ml-auto text-[11px] font-mono text-secondary hover:underline cursor-pointer"
+          >
+            Insert Model Starter
+          </button>
         </div>
 
         <textarea
           rows={4}
           value={draft}
-          onChange={(e) => setDraft(e.target.value)}
+          onChange={(e) => setDraftForActive(e.target.value)}
           className="w-full p-4 rounded-md bg-surface-container-low border border-outline-variant/30 font-serif text-lg outline-none focus:border-primary"
-          placeholder="Write 1–3 sentences in Japanese..."
+          placeholder={`Write 1–3 sentences using ${activePrompt.targetGrammar.join(' / ')}...`}
         />
 
         <button
@@ -909,7 +1345,7 @@ export function WritingCompositionView() {
           {loading ? (
             <>
               <Loader2 className="w-4 h-4 animate-spin" />
-              <span>Evaluating...</span>
+              <span>Evaluating Grammar &amp; Style...</span>
             </>
           ) : (
             <>
@@ -936,11 +1372,11 @@ export function WritingCompositionView() {
             <div className="p-3 rounded-sm bg-surface-container-lowest border border-on-surface/10 text-on-surface space-y-1">
               <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-secondary font-bold">
                 <BookOpen className="w-3.5 h-3.5" />
-                <span>教科書解説 · Composition Particle Checklist (Static Fallback)</span>
+                <span>Self-Check Guide (Lesson {String(activePrompt.lesson).padStart(2, '0')})</span>
               </div>
               <p className="text-[11px] text-on-surface-variant leading-relaxed">
-                Check <strong>で</strong> for action venue (e.g., 喫茶店で飲みました),{' '}
-                <strong>と</strong> for companions (友達と), and <strong>を</strong> for direct objects (コーヒーを). Your draft stays preserved above.
+                Verify you included <strong>{activePrompt.targetGrammar.join(' / ')}</strong>{' '}
+                and reference the model pattern: <span className="font-serif text-on-surface">{activePrompt.sampleStarter}</span>
               </p>
             </div>
           </div>
@@ -948,19 +1384,57 @@ export function WritingCompositionView() {
 
         {result && (
           <div className="p-5 rounded-md bg-surface-container-low border border-outline-variant/20 space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-secondary flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5" />
-                Sensei Evaluation
-              </span>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-bold text-secondary flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Sensei Evaluation</span>
+                </span>
+                <span
+                  className={`inline-flex items-center gap-1 text-[11px] font-mono font-bold ${
+                    result.targetGrammarUsed ? 'text-tertiary' : 'text-error'
+                  }`}
+                >
+                  {result.targetGrammarUsed ? (
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                  ) : (
+                    <AlertTriangle className="w-3.5 h-3.5" />
+                  )}
+                  <span>
+                    {result.targetGrammarUsed
+                      ? 'Target Grammar Verified'
+                      : 'Target Grammar Missing'}
+                  </span>
+                </span>
+              </div>
               <span className="font-mono text-xs font-bold text-tertiary tabular-nums">
                 Naturalness: {result.naturalnessScore}%
               </span>
             </div>
-            <div className="font-serif text-lg font-bold text-on-surface">
-              {result.correctedJapanese}
+
+            <div className="p-2.5 rounded-sm bg-surface-container-lowest border border-on-surface/10 text-xs text-on-surface">
+              <strong>Grammar Check:</strong> {result.grammarCheckNote}
             </div>
-            <div className="text-xs font-mono text-outline romaji-sub">{result.romaji}</div>
+
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="font-serif text-lg font-bold text-on-surface">
+                  {result.correctedJapanese}
+                </div>
+                <div className="text-xs font-mono text-outline romaji-sub">
+                  {result.romaji}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => speakJapanese(result.correctedJapanese)}
+                className="p-2 rounded-md bg-surface-container-lowest border border-on-surface/10 text-secondary hover:text-primary shrink-0 cursor-pointer"
+                aria-label="Listen to corrected Japanese"
+              >
+                <Volume2 className="w-4 h-4" />
+              </button>
+            </div>
+
             <p className="text-xs text-on-surface-variant leading-relaxed">
               {result.feedback}
             </p>

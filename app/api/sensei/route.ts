@@ -33,7 +33,20 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
-    const { action, message, scenario, jlptLevel = 'N5', registerPolicy = 'Tokyo Casual Polite', history = [] } = body;
+    const {
+      action,
+      message,
+      scenario,
+      jlptLevel = 'N5',
+      registerPolicy = 'Tokyo Casual Polite',
+      history = [],
+      lessonNumber,
+      requiredGrammar = [],
+      audioBase64,
+      audioMimeType = 'audio/webm',
+      targetJapanese,
+      transcriptHint = '',
+    } = body;
 
     if (!message || typeof message !== 'string' || !message.trim()) {
       return NextResponse.json({ error: 'Message input is required.' }, { status: 400 });
@@ -55,23 +68,132 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === 'writing_evaluate') {
+      const grammarList = Array.isArray(requiredGrammar) ? requiredGrammar : [];
+      const lessonContext =
+        typeof lessonNumber === 'number' && lessonNumber > 0
+          ? `Target Minna Lesson: Lesson ${lessonNumber}. Required grammar patterns to check: ${grammarList.join(', ') || 'Lesson target pattern'}.`
+          : '';
+
       const response = await ai.models.generateContent({
         model: MODEL_NAME,
-        contents: `Evaluate this Japanese learner composition for JLPT ${jlptLevel} (${registerPolicy}):\n"${message}"`,
+        contents: `Evaluate this Japanese learner composition for JLPT ${jlptLevel} (${registerPolicy}).\n${lessonContext}\nLearner composition:\n"${message}"`,
         config: {
           systemInstruction:
-            'You are KOTO AI Sensei evaluating a Japanese learner sentence. Return strictly JSON with naturalnessScore (0-100), correctedJapanese, romaji, feedback, and keyTakeaway.',
+            'You are KOTO AI Sensei evaluating a Japanese learner composition. Check grammar accuracy, natural Tokyo phrasing, particle usage, and whether the learner successfully used the required lesson grammar pattern(s) if specified. Return strictly JSON.',
           responseMimeType: 'application/json',
           responseSchema: {
             type: Type.OBJECT,
             properties: {
               naturalnessScore: { type: Type.INTEGER },
+              targetGrammarUsed: {
+                type: Type.BOOLEAN,
+                description:
+                  'True if the learner used at least one required lesson grammar pattern properly (or true if none specified).',
+              },
+              grammarCheckNote: {
+                type: Type.STRING,
+                description: 'Specific feedback about how the target lesson grammar pattern was applied or missed.',
+              },
               correctedJapanese: { type: Type.STRING },
               romaji: { type: Type.STRING },
               feedback: { type: Type.STRING },
               keyTakeaway: { type: Type.STRING },
             },
-            required: ['naturalnessScore', 'correctedJapanese', 'romaji', 'feedback', 'keyTakeaway'],
+            required: [
+              'naturalnessScore',
+              'targetGrammarUsed',
+              'grammarCheckNote',
+              'correctedJapanese',
+              'romaji',
+              'feedback',
+              'keyTakeaway',
+            ],
+          },
+        },
+      });
+
+      const parsed = JSON.parse((response.text ?? '{}').trim());
+      return NextResponse.json(parsed);
+    }
+
+    if (action === 'pronunciation_evaluate') {
+      const target = typeof targetJapanese === 'string' && targetJapanese.trim() ? targetJapanese.trim() : message.trim();
+
+      if (typeof audioBase64 === 'string' && audioBase64.length > 4_500_000) {
+        return NextResponse.json(
+          { error: 'Recorded audio clip exceeds maximum size (keep shadowing takes under 20s).' },
+          { status: 413 }
+        );
+      }
+
+      const promptText = [
+        `Target Japanese sentence (JLPT ${jlptLevel}${lessonNumber ? `, Minna Lesson ${lessonNumber}` : ''}): "${target}"`,
+        transcriptHint ? `Browser SpeechRecognition hint: "${transcriptHint}"` : '',
+        'Listen carefully to the learner audio (or evaluate the captured speech transcript if audio is quiet/short). Grade honestly from 0 to 100 on mora timing (long vowels, small tsu, N), particle clarity (は/が/を/に/で/へ), and Tokyo pitch accent / sentence intonation. If the audio is silent or unrelated, give a low score and state clearly what was heard.',
+      ]
+        .filter(Boolean)
+        .join('\n');
+
+      const parts: Array<
+        { inlineData: { mimeType: string; data: string } } | { text: string }
+      > = [];
+
+      if (typeof audioBase64 === 'string' && audioBase64.length > 64) {
+        parts.push({
+          inlineData: {
+            mimeType: typeof audioMimeType === 'string' && audioMimeType ? audioMimeType : 'audio/webm',
+            data: audioBase64,
+          },
+        });
+      }
+      parts.push({ text: promptText });
+
+      const response = await ai.models.generateContent({
+        model: MODEL_NAME,
+        contents: { parts },
+        config: {
+          systemInstruction:
+            'You are KOTO Phonetics & Pitch Accent Coach. Evaluate spoken Japanese audio honestly without inflating scores. Return strictly JSON.',
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              overallScore: { type: Type.INTEGER },
+              moraAccuracyScore: { type: Type.INTEGER },
+              particleAccuracy: { type: Type.INTEGER },
+              intonationScore: { type: Type.INTEGER },
+              heardJapanese: {
+                type: Type.STRING,
+                description: 'Japanese kana/kanji transcription of what you actually heard in the recording.',
+              },
+              moraFeedback: {
+                type: Type.STRING,
+                description: 'Concise diagnostic of mora rhythm, geminates (っ), long vowels, and clarity.',
+              },
+              particleFeedback: {
+                type: Type.STRING,
+                description: 'Concise note on whether grammatical particles were clearly articulated.',
+              },
+              intonationTip: {
+                type: Type.STRING,
+                description: 'Tokyo pitch-accent & question/statement intonation advice.',
+              },
+              modelTip: {
+                type: Type.STRING,
+                description: 'One concrete actionable adjustment for the next recording.',
+              },
+            },
+            required: [
+              'overallScore',
+              'moraAccuracyScore',
+              'particleAccuracy',
+              'intonationScore',
+              'heardJapanese',
+              'moraFeedback',
+              'particleFeedback',
+              'intonationTip',
+              'modelTip',
+            ],
           },
         },
       });

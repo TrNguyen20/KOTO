@@ -136,6 +136,21 @@ select:focus-visible {
   background: rgba(143, 112, 107, 0.45);
 }
 
+@keyframes kanjiStrokeDraw {
+  from {
+    stroke-dashoffset: 100;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.kanji-stroke-animate {
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  animation: kanjiStrokeDraw 0.48s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,

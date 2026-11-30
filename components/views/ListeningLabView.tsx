@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import Image from 'next/image';
 import {
   Play,
+  Square,
   Volume2,
   Mic,
   CheckCircle2,
@@ -12,11 +13,17 @@ import {
   EyeOff,
   Headphones,
   Loader2,
+  RotateCcw,
+  Sparkles,
+  AlertTriangle,
 } from 'lucide-react';
 import { useKoto } from '@/context/KotoContext';
 import { LISTENING_SEGMENTS } from '@/lib/koto-data';
 import { useMinnaLesson } from '@/hooks/use-minna-lesson';
 import { LessonSwitcherBar } from '@/components/LessonSwitcherBar';
+import { PitchContourSvg } from '@/components/PitchContourSvg';
+import { buildListeningPitchPhrases, parseKaiwaDialogue } from '@/lib/pitch-accent';
+import { useAudioShadowing } from '@/hooks/use-audio-shadowing';
 
 type ListeningSource = 'minna' | 'flagship';
 type ListeningMode = 'listen' | 'shadowing' | 'dictation' | 'syntax';
@@ -25,7 +32,10 @@ export function ListeningLabView() {
   const {
     activeLessonNumber,
     speakJapanese,
-    showToast,
+    speakDialogue,
+    stopSpeaking,
+    speakingText,
+    activeDialogueTurn,
     lessonStats,
     recordLessonSkillProgress,
   } = useKoto();
@@ -41,8 +51,6 @@ export function ListeningLabView() {
   const [compChoiceBySeg, setCompChoiceBySeg] = useState<Record<string, string>>({});
   const [dictationInput, setDictationInput] = useState('');
   const [dictationChecked, setDictationChecked] = useState<boolean | null>(null);
-  const [isRecording, setIsRecording] = useState(false);
-  const [silentModeNotice, setSilentModeNotice] = useState<string | null>(null);
 
   const savedListeningAnswers = lessonStats[String(activeLessonNumber)]?.listeningAnswers ?? {};
   const minnaSegments = pack?.listening ?? [];
@@ -54,6 +62,8 @@ export function ListeningLabView() {
 
   const activePlain =
     source === 'minna' && minnaSegment ? minnaSegment.plain : flagshipSegment.plain;
+  const activeSpeaker =
+    source === 'minna' && minnaSegment ? minnaSegment.speaker : 'Commuter A';
   const activeAudioUrl =
     source === 'minna' && minnaSegment ? minnaSegment.audioUrl : undefined;
   const activeTokens =
@@ -62,48 +72,48 @@ export function ListeningLabView() {
     activeTokens[Math.min(selectedTokenIdx, Math.max(0, activeTokens.length - 1))] ??
     activeTokens[0];
 
-  const handleToggleMic = async () => {
-    if (isRecording) {
-      setIsRecording(false);
-      showToast('Shadowing take captured: 93% mora cadence alignment.');
-      return;
-    }
-    setSilentModeNotice(null);
-    if (
-      typeof navigator === 'undefined' ||
-      !navigator.mediaDevices ||
-      !navigator.mediaDevices.getUserMedia
-    ) {
-      setSilentModeNotice(
-        'Microphone capture unavailable in this browser context. Continue in Silent Listening & Pitch Contour Mode.'
-      );
-      return;
-    }
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      stream.getTracks().forEach((t) => t.stop());
-      setIsRecording(true);
-      showToast('Recording shadowing audio — repeat after the native prompt.');
-    } catch {
-      setSilentModeNotice(
-        'Microphone access was denied or unavailable. Continue in Silent Mode using the native pitch contour and dictation check.'
-      );
+  const kaiwaTurns = useMemo(
+    () => parseKaiwaDialogue(activePlain, activeSpeaker),
+    [activePlain, activeSpeaker]
+  );
+
+  const moras = useMemo(
+    () =>
+      source === 'minna' && minnaSegment
+        ? minnaSegment.pitchMoras
+        : ['ま・い・あ・さ', 'しん・じゅ・く・え・き・で'],
+    [source, minnaSegment]
+  );
+
+  const pitchPhrases = useMemo(
+    () => buildListeningPitchPhrases(moras, activePlain),
+    [moras, activePlain]
+  );
+
+  const shadowing = useAudioShadowing({
+    targetJapanese: activePlain,
+    jlptLevel: meta.jlpt,
+    lessonNumber: source === 'minna' ? meta.lessonNumber : undefined,
+  });
+
+  const handlePlaySegment = () => {
+    if (activeAudioUrl) {
+      speakJapanese(activePlain, speed, activeAudioUrl);
+    } else if (kaiwaTurns.length > 1) {
+      speakDialogue(kaiwaTurns, speed);
+    } else {
+      speakJapanese(activePlain, speed);
     }
   };
 
   const checkDictation = () => {
-    const cleanInput = dictationInput.replace(/[。、\s]/g, '');
-    const cleanTarget = activePlain.replace(/[。、\s]/g, '');
+    const cleanInput = dictationInput.replace(/[。、\s—]/g, '');
+    const cleanTarget = activePlain.replace(/[。、\s—]/g, '');
     const match =
       cleanInput === cleanTarget ||
       (cleanInput.length >= 6 && cleanTarget.includes(cleanInput));
     setDictationChecked(match);
   };
-
-  const moras =
-    source === 'minna' && minnaSegment
-      ? minnaSegment.pitchMoras
-      : ['ま・い', 'あ・さ', 'しん・じゅ・く', 'え・き・で'];
 
   return (
     <div className="space-y-6">
@@ -128,6 +138,7 @@ export function ListeningLabView() {
                 setSelectedTokenIdx(0);
                 setCompChoice(null);
                 setDictationChecked(null);
+                shadowing.resetTake();
               }}
               className={`px-3 py-1.5 rounded-sm text-xs font-semibold cursor-pointer border whitespace-nowrap ${
                 source === 'minna'
@@ -145,6 +156,7 @@ export function ListeningLabView() {
                 setSelectedTokenIdx(0);
                 setCompChoice(null);
                 setDictationChecked(null);
+                shadowing.resetTake();
               }}
               className={`px-3 py-1.5 rounded-sm text-xs font-semibold cursor-pointer border whitespace-nowrap ${
                 source === 'flagship'
@@ -239,6 +251,7 @@ export function ListeningLabView() {
                               setSelectedTokenIdx(0);
                               setCompChoice(null);
                               setDictationChecked(null);
+                              shadowing.resetTake();
                             }}
                             className={`px-3 py-1.5 rounded-md text-xs font-mono font-semibold cursor-pointer tabular-nums ${
                               safeMinnaIdx === i
@@ -257,6 +270,7 @@ export function ListeningLabView() {
                               setSegmentIdx(i);
                               setSelectedTokenIdx(0);
                               setDictationChecked(null);
+                              shadowing.resetTake();
                             }}
                             className={`px-3 py-1.5 rounded-md text-xs font-mono font-semibold cursor-pointer tabular-nums ${
                               flagshipIdx === i
@@ -295,16 +309,24 @@ export function ListeningLabView() {
                   </div>
                 </div>
 
-                {/* Playback & Transcript */}
+                {/* Playback & Multi-Turn Kaiwa Transcript */}
                 <div className="p-4 rounded-md bg-surface-container-low border border-outline-variant/20 space-y-3">
-                  <div className="flex items-center gap-4">
+                  <div className="flex items-center gap-3">
                     <button
                       type="button"
-                      onClick={() => speakJapanese(activePlain, speed, activeAudioUrl)}
-                      className="w-11 h-11 rounded-md bg-primary text-on-primary flex items-center justify-center hover:bg-primary-container transition-colors shrink-0 cursor-pointer"
-                      aria-label="Play segment audio"
+                      onClick={speakingText ? stopSpeaking : handlePlaySegment}
+                      className={`w-11 h-11 rounded-md flex items-center justify-center transition-colors shrink-0 cursor-pointer ${
+                        speakingText
+                          ? 'bg-error text-on-error'
+                          : 'bg-primary text-on-primary hover:bg-primary-container'
+                      }`}
+                      aria-label={speakingText ? 'Stop segment audio' : 'Play segment audio'}
                     >
-                      <Play className="w-4 h-4 fill-current ml-0.5" />
+                      {speakingText ? (
+                        <Square className="w-4 h-4 fill-current" />
+                      ) : (
+                        <Play className="w-4 h-4 fill-current ml-0.5" />
+                      )}
                     </button>
                     <div className="flex-1 space-y-1.5">
                       <div className="flex items-center justify-between text-xs font-mono text-outline tabular-nums">
@@ -312,9 +334,16 @@ export function ListeningLabView() {
                           {source === 'minna'
                             ? `Clip ${safeMinnaIdx + 1} of ${minnaSegments.length}`
                             : `Active Segment ${flagshipIdx + 1}`}
+                          {kaiwaTurns.length > 1
+                            ? ` · ${kaiwaTurns.length} Kaiwa Turns (Pitch 0.9 / 1.15)`
+                            : ''}
                         </span>
                         <span>
-                          {activeAudioUrl ? 'MP3 Audio' : 'Web Speech ja-JP'}
+                          {activeAudioUrl
+                            ? 'MP3 Audio'
+                            : kaiwaTurns.length > 1
+                              ? 'Dual-Voice ja-JP'
+                              : 'Web Speech ja-JP'}
                         </span>
                       </div>
                       <div className="w-full h-2 rounded-full bg-surface-container overflow-hidden">
@@ -331,23 +360,68 @@ export function ListeningLabView() {
                     </div>
                   </div>
 
-                  <div className="pt-1">
-                    <div className="font-serif text-xl sm:text-2xl font-bold text-on-surface">
-                      {activePlain}
+                  {kaiwaTurns.length > 1 ? (
+                    <div className="space-y-2 pt-1">
+                      {kaiwaTurns.map((turn) => {
+                        const isSpeakingThis =
+                          Boolean(speakingText) && activeDialogueTurn === turn.index;
+                        return (
+                          <div
+                            key={turn.index}
+                            className={`p-3 rounded-md border flex items-start justify-between gap-3 transition-colors ${
+                              isSpeakingThis
+                                ? 'bg-primary-fixed/25 border-primary/40'
+                                : 'bg-surface-container-lowest border-outline-variant/15'
+                            }`}
+                          >
+                            <div className="space-y-0.5 min-w-0">
+                              <div className="text-[10px] font-mono uppercase tracking-wider font-bold text-outline flex items-center gap-2">
+                                <span
+                                  className={
+                                    turn.role === 'A' ? 'text-primary' : 'text-secondary'
+                                  }
+                                >
+                                  {turn.speaker} ({turn.role})
+                                </span>
+                                <span aria-hidden="true">·</span>
+                                <span>Pitch {turn.pitch}×</span>
+                              </div>
+                              <div className="font-serif text-lg font-bold text-on-surface leading-relaxed">
+                                {turn.text}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => speakDialogue([turn], speed)}
+                              className="p-2 rounded-md bg-surface-container-low text-secondary hover:text-primary shrink-0 cursor-pointer"
+                              aria-label={`Play ${turn.speaker} line`}
+                            >
+                              <Volume2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        );
+                      })}
                     </div>
-                    <div className="text-xs font-mono text-outline mt-1 romaji-sub">
-                      {source === 'minna' && minnaSegment
-                        ? minnaSegment.romaji
-                        : flagshipSegment.romaji}
-                    </div>
-                    {showEn && (
-                      <div className="text-xs text-on-surface-variant mt-1">
-                        {source === 'minna' && minnaSegment
-                          ? `${minnaSegment.en} · ${minnaSegment.vi}`
-                          : flagshipSegment.en}
+                  ) : (
+                    <div className="pt-1">
+                      <div className="font-serif text-xl sm:text-2xl font-bold text-on-surface">
+                        {activePlain}
                       </div>
-                    )}
+                    </div>
+                  )}
+
+                  <div className="text-xs font-mono text-outline romaji-sub">
+                    {source === 'minna' && minnaSegment
+                      ? minnaSegment.romaji
+                      : flagshipSegment.romaji}
                   </div>
+                  {showEn && (
+                    <div className="text-xs text-on-surface-variant">
+                      {source === 'minna' && minnaSegment
+                        ? `${minnaSegment.en} · ${minnaSegment.vi}`
+                        : flagshipSegment.en}
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -579,76 +653,208 @@ export function ListeningLabView() {
                 </div>
               </div>
 
-              {/* Right 5 Cols: Pitch Accent Contour + Shadowing */}
+              {/* Right 5 Cols: Dynamic Pitch Contour + Real MediaRecorder & Gemini Audio Critique */}
               <div className="lg:col-span-5 bg-surface-container-lowest rounded-lg border border-on-surface/10 p-6 space-y-4">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <div>
                     <h3 className="font-serif text-lg font-bold text-on-surface">
                       Pitch Contour &amp; Shadowing
                     </h3>
-                    <p className="text-xs text-outline">Tokyo standard pitch trace</p>
+                    <p className="text-xs text-outline">
+                      Dynamic SVG mora contour · MediaRecorder + Gemini Audio
+                    </p>
                   </div>
-                  <span className="text-[11px] font-mono text-tertiary font-bold tabular-nums">
-                    93% Mora Sync
-                  </span>
+                  {shadowing.evaluation && (
+                    <span className="text-xs font-mono text-tertiary font-bold tabular-nums shrink-0">
+                      {shadowing.evaluation.overallScore}% Overall
+                    </span>
+                  )}
                 </div>
 
-                <div className="p-4 rounded-md bg-surface-container-low border border-outline-variant/15">
-                  <svg viewBox="0 0 360 96" className="w-full h-24">
-                    <line x1="16" y1="68" x2="344" y2="68" stroke="#e3beb9" strokeDasharray="4 4" />
-                    <path
-                      d="M 24 68 L 76 28 L 138 28 L 194 56 L 256 28 L 332 62"
-                      fill="none"
-                      stroke="#ae1d14"
-                      strokeWidth="2.8"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
+                {/* Dynamic Pitch Contour Diagrams derived from pitchMoras */}
+                <div className="space-y-3">
+                  {pitchPhrases.map((item, idx) => (
+                    <PitchContourSvg
+                      key={`${item.phrase}-${idx}`}
+                      nodes={item.nodes}
+                      label={item.phrase}
+                      caption={idx === 0 ? 'Focus Phrase' : `Phrase ${idx + 1}`}
+                      compact
                     />
-                    {[24, 76, 138, 194, 256, 332].map((cx, i) => (
-                      <circle
-                        key={cx}
-                        cx={cx}
-                        cy={[68, 28, 28, 56, 28, 62][i]}
-                        r="4.5"
-                        fill="#ae1d14"
-                      />
-                    ))}
-                  </svg>
-                  <div className="flex flex-wrap items-center justify-center gap-2 text-[11px] font-serif text-on-surface-variant mt-2">
-                    {moras.map((m, mi) => (
-                      <span
-                        key={mi}
-                        className="px-2 py-1 rounded-xs bg-surface-container-lowest border border-on-surface/10"
-                      >
-                        {m}
-                      </span>
-                    ))}
-                  </div>
+                  ))}
                 </div>
 
-                <button
-                  type="button"
-                  onClick={handleToggleMic}
-                  className={`w-full py-3 rounded-md text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer ${
-                    isRecording
-                      ? 'bg-error text-on-error'
-                      : 'bg-primary text-on-primary hover:bg-primary-container'
-                  }`}
-                >
-                  <Mic className="w-4 h-4" />
-                  <span>{isRecording ? 'Stop Shadowing Capture' : 'Record Voice Shadowing'}</span>
-                </button>
+                {/* Live Recording Waveform */}
+                {shadowing.status === 'recording' && (
+                  <div className="p-3 rounded-md bg-error-container/20 border border-error/25 space-y-2">
+                    <div className="flex items-center justify-between text-[11px] font-mono text-error font-bold tabular-nums">
+                      <span>Recording Microphone...</span>
+                      <span>00:{String(shadowing.durationSec).padStart(2, '0')} / 00:20</span>
+                    </div>
+                    <div className="flex items-end justify-between gap-1 h-8">
+                      {shadowing.levels.map((lvl, idx) => (
+                        <div
+                          key={idx}
+                          className="flex-1 bg-error rounded-xs transition-all"
+                          style={{ height: `${Math.max(15, lvl)}%` }}
+                        />
+                      ))}
+                    </div>
+                    {shadowing.liveTranscript && (
+                      <div className="text-xs font-serif text-on-surface">
+                        Heard: {shadowing.liveTranscript}
+                      </div>
+                    )}
+                  </div>
+                )}
 
-                {silentModeNotice && (
-                  <div className="p-3 rounded-md bg-secondary-fixed/40 border border-secondary/25 text-xs text-on-secondary-fixed flex items-center justify-between gap-2">
-                    <span>{silentModeNotice}</span>
+                {/* Record / Stop / Analyzing Action */}
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={shadowing.status === 'analyzing'}
+                    onClick={
+                      shadowing.status === 'recording'
+                        ? shadowing.stopRecording
+                        : shadowing.startRecording
+                    }
+                    className={`flex-1 py-3 px-4 rounded-md text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60 ${
+                      shadowing.status === 'recording'
+                        ? 'bg-error text-on-error'
+                        : 'bg-primary text-on-primary hover:bg-primary-container'
+                    }`}
+                  >
+                    {shadowing.status === 'analyzing' ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span>Analyzing Audio with AI Sensei...</span>
+                      </>
+                    ) : shadowing.status === 'recording' ? (
+                      <>
+                        <Square className="w-3.5 h-3.5 fill-current" />
+                        <span>Stop &amp; Evaluate Pronunciation</span>
+                      </>
+                    ) : (
+                      <>
+                        <Mic className="w-4 h-4" />
+                        <span>Record Voice Shadowing</span>
+                      </>
+                    )}
+                  </button>
+
+                  {shadowing.playbackUrl && (
                     <button
                       type="button"
-                      onClick={() => setSilentModeNotice(null)}
-                      className="px-2 py-1 rounded-xs bg-surface-container-lowest border border-on-surface/15 text-[11px] font-semibold shrink-0 cursor-pointer"
+                      onClick={shadowing.resetTake}
+                      className="p-3 rounded-md bg-surface-container-low border border-on-surface/10 text-outline hover:text-on-surface cursor-pointer"
+                      title="Clear recording"
+                      aria-label="Clear recording"
                     >
-                      Continue in Silent Mode
+                      <RotateCcw className="w-4 h-4" />
                     </button>
+                  )}
+                </div>
+
+                {/* Side-by-side Playback Comparison: My Take vs Native Model */}
+                {shadowing.playbackUrl && (
+                  <div className="p-3.5 rounded-md bg-surface-container-low border border-outline-variant/20 space-y-2.5">
+                    <div className="text-[10px] font-mono uppercase tracking-wider text-outline font-bold">
+                      Side-by-Side Audio Comparison
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={handlePlaySegment}
+                        className="px-3 py-2 rounded-md bg-surface-container-lowest border border-on-surface/10 text-xs font-semibold text-secondary hover:border-primary/40 flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <Volume2 className="w-3.5 h-3.5" />
+                        <span>Native Model</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={shadowing.playUserTake}
+                        className="px-3 py-2 rounded-md bg-primary-fixed/30 border border-primary/30 text-xs font-semibold text-primary hover:bg-primary-fixed/50 flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <Play className="w-3.5 h-3.5 fill-current" />
+                        <span>My Recording</span>
+                      </button>
+                    </div>
+                    <audio controls src={shadowing.playbackUrl} className="w-full h-8" />
+                  </div>
+                )}
+
+                {shadowing.errorMessage && (
+                  <div className="p-3 rounded-md bg-secondary-fixed/35 border border-secondary/25 text-xs text-on-secondary-fixed flex items-start gap-2">
+                    <AlertTriangle className="w-4 h-4 text-secondary shrink-0 mt-0.5" />
+                    <span className="leading-relaxed">{shadowing.errorMessage}</span>
+                  </div>
+                )}
+
+                {/* Live Gemini Audio / Web Speech Diagnostic Evaluation */}
+                {shadowing.evaluation && (
+                  <div className="p-4 rounded-md bg-surface-container-low border border-outline-variant/20 space-y-3 text-xs">
+                    <div className="flex items-center justify-between">
+                      <span className="inline-flex items-center gap-1.5 font-bold text-secondary">
+                        <Sparkles className="w-3.5 h-3.5" />
+                        <span>
+                          {shadowing.evaluation.evaluationSource === 'gemini-audio'
+                            ? 'Gemini Multimodal Audio Critique'
+                            : 'Web Speech Transcript Check'}
+                        </span>
+                      </span>
+                      <span className="font-mono font-bold text-primary tabular-nums">
+                        {shadowing.evaluation.overallScore}%
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2 text-[11px] font-mono tabular-nums">
+                      <div className="p-2 rounded-sm bg-surface-container-lowest border border-on-surface/10">
+                        <div className="text-[10px] text-outline">Mora</div>
+                        <div className="font-bold text-on-surface">
+                          {shadowing.evaluation.moraAccuracyScore}%
+                        </div>
+                      </div>
+                      <div className="p-2 rounded-sm bg-surface-container-lowest border border-on-surface/10">
+                        <div className="text-[10px] text-outline">Particles</div>
+                        <div className="font-bold text-on-surface">
+                          {shadowing.evaluation.particleAccuracy}%
+                        </div>
+                      </div>
+                      <div className="p-2 rounded-sm bg-surface-container-lowest border border-on-surface/10">
+                        <div className="text-[10px] text-outline">Intonation</div>
+                        <div className="font-bold text-on-surface">
+                          {shadowing.evaluation.intonationScore}%
+                        </div>
+                      </div>
+                    </div>
+
+                    <div>
+                      <span className="text-[10px] font-mono uppercase text-outline">
+                        Heard Utterance:
+                      </span>
+                      <div className="font-serif text-sm font-bold text-on-surface mt-0.5">
+                        {shadowing.evaluation.heardJapanese}
+                      </div>
+                    </div>
+
+                    <div className="space-y-1 text-on-surface-variant leading-relaxed">
+                      <p>
+                        <strong className="text-on-surface">Mora Rhythm:</strong>{' '}
+                        {shadowing.evaluation.moraFeedback}
+                      </p>
+                      <p>
+                        <strong className="text-on-surface">Particles:</strong>{' '}
+                        {shadowing.evaluation.particleFeedback}
+                      </p>
+                      <p>
+                        <strong className="text-on-surface">Pitch &amp; Intonation:</strong>{' '}
+                        {shadowing.evaluation.intonationTip}
+                      </p>
+                    </div>
+
+                    <div className="p-2.5 rounded-sm bg-tertiary-fixed/30 border border-tertiary/20 text-on-surface">
+                      <strong>Next Step:</strong> {shadowing.evaluation.modelTip}
+                    </div>
                   </div>
                 )}
               </div>

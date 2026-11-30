@@ -1,0 +1,584 @@
+'use client';
+
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Play,
+  Pause,
+  RotateCcw,
+  SkipBack,
+  SkipForward,
+  Eye,
+  EyeOff,
+  Undo2,
+  CheckCircle2,
+  AlertTriangle,
+  Sparkles,
+} from 'lucide-react';
+import {
+  CanvasPoint,
+  getKanjiVgStrokes,
+  getStrokeStartPoint,
+  KanjiScoreResult,
+  scoreKanjiDrawing,
+} from '@/lib/kanjivg-scorer';
+
+interface KanjiVgSandboxProps {
+  char: string;
+  expectedStrokesFallback?: number;
+  compact?: boolean;
+}
+
+const CANVAS_SIZE = 264;
+
+export function KanjiVgSandbox({
+  char,
+  expectedStrokesFallback,
+  compact = false,
+}: KanjiVgSandboxProps) {
+  const paths = useMemo(() => getKanjiVgStrokes(char) ?? [], [char]);
+  const totalStrokes = paths.length || expectedStrokesFallback || 0;
+
+  // Animation state keyed by char so changing Kanji resets cleanly without setState in useEffect
+  const [animState, setAnimState] = useState<{
+    forChar: string;
+    step: number;
+    playing: boolean;
+  }>({ forChar: char, step: totalStrokes, playing: false });
+
+  const [slowSpeed, setSlowSpeed] = useState(false);
+  const [showNumbers, setShowNumbers] = useState(true);
+  const [showStencil, setShowStencil] = useState(true);
+
+  const visibleStep =
+    animState.forChar === char
+      ? Math.max(0, Math.min(animState.step, paths.length))
+      : paths.length;
+  const isPlaying = animState.forChar === char && animState.playing;
+
+  useEffect(() => {
+    if (!isPlaying || paths.length === 0) return;
+    const intervalMs = slowSpeed ? 950 : 620;
+    const timer = window.setInterval(() => {
+      setAnimState((prev) => {
+        if (prev.forChar !== char) {
+          return { forChar: char, step: paths.length, playing: false };
+        }
+        const nextStep = prev.step + 1;
+        if (nextStep >= paths.length) {
+          return { forChar: char, step: paths.length, playing: false };
+        }
+        return { ...prev, step: nextStep };
+      });
+    }, intervalMs);
+    return () => window.clearInterval(timer);
+  }, [isPlaying, slowSpeed, char, paths.length]);
+
+  // Canvas drawing state
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const isDrawingRef = useRef(false);
+  const strokesRef = useRef<CanvasPoint[][]>([]);
+  const activeStrokeRef = useRef<CanvasPoint[]>([]);
+  const [drawnState, setDrawnState] = useState<{
+    forChar: string;
+    count: number;
+    scoreResult: KanjiScoreResult | null;
+  }>({ forChar: char, count: 0, scoreResult: null });
+
+  const drawnCount = drawnState.forChar === char ? drawnState.count : 0;
+  const scoreResult = drawnState.forChar === char ? drawnState.scoreResult : null;
+
+  // Redraw canvas cleanly whenever char changes
+  useEffect(() => {
+    strokesRef.current = [];
+    activeStrokeRef.current = [];
+    const canvas = canvasRef.current;
+    if (canvas) {
+      const ctx = canvas.getContext('2d');
+      ctx?.clearRect(0, 0, canvas.width, canvas.height);
+    }
+  }, [char]);
+
+  const redrawStrokesOnCanvas = (strokes: CanvasPoint[][]) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.strokeStyle = '#1b1b1d';
+    ctx.lineWidth = 9;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    for (const stroke of strokes) {
+      if (stroke.length < 2) continue;
+      ctx.beginPath();
+      ctx.moveTo(stroke[0].x, stroke[0].y);
+      for (let i = 1; i < stroke.length; i++) {
+        ctx.lineTo(stroke[i].x, stroke[i].y);
+      }
+      ctx.stroke();
+    }
+  };
+
+  const getPoint = (e: React.PointerEvent<HTMLCanvasElement>): CanvasPoint => {
+    const canvas = canvasRef.current;
+    if (!canvas) return { x: 0, y: 0 };
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: ((e.clientX - rect.left) / rect.width) * canvas.width,
+      y: ((e.clientY - rect.top) / rect.height) * canvas.height,
+    };
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    canvas.setPointerCapture(e.pointerId);
+    const pt = getPoint(e);
+    isDrawingRef.current = true;
+    activeStrokeRef.current = [pt];
+
+    ctx.strokeStyle = '#1b1b1d';
+    ctx.lineWidth = 9;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(pt.x, pt.y);
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!isDrawingRef.current) return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const pt = getPoint(e);
+    activeStrokeRef.current.push(pt);
+    ctx.lineTo(pt.x, pt.y);
+    ctx.stroke();
+  };
+
+  const finishStroke = () => {
+    if (!isDrawingRef.current) return;
+    isDrawingRef.current = false;
+    if (activeStrokeRef.current.length >= 2) {
+      strokesRef.current = [...strokesRef.current, activeStrokeRef.current];
+      setDrawnState({
+        forChar: char,
+        count: strokesRef.current.length,
+        scoreResult: null,
+      });
+    }
+    activeStrokeRef.current = [];
+  };
+
+  const handleClearCanvas = () => {
+    strokesRef.current = [];
+    activeStrokeRef.current = [];
+    redrawStrokesOnCanvas([]);
+    setDrawnState({ forChar: char, count: 0, scoreResult: null });
+  };
+
+  const handleUndoStroke = () => {
+    if (strokesRef.current.length === 0) return;
+    strokesRef.current = strokesRef.current.slice(0, -1);
+    redrawStrokesOnCanvas(strokesRef.current);
+    setDrawnState({
+      forChar: char,
+      count: strokesRef.current.length,
+      scoreResult: null,
+    });
+  };
+
+  const handleGradeHandwriting = () => {
+    if (paths.length === 0) return;
+    const res = scoreKanjiDrawing(strokesRef.current, paths, CANVAS_SIZE);
+    setDrawnState({
+      forChar: char,
+      count: strokesRef.current.length,
+      scoreResult: res,
+    });
+  };
+
+  const handleTogglePlay = () => {
+    if (paths.length === 0) return;
+    if (isPlaying) {
+      setAnimState({ forChar: char, step: visibleStep, playing: false });
+    } else {
+      const startFrom = visibleStep >= paths.length ? 1 : Math.max(1, visibleStep + 1);
+      setAnimState({ forChar: char, step: startFrom, playing: true });
+    }
+  };
+
+  const startPoints = useMemo(
+    () => paths.map((d) => getStrokeStartPoint(d)),
+    [paths]
+  );
+
+  return (
+    <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-5 sm:p-6 space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-outline-variant/15 pb-3">
+        <div>
+          <div className="text-[10px] font-mono uppercase tracking-[0.14em] text-outline">
+            KanjiVG Vector Order &amp; Shape Grader · 筆順ガイド
+          </div>
+          <h3 className="font-serif text-lg font-bold text-on-surface mt-0.5">
+            「{char}」Animated Stroke Sequence &amp; Canvas Practice
+          </h3>
+        </div>
+        <div className="text-[11px] font-mono text-outline tabular-nums">
+          {paths.length > 0
+            ? `${paths.length} Vector Strokes · Step ${visibleStep}/${paths.length}`
+            : `${totalStrokes} Strokes`}
+        </div>
+      </div>
+
+      <div className={`grid grid-cols-1 ${compact ? 'lg:grid-cols-2' : 'md:grid-cols-2'} gap-6 items-start`}>
+        {/* Zone 1: KanjiVG Animated Vector Stage */}
+        <div className="space-y-3">
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-semibold text-on-surface">1. Stroke Order Playback</span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setSlowSpeed((v) => !v)}
+                className={`px-2 py-1 rounded-xs text-[11px] font-mono border cursor-pointer whitespace-nowrap ${
+                  slowSpeed
+                    ? 'bg-secondary text-on-secondary border-secondary'
+                    : 'bg-surface-container-low text-outline border-on-surface/10'
+                }`}
+              >
+                {slowSpeed ? '0.6×' : '1.0×'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowNumbers((v) => !v)}
+                className={`px-2 py-1 rounded-xs text-[11px] font-mono border cursor-pointer whitespace-nowrap ${
+                  showNumbers
+                    ? 'bg-primary-fixed/40 text-primary border-primary/30'
+                    : 'bg-surface-container-low text-outline border-on-surface/10'
+                }`}
+              >
+                # Order
+              </button>
+            </div>
+          </div>
+
+          <div className="flex justify-center">
+            <div className="relative w-[240px] h-[240px] sm:w-[264px] sm:h-[264px] rounded-md bg-surface-container-low border border-outline-variant/40 overflow-hidden">
+              <svg viewBox="0 0 109 109" className="w-full h-full">
+                {/* 4-quadrant calligraphy hairline guide */}
+                <line
+                  x1="54.5"
+                  y1="0"
+                  x2="54.5"
+                  y2="109"
+                  stroke="currentColor"
+                  strokeOpacity={0.14}
+                  strokeDasharray="3 3"
+                  strokeWidth={0.7}
+                />
+                <line
+                  x1="0"
+                  y1="54.5"
+                  x2="109"
+                  y2="54.5"
+                  stroke="currentColor"
+                  strokeOpacity={0.14}
+                  strokeDasharray="3 3"
+                  strokeWidth={0.7}
+                />
+
+                {/* Faint base reference strokes */}
+                {paths.map((d, idx) => (
+                  <path
+                    key={`ghost-${char}-${idx}`}
+                    d={d}
+                    fill="none"
+                    stroke="currentColor"
+                    strokeOpacity={0.12}
+                    strokeWidth={3.8}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                ))}
+
+                {/* Active revealed strokes */}
+                {paths.slice(0, visibleStep).map((d, idx) => {
+                  const isCurrent = idx === visibleStep - 1 && isPlaying;
+                  return (
+                    <path
+                      key={`stroke-${char}-${idx}`}
+                      d={d}
+                      fill="none"
+                      stroke={isCurrent ? '#B33A2B' : '#1B1B1D'}
+                      strokeWidth={isCurrent ? 4.4 : 3.8}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      pathLength={100}
+                      className={isCurrent ? 'kanji-stroke-animate' : undefined}
+                    />
+                  );
+                })}
+
+                {/* Start point numbered markers */}
+                {showNumbers &&
+                  startPoints.map((pt, idx) => {
+                    const active = idx < visibleStep;
+                    const current = idx === visibleStep - 1;
+                    return (
+                      <g key={`num-${char}-${idx}`}>
+                        <circle
+                          cx={Math.max(6, Math.min(103, pt.x))}
+                          cy={Math.max(6, Math.min(103, pt.y))}
+                          r={4.2}
+                          fill={current ? '#B33A2B' : active ? '#2C4257' : '#EFE7DA'}
+                          stroke="#FFFDF9"
+                          strokeWidth={0.6}
+                        />
+                        <text
+                          x={Math.max(6, Math.min(103, pt.x))}
+                          y={Math.max(6, Math.min(103, pt.y)) + 1.8}
+                          textAnchor="middle"
+                          fontSize="4.8"
+                          fontWeight="700"
+                          fill={active ? '#FFFDF9' : '#6D5E59'}
+                        >
+                          {idx + 1}
+                        </text>
+                      </g>
+                    );
+                  })}
+              </svg>
+            </div>
+          </div>
+
+          {/* Playback transport bar */}
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <button
+              type="button"
+              onClick={() =>
+                setAnimState({
+                  forChar: char,
+                  step: Math.max(0, visibleStep - 1),
+                  playing: false,
+                })
+              }
+              className="p-2 rounded-md bg-surface-container-low border border-on-surface/10 text-on-surface hover:bg-surface-container cursor-pointer"
+              title="Previous stroke"
+              aria-label="Previous stroke"
+            >
+              <SkipBack className="w-3.5 h-3.5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={handleTogglePlay}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container cursor-pointer whitespace-nowrap"
+            >
+              {isPlaying ? (
+                <>
+                  <Pause className="w-3.5 h-3.5" />
+                  <span>Pause</span>
+                </>
+              ) : (
+                <>
+                  <Play className="w-3.5 h-3.5 fill-current" />
+                  <span>Animate Strokes</span>
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                setAnimState({
+                  forChar: char,
+                  step: Math.min(paths.length, visibleStep + 1),
+                  playing: false,
+                })
+              }
+              className="p-2 rounded-md bg-surface-container-low border border-on-surface/10 text-on-surface hover:bg-surface-container cursor-pointer"
+              title="Next stroke"
+              aria-label="Next stroke"
+            >
+              <SkipForward className="w-3.5 h-3.5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                setAnimState({ forChar: char, step: 0, playing: false })
+              }
+              className="p-2 rounded-md bg-surface-container-low border border-on-surface/10 text-on-surface hover:bg-surface-container cursor-pointer"
+              title="Reset to 0 strokes"
+              aria-label="Reset animation"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          {/* Clickable stroke step selector */}
+          <div className="flex flex-wrap justify-center gap-1">
+            {paths.map((_, idx) => (
+              <button
+                key={idx}
+                type="button"
+                onClick={() =>
+                  setAnimState({ forChar: char, step: idx + 1, playing: false })
+                }
+                className={`w-6 h-6 rounded-xs font-mono text-[10px] font-bold border cursor-pointer tabular-nums ${
+                  idx < visibleStep
+                    ? idx === visibleStep - 1
+                      ? 'bg-primary text-on-primary border-primary'
+                      : 'bg-primary-fixed/40 text-primary border-primary/30'
+                    : 'bg-surface-container-low text-outline border-on-surface/10'
+                }`}
+              >
+                {idx + 1}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Zone 2: Freehand Canvas + Geometric KanjiVG Scorer */}
+        <div className="space-y-3">
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-semibold text-on-surface">
+              2. Draw &amp; Score Shape
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowStencil((v) => !v)}
+              className="inline-flex items-center gap-1 text-[11px] font-medium text-outline hover:text-primary cursor-pointer"
+            >
+              {showStencil ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+              <span>{showStencil ? 'Stencil On' : 'Blind Recall'}</span>
+            </button>
+          </div>
+
+          <div className="flex justify-center">
+            <div className="relative w-[240px] h-[240px] sm:w-[264px] sm:h-[264px] rounded-md bg-surface-container-low border-2 border-outline-variant/40 overflow-hidden touch-none">
+              <div className="absolute inset-x-0 top-1/2 border-t border-dashed border-outline-variant/40 pointer-events-none" />
+              <div className="absolute inset-y-0 left-1/2 border-l border-dashed border-outline-variant/40 pointer-events-none" />
+
+              {showStencil && paths.length > 0 && (
+                <svg
+                  viewBox="0 0 109 109"
+                  className="absolute inset-0 w-full h-full pointer-events-none"
+                >
+                  {paths.map((d, idx) => (
+                    <path
+                      key={`stencil-${char}-${idx}`}
+                      d={d}
+                      fill="none"
+                      stroke="currentColor"
+                      strokeOpacity={0.14}
+                      strokeWidth={4.2}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  ))}
+                </svg>
+              )}
+
+              <canvas
+                ref={canvasRef}
+                width={CANVAS_SIZE}
+                height={CANVAS_SIZE}
+                onPointerDown={handlePointerDown}
+                onPointerMove={handlePointerMove}
+                onPointerUp={finishStroke}
+                onPointerCancel={finishStroke}
+                className="relative z-10 w-full h-full cursor-crosshair"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[11px] font-mono text-outline tabular-nums">
+              Drawn: {drawnCount} / {totalStrokes} strokes
+            </span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={handleUndoStroke}
+                disabled={drawnCount === 0}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-surface-container-low border border-on-surface/10 text-xs font-medium text-on-surface disabled:opacity-40 cursor-pointer"
+                title="Undo last stroke"
+              >
+                <Undo2 className="w-3.5 h-3.5" />
+                <span>Undo</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleClearCanvas}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-surface-container-low border border-on-surface/10 text-xs font-medium text-on-surface cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Clear</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleGradeHandwriting}
+                disabled={drawnCount === 0 || paths.length === 0}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md bg-secondary text-on-secondary text-xs font-semibold hover:opacity-90 disabled:opacity-40 cursor-pointer whitespace-nowrap"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Check Shape</span>
+              </button>
+            </div>
+          </div>
+
+          {scoreResult && (
+            <div
+              className={`p-3.5 rounded-md border space-y-2 text-xs ${
+                scoreResult.tier === 'Verified'
+                  ? 'bg-tertiary-fixed/30 border-tertiary/30'
+                  : scoreResult.tier === 'Refining'
+                    ? 'bg-secondary-fixed/25 border-secondary/25'
+                    : 'bg-error-container/35 border-error/30'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 font-bold text-on-surface">
+                  {scoreResult.tier === 'Verified' ? (
+                    <CheckCircle2 className="w-4 h-4 text-tertiary" />
+                  ) : (
+                    <AlertTriangle className="w-4 h-4 text-secondary" />
+                  )}
+                  <span>{scoreResult.tier}</span>
+                </span>
+                <span className="font-mono font-bold text-sm text-primary tabular-nums">
+                  {scoreResult.score}%
+                </span>
+              </div>
+
+              <div className="grid grid-cols-4 gap-1.5 text-[10px] font-mono tabular-nums text-outline">
+                <div>Overlap {scoreResult.overlapScore}%</div>
+                <div>Precision {scoreResult.precisionScore}%</div>
+                <div>Count {scoreResult.strokeCountScore}%</div>
+                <div>Origin {scoreResult.directionScore}%</div>
+              </div>
+
+              <p className="text-on-surface font-medium">{scoreResult.summary}</p>
+              <ul className="space-y-0.5 text-[11px] text-on-surface-variant list-disc pl-4">
+                {scoreResult.hints.map((hint, idx) => (
+                  <li key={idx}>{hint}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div className="text-[10px] font-mono text-outline flex items-center justify-between pt-1 border-t border-outline-variant/10">
+        <span>KanjiVG Vector Paths · CC BY-SA 3.0 Attribution</span>
+        <span>Draw directly with mouse, trackpad, or stylus</span>
+      </div>
+    </div>
+  );
+}

@@ -17,6 +17,8 @@ import { JlptLevel, VOCAB_ITEMS } from '@/lib/koto-data';
 import { RubyText } from '@/components/RubyText';
 import { useMinnaLesson } from '@/hooks/use-minna-lesson';
 import { LessonSwitcherBar } from '@/components/LessonSwitcherBar';
+import { buildVocabPitchNodes } from '@/lib/pitch-accent';
+import { PitchContourSvg } from '@/components/PitchContourSvg';
 
 type VocabScope = 'minna' | 'core';
 type VocabMode = 'inspector' | 'srs' | 'audio' | 'graph';
@@ -324,35 +326,47 @@ export function VocabularyLabView() {
                       </div>
                     </div>
 
-                    {/* Pitch Accent Strip */}
-                    <div className="p-3.5 rounded-md bg-surface-container-low border border-outline-variant/15 flex flex-wrap items-center justify-between gap-3">
-                      <div className="flex items-center gap-2.5 text-xs">
-                        <span className="font-mono font-bold px-2 py-0.5 rounded-xs bg-surface-container-lowest border border-on-surface/10 text-primary">
-                          {activeMinnaWord.pitchMarker}
-                        </span>
-                        <span className="font-semibold text-on-surface">
-                          {activeMinnaWord.pitchType}
-                        </span>
+                    {/* Pitch Accent Contour & Strip */}
+                    <div className="p-4 rounded-md bg-surface-container-low/70 border border-outline-variant/15 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex items-center gap-2.5 text-xs">
+                          <span className="font-mono font-bold px-2 py-0.5 rounded-xs bg-surface-container-lowest border border-on-surface/10 text-primary">
+                            {activeMinnaWord.pitchMarker}
+                          </span>
+                          <span className="font-semibold text-on-surface">
+                            {activeMinnaWord.pitchType}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            addSrsCard({
+                              sourceId: activeMinnaWord.id,
+                              front: activeMinnaWord.word,
+                              reading: activeMinnaWord.reading,
+                              meaning: `${activeMinnaWord.meaningEn} · ${activeMinnaWord.meaningVi}`,
+                              jlpt: meta.jlpt,
+                              context: activeMinnaWord.example.romaji,
+                              lesson: meta.lessonNumber,
+                              kind: 'vocab',
+                            })
+                          }
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-surface-container-lowest border border-on-surface/15 text-xs font-semibold text-on-surface hover:border-primary/40 cursor-pointer"
+                        >
+                          <Layers className="w-3.5 h-3.5 text-primary" />
+                          <span>Pin to SRS Queue</span>
+                        </button>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          addSrsCard({
-                            sourceId: activeMinnaWord.id,
-                            front: activeMinnaWord.word,
-                            reading: activeMinnaWord.reading,
-                            meaning: `${activeMinnaWord.meaningEn} · ${activeMinnaWord.meaningVi}`,
-                            jlpt: meta.jlpt,
-                            context: activeMinnaWord.example.romaji,
-                            lesson: meta.lessonNumber,
-                            kind: 'vocab',
-                          })
-                        }
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-surface-container-lowest border border-on-surface/15 text-xs font-semibold text-on-surface hover:border-primary/40 cursor-pointer"
-                      >
-                        <Layers className="w-3.5 h-3.5 text-primary" />
-                        <span>Pin to SRS Queue</span>
-                      </button>
+                      <PitchContourSvg
+                        nodes={buildVocabPitchNodes(
+                          activeMinnaWord.reading,
+                          activeMinnaWord.pitchType,
+                          activeMinnaWord.pitchMarker,
+                          true
+                        )}
+                        caption="Tokyo Standard Pitch (+ Particle)"
+                        compact
+                      />
                     </div>
 
                     {/* EN & VI Definitions */}
@@ -722,35 +736,47 @@ export function VocabularyLabView() {
                     </div>
                   </div>
 
-                  <div className="p-3.5 rounded-md bg-surface-container-low border border-outline-variant/15 flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-2.5 text-xs">
-                      <span className="font-mono font-bold px-2 py-0.5 rounded-xs bg-surface-container-lowest border border-on-surface/10 text-primary">
-                        {activeItem.pitchMarker}
-                      </span>
-                      <span className="font-semibold text-on-surface">{activeItem.pitchType}</span>
-                      <span className="font-serif text-base text-primary font-bold">
-                        {activeItem.pitchDisplay}
-                      </span>
+                  <div className="p-4 rounded-md bg-surface-container-low/70 border border-outline-variant/15 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex items-center gap-2.5 text-xs">
+                        <span className="font-mono font-bold px-2 py-0.5 rounded-xs bg-surface-container-lowest border border-on-surface/10 text-primary">
+                          {activeItem.pitchMarker}
+                        </span>
+                        <span className="font-semibold text-on-surface">{activeItem.pitchType}</span>
+                        <span className="font-serif text-base text-primary font-bold">
+                          {activeItem.pitchDisplay}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          addSrsCard({
+                            sourceId: activeItem.id,
+                            front: activeItem.word,
+                            reading: activeItem.reading,
+                            meaning: activeItem.meaningEn.split(';')[0],
+                            jlpt: activeItem.jlpt,
+                            context: activeItem.examples[0]?.romaji,
+                            lesson: 0,
+                            kind: 'vocab',
+                          })
+                        }
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-surface-container-lowest border border-outline-variant/30 text-xs font-semibold text-on-surface hover:border-primary/40 cursor-pointer"
+                      >
+                        <Layers className="w-3.5 h-3.5 text-primary" />
+                        <span>Pin to SRS Queue</span>
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        addSrsCard({
-                          sourceId: activeItem.id,
-                          front: activeItem.word,
-                          reading: activeItem.reading,
-                          meaning: activeItem.meaningEn.split(';')[0],
-                          jlpt: activeItem.jlpt,
-                          context: activeItem.examples[0]?.romaji,
-                          lesson: 0,
-                          kind: 'vocab',
-                        })
-                      }
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-surface-container-lowest border border-outline-variant/30 text-xs font-semibold text-on-surface hover:border-primary/40 cursor-pointer"
-                    >
-                      <Layers className="w-3.5 h-3.5 text-primary" />
-                      <span>Pin to SRS Queue</span>
-                    </button>
+                    <PitchContourSvg
+                      nodes={buildVocabPitchNodes(
+                        activeItem.reading,
+                        activeItem.pitchType,
+                        activeItem.pitchMarker,
+                        true
+                      )}
+                      caption="Tokyo Standard Pitch (+ Particle)"
+                      compact
+                    />
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

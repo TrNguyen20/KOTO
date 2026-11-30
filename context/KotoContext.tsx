@@ -16,6 +16,7 @@ import {
   SRS_REVIEW_CARDS,
 } from '@/lib/koto-data';
 import { MinnaVocabEntry } from '@/lib/minna-types';
+import { KaiwaTurn, parseKaiwaDialogue } from '@/lib/pitch-accent';
 import {
   getAccessToken,
   googleSignIn,
@@ -107,8 +108,11 @@ interface KotoContextValue {
   speechRate: number;
   setSpeechRate: (rate: number) => void;
   speakingText: string | null;
+  activeDialogueTurn: number | null;
   lastAudioText: string;
   speakJapanese: (text: string, customRate?: number, audioUrl?: string) => void;
+  speakDialogue: (turns: KaiwaTurn[], customRate?: number) => void;
+  stopSpeaking: () => void;
 
   // Selected Entity Deep Links
   selectedVocabId: string;
@@ -232,6 +236,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
   const [audioEnabled, setAudioEnabled] = useState(true);
   const [speechRate, setSpeechRate] = useState(1.0);
   const [speakingText, setSpeakingText] = useState<string | null>(null);
+  const [activeDialogueTurn, setActiveDialogueTurn] = useState<number | null>(null);
   const [lastAudioText, setLastAudioText] = useState('喫茶店');
 
   const [srsCards, setSrsCards] = useState<SrsCardRecord[]>([]);
@@ -259,6 +264,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
   const srsCardsRef = useRef<SrsCardRecord[]>([]);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const lastAudioUrlRef = useRef<string | undefined>(undefined);
+  const speechSessionRef = useRef(0);
 
   useEffect(() => {
     srsCardsRef.current = srsCards;
@@ -538,27 +544,107 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
     [lastStudyDate, weeklyWeekKey]
   );
 
-  const speakWithWebSpeech = useCallback((text: string, rate: number) => {
+  const stopSpeaking = useCallback(() => {
+    speechSessionRef.current += 1;
+    if (audioRef.current) {
+      try {
+        audioRef.current.pause();
+        audioRef.current.currentTime = 0;
+      } catch {
+        // Ignore reset errors
+      }
+      audioRef.current = null;
+    }
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
         window.speechSynthesis.cancel();
-        const utterance = new SpeechSynthesisUtterance(text);
-        utterance.lang = 'ja-JP';
-        utterance.rate = rate;
-        const voices = window.speechSynthesis.getVoices();
-        const jaVoice = voices.find((v) => v.lang.startsWith('ja'));
-        if (jaVoice) utterance.voice = jaVoice;
-        utterance.onend = () => setSpeakingText(null);
-        utterance.onerror = () => setSpeakingText(null);
-        window.speechSynthesis.speak(utterance);
-        setTimeout(() => setSpeakingText((curr) => (curr === text ? null : curr)), 4500);
       } catch {
-        setTimeout(() => setSpeakingText(null), 1500);
+        // Ignore cancel error
       }
-    } else {
-      setTimeout(() => setSpeakingText(null), 1500);
     }
+    setSpeakingText(null);
+    setActiveDialogueTurn(null);
   }, []);
+
+  const speakDialogueTurns = useCallback(
+    (turns: KaiwaTurn[], rate: number, labelText: string) => {
+      if (typeof window === 'undefined' || !('speechSynthesis' in window) || turns.length === 0) {
+        setSpeakingText(null);
+        setActiveDialogueTurn(null);
+        return;
+      }
+
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // Ignore cancel error
+      }
+
+      const sessionId = ++speechSessionRef.current;
+      const voices = window.speechSynthesis.getVoices();
+      const jaVoices = voices.filter((v) => v.lang.toLowerCase().startsWith('ja'));
+      const voiceA = jaVoices[0] ?? null;
+      const voiceB = jaVoices.length > 1 ? jaVoices[1] : voiceA;
+
+      const speakIndex = (idx: number) => {
+        if (speechSessionRef.current !== sessionId) return;
+        if (idx >= turns.length) {
+          setSpeakingText((curr) => (curr === labelText ? null : curr));
+          setActiveDialogueTurn(null);
+          return;
+        }
+
+        const turn = turns[idx];
+        setActiveDialogueTurn(idx);
+
+        try {
+          const utterance = new SpeechSynthesisUtterance(turn.text);
+          utterance.lang = 'ja-JP';
+          utterance.rate = rate;
+          utterance.pitch = turn.role === 'B' ? 1.15 : turns.length > 1 ? 0.9 : 1.0;
+          const chosenVoice = turn.role === 'B' ? voiceB : voiceA;
+          if (chosenVoice) utterance.voice = chosenVoice;
+
+          utterance.onend = () => {
+            if (speechSessionRef.current !== sessionId) return;
+            speakIndex(idx + 1);
+          };
+          utterance.onerror = () => {
+            if (speechSessionRef.current !== sessionId) return;
+            setSpeakingText(null);
+            setActiveDialogueTurn(null);
+          };
+
+          window.speechSynthesis.speak(utterance);
+        } catch {
+          if (speechSessionRef.current === sessionId) {
+            setSpeakingText(null);
+            setActiveDialogueTurn(null);
+          }
+        }
+      };
+
+      speakIndex(0);
+    },
+    []
+  );
+
+  const speakDialogue = useCallback(
+    (turns: KaiwaTurn[], customRate?: number) => {
+      const fullLabel = turns.map((t) => t.text).join(' ');
+      setLastAudioText(fullLabel);
+      lastAudioUrlRef.current = undefined;
+      if (!audioEnabled) {
+        showToast('Audio output is muted in top bar.');
+        return;
+      }
+      stopSpeaking();
+      const rate = customRate ?? speechRate;
+      setSpeakingText(fullLabel);
+      speakDialogueTurns(turns, rate, fullLabel);
+    },
+    [audioEnabled, speechRate, showToast, stopSpeaking, speakDialogueTurns]
+  );
 
   const speakJapanese = useCallback(
     (text: string, customRate?: number, audioUrl?: string) => {
@@ -570,52 +656,48 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
       }
 
       const rate = customRate ?? speechRate;
+      stopSpeaking();
       setSpeakingText(text);
 
-      if (audioRef.current) {
-        try {
-          audioRef.current.pause();
-          audioRef.current.currentTime = 0;
-        } catch {
-          // Ignore reset errors
-        }
-        audioRef.current = null;
-      }
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        try {
-          window.speechSynthesis.cancel();
-        } catch {
-          // Ignore cancel error
-        }
-      }
-
       if (audioUrl && typeof window !== 'undefined') {
+        const sessionId = ++speechSessionRef.current;
         try {
           const audio = new Audio(audioUrl);
           audio.playbackRate = rate;
           audioRef.current = audio;
-          audio.onended = () => setSpeakingText((curr) => (curr === text ? null : curr));
+          audio.onended = () => {
+            if (speechSessionRef.current === sessionId) {
+              setSpeakingText((curr) => (curr === text ? null : curr));
+              setActiveDialogueTurn(null);
+            }
+          };
           audio.onerror = () => {
+            if (speechSessionRef.current !== sessionId) return;
             audioRef.current = null;
-            speakWithWebSpeech(text, rate);
+            const turns = parseKaiwaDialogue(text);
+            speakDialogueTurns(turns, rate, text);
           };
           const playPromise = audio.play();
           if (playPromise && typeof playPromise.catch === 'function') {
             playPromise.catch(() => {
+              if (speechSessionRef.current !== sessionId) return;
               audioRef.current = null;
-              speakWithWebSpeech(text, rate);
+              const turns = parseKaiwaDialogue(text);
+              speakDialogueTurns(turns, rate, text);
             });
           }
           return;
         } catch {
-          speakWithWebSpeech(text, rate);
+          const turns = parseKaiwaDialogue(text);
+          speakDialogueTurns(turns, rate, text);
           return;
         }
       }
 
-      speakWithWebSpeech(text, rate);
+      const turns = parseKaiwaDialogue(text);
+      speakDialogueTurns(turns, rate, text);
     },
-    [audioEnabled, speechRate, showToast, speakWithWebSpeech]
+    [audioEnabled, speechRate, showToast, stopSpeaking, speakDialogueTurns]
   );
 
   // Global keyboard accelerators: ⌘K / Ctrl+K, Escape, Space audio replay
@@ -1135,8 +1217,11 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         speechRate,
         setSpeechRate,
         speakingText,
+        activeDialogueTurn,
         lastAudioText,
         speakJapanese,
+        speakDialogue,
+        stopSpeaking,
         selectedVocabId,
         openVocab,
         selectedKanjiChar,
