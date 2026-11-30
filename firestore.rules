@@ -135,6 +135,7 @@ service cloud.firestore {
         'showRomaji',
         'audioEnabled',
         'speechRate',
+        'uiLocale',
         'updatedAt'
       ]) &&
       data.uid == userId &&
@@ -160,6 +161,7 @@ service cloud.firestore {
       data.showRomaji is bool &&
       data.audioEnabled is bool &&
       data.speechRate is number && data.speechRate >= 0.5 && data.speechRate <= 2.0 &&
+      (!('uiLocale' in data) || data.uiLocale in ['vi', 'en']) &&
       data.updatedAt is timestamp;
     }
 
@@ -266,6 +268,58 @@ service cloud.firestore {
       data.missedQuestionIds is list && data.missedQuestionIds.size() <= 100 &&
       (data.missedQuestionIds.size() == 0 || data.missedQuestionIds[0] is string) &&
       data.createdAt is timestamp;
+    }
+
+    function isValidSenseiSession(data, userId, sessionId) {
+      return data.keys().hasAll([
+        'id',
+        'uid',
+        'scenarioId',
+        'scenarioTitle',
+        'lessonNumber',
+        'uiLocale',
+        'registerPolicy',
+        'completedGoalIds',
+        'mistakeNotes',
+        'turns',
+        'turnCount',
+        'avgNaturalness',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id',
+        'uid',
+        'scenarioId',
+        'scenarioTitle',
+        'lessonNumber',
+        'uiLocale',
+        'registerPolicy',
+        'completedGoalIds',
+        'mistakeNotes',
+        'turns',
+        'turnCount',
+        'avgNaturalness',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.id == sessionId &&
+      data.uid == userId &&
+      data.scenarioId is string && data.scenarioId.size() >= 1 && data.scenarioId.size() <= 64 &&
+      data.scenarioTitle is string && data.scenarioTitle.size() >= 1 && data.scenarioTitle.size() <= 180 &&
+      data.lessonNumber is number && data.lessonNumber >= 0 && data.lessonNumber <= 50 &&
+      data.uiLocale in ['vi', 'en'] &&
+      data.registerPolicy is string && data.registerPolicy.size() >= 1 && data.registerPolicy.size() <= 80 &&
+      data.completedGoalIds is list && data.completedGoalIds.size() <= 12 &&
+      (data.completedGoalIds.size() == 0 || data.completedGoalIds[0] is string) &&
+      data.mistakeNotes is list && data.mistakeNotes.size() <= 25 &&
+      (data.mistakeNotes.size() == 0 || data.mistakeNotes[0] is string) &&
+      data.turns is list && data.turns.size() <= 60 &&
+      (data.turns.size() == 0 || data.turns[0] is map) &&
+      data.turnCount is number && data.turnCount >= 0 && data.turnCount <= 1000 &&
+      data.avgNaturalness is number && data.avgNaturalness >= 0 && data.avgNaturalness <= 100 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
     }
 
     function isValidSheetConfig(data) {
@@ -438,6 +492,43 @@ service cloud.firestore {
 
       allow delete: if isValidId(userId) &&
         isValidId(attemptId) &&
+        (isActiveOwner(userId) || isAdmin());
+    }
+
+    match /users/{userId}/senseiSessions/{sessionId} {
+      allow get: if isValidId(userId) && isValidId(sessionId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+
+      allow create: if isValidId(userId) &&
+        isValidId(sessionId) &&
+        (isActiveOwner(userId) || isAdmin()) &&
+        isValidSenseiSession(incoming(), userId, sessionId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId) &&
+        isValidId(sessionId) &&
+        (isActiveOwner(userId) || isAdmin()) &&
+        isValidSenseiSession(incoming(), userId, sessionId) &&
+        incoming().uid == existing().uid &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'scenarioTitle',
+          'lessonNumber',
+          'uiLocale',
+          'registerPolicy',
+          'completedGoalIds',
+          'mistakeNotes',
+          'turns',
+          'turnCount',
+          'avgNaturalness',
+          'updatedAt'
+        ]);
+
+      allow delete: if isValidId(userId) &&
+        isValidId(sessionId) &&
         (isActiveOwner(userId) || isAdmin());
     }
 

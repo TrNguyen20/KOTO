@@ -46,7 +46,13 @@ export async function POST(req: NextRequest) {
       audioMimeType = 'audio/webm',
       targetJapanese,
       transcriptHint = '',
+      uiLocale = 'vi',
+      lessonContext,
+      goals = [],
     } = body;
+
+    const isVi = uiLocale === 'vi';
+    const explanationLang = isVi ? 'Vietnamese (tiếng Việt tự nhiên, dễ hiểu)' : 'English';
 
     if (!message || typeof message !== 'string' || !message.trim()) {
       return NextResponse.json({ error: 'Message input is required.' }, { status: 400 });
@@ -55,10 +61,9 @@ export async function POST(req: NextRequest) {
     if (action === 'grammar_ask') {
       const response = await ai.models.generateContent({
         model: MODEL_NAME,
-        contents: `Learner JLPT Level: ${jlptLevel}\nQuestion: ${message}`,
+        contents: `Learner JLPT Level: ${jlptLevel}\nLearner UI Language: ${explanationLang}\nQuestion: ${message}`,
         config: {
-          systemInstruction:
-            'You are KOTO AI Sensei, an authoritative Japanese linguist and patient tutor. Provide a concise, crystal-clear explanation of the Japanese grammar question with natural Japanese examples (include kana reading in parentheses) and English translations. Keep the explanation under 160 words, structured cleanly without markdown code fences.',
+          systemInstruction: `You are KOTO AI Sensei, an authoritative Japanese linguist and patient tutor. Provide a concise, crystal-clear explanation in ${explanationLang} of the Japanese grammar question with natural Japanese examples (include kana reading in parentheses) and ${explanationLang} translations. Keep the explanation under 180 words, structured cleanly without markdown code fences.`,
         },
       });
 
@@ -69,17 +74,16 @@ export async function POST(req: NextRequest) {
 
     if (action === 'writing_evaluate') {
       const grammarList = Array.isArray(requiredGrammar) ? requiredGrammar : [];
-      const lessonContext =
+      const lessonInfo =
         typeof lessonNumber === 'number' && lessonNumber > 0
           ? `Target Minna Lesson: Lesson ${lessonNumber}. Required grammar patterns to check: ${grammarList.join(', ') || 'Lesson target pattern'}.`
           : '';
 
       const response = await ai.models.generateContent({
         model: MODEL_NAME,
-        contents: `Evaluate this Japanese learner composition for JLPT ${jlptLevel} (${registerPolicy}).\n${lessonContext}\nLearner composition:\n"${message}"`,
+        contents: `Evaluate this Japanese learner composition for JLPT ${jlptLevel} (${registerPolicy}).\nExplanation language: ${explanationLang}.\n${lessonInfo}\nLearner composition:\n"${message}"`,
         config: {
-          systemInstruction:
-            'You are KOTO AI Sensei evaluating a Japanese learner composition. Check grammar accuracy, natural Tokyo phrasing, particle usage, and whether the learner successfully used the required lesson grammar pattern(s) if specified. Return strictly JSON.',
+          systemInstruction: `You are KOTO AI Sensei evaluating a Japanese learner composition. Check grammar accuracy, natural Tokyo phrasing, particle usage, and whether the learner successfully used the required lesson grammar pattern(s) if specified. Write grammarCheckNote, feedback, and keyTakeaway in ${explanationLang}. Return strictly JSON.`,
           responseMimeType: 'application/json',
           responseSchema: {
             type: Type.OBJECT,
@@ -92,7 +96,7 @@ export async function POST(req: NextRequest) {
               },
               grammarCheckNote: {
                 type: Type.STRING,
-                description: 'Specific feedback about how the target lesson grammar pattern was applied or missed.',
+                description: `Specific feedback in ${explanationLang} about how the target lesson grammar pattern was applied or missed.`,
               },
               correctedJapanese: { type: Type.STRING },
               romaji: { type: Type.STRING },
@@ -128,8 +132,9 @@ export async function POST(req: NextRequest) {
 
       const promptText = [
         `Target Japanese sentence (JLPT ${jlptLevel}${lessonNumber ? `, Minna Lesson ${lessonNumber}` : ''}): "${target}"`,
+        `Feedback language: ${explanationLang}.`,
         transcriptHint ? `Browser SpeechRecognition hint: "${transcriptHint}"` : '',
-        'Listen carefully to the learner audio (or evaluate the captured speech transcript if audio is quiet/short). Grade honestly from 0 to 100 on mora timing (long vowels, small tsu, N), particle clarity (は/が/を/に/で/へ), and Tokyo pitch accent / sentence intonation. If the audio is silent or unrelated, give a low score and state clearly what was heard.',
+        `Listen carefully to the learner audio (or evaluate the captured speech transcript if audio is quiet/short). Grade honestly from 0 to 100 on mora timing (long vowels, small tsu, N), particle clarity (は/が/を/に/で/へ), and Tokyo pitch accent / sentence intonation. If the audio is silent or unrelated, give a low score and state clearly what was heard. Write all diagnostic feedback fields in ${explanationLang}.`,
       ]
         .filter(Boolean)
         .join('\n');
@@ -152,8 +157,7 @@ export async function POST(req: NextRequest) {
         model: MODEL_NAME,
         contents: { parts },
         config: {
-          systemInstruction:
-            'You are KOTO Phonetics & Pitch Accent Coach. Evaluate spoken Japanese audio honestly without inflating scores. Return strictly JSON.',
+          systemInstruction: `You are KOTO Phonetics & Pitch Accent Coach. Evaluate spoken Japanese audio honestly without inflating scores. Provide moraFeedback, particleFeedback, intonationTip, and modelTip in ${explanationLang}. Return strictly JSON.`,
           responseMimeType: 'application/json',
           responseSchema: {
             type: Type.OBJECT,
@@ -168,19 +172,19 @@ export async function POST(req: NextRequest) {
               },
               moraFeedback: {
                 type: Type.STRING,
-                description: 'Concise diagnostic of mora rhythm, geminates (っ), long vowels, and clarity.',
+                description: `Concise diagnostic in ${explanationLang} of mora rhythm, geminates (っ), long vowels, and clarity.`,
               },
               particleFeedback: {
                 type: Type.STRING,
-                description: 'Concise note on whether grammatical particles were clearly articulated.',
+                description: `Concise note in ${explanationLang} on whether grammatical particles were clearly articulated.`,
               },
               intonationTip: {
                 type: Type.STRING,
-                description: 'Tokyo pitch-accent & question/statement intonation advice.',
+                description: `Tokyo pitch-accent & question/statement intonation advice in ${explanationLang}.`,
               },
               modelTip: {
                 type: Type.STRING,
-                description: 'One concrete actionable adjustment for the next recording.',
+                description: `One concrete actionable adjustment in ${explanationLang} for the next recording.`,
               },
             },
             required: [
@@ -207,19 +211,54 @@ export async function POST(req: NextRequest) {
       ? `Scenario: ${scenario.title} (${scenario.japaneseTitle}). Persona: ${scenario.persona}. Setting: ${scenario.setting}.`
       : 'Scenario: Retro Kissaten Rengetsu in Tokyo. Persona: Master Tanaka (62), polite hospitality register.';
 
+    const lessonPromptBlock =
+      lessonContext && typeof lessonContext === 'object'
+        ? [
+            `Active Minna Lesson: Lesson ${lessonContext.lessonNumber} — ${lessonContext.titleJp || ''} (${isVi ? lessonContext.titleVi || lessonContext.titleEn : lessonContext.titleEn || ''})`,
+            Array.isArray(lessonContext.grammarPoints) && lessonContext.grammarPoints.length > 0
+              ? `Lesson Grammar Targets (actively weave these into the conversation & gently coach the learner to practice them): ${lessonContext.grammarPoints.join(' | ')}`
+              : '',
+            Array.isArray(lessonContext.vocabSample) && lessonContext.vocabSample.length > 0
+              ? `Lesson Vocabulary Bank (prefer using words from this list): ${lessonContext.vocabSample.join(', ')}`
+              : '',
+          ]
+            .filter(Boolean)
+            .join('\n')
+        : '';
+
+    const goalsPromptBlock =
+      Array.isArray(goals) && goals.length > 0
+        ? `Communicative Goals for this scenario (evaluate the full conversation including the learner's newest message, and return EVERY goal id that has now been demonstrated):\n${goals
+            .map(
+              (g: { id: string; jp: string; en?: string; vi?: string; done?: boolean }) =>
+                `- id="${g.id}": ${g.jp} (${isVi ? g.vi || g.en || '' : g.en || ''}) [alreadyCompleted=${Boolean(g.done)}]`
+            )
+            .join('\n')}`
+        : '';
+
     const historyText = Array.isArray(history)
       ? history
-          .slice(-6)
+          .slice(-8)
           .map((turn: { role: string; text: string }) => `${turn.role === 'user' ? 'Learner' : 'Sensei'}: ${turn.text}`)
           .join('\n')
       : '';
 
     const response = await ai.models.generateContent({
       model: MODEL_NAME,
-      contents: `${scenarioContext}\nJLPT Level: ${jlptLevel}\nRegister Policy: ${registerPolicy}\nRecent conversation:\n${historyText}\n\nLearner just said: "${message}"`,
+      contents: [
+        scenarioContext,
+        lessonPromptBlock,
+        goalsPromptBlock,
+        `JLPT Level: ${jlptLevel}`,
+        `Register Policy: ${registerPolicy}`,
+        `Explanation Language: ${explanationLang}`,
+        `Recent conversation:\n${historyText}`,
+        `Learner just said: "${message}"`,
+      ]
+        .filter(Boolean)
+        .join('\n\n'),
       config: {
-        systemInstruction:
-          'You are KOTO AI Sensei acting in-character for a Japanese roleplay while providing immediate morphological and sociolinguistic diagnostics on what the learner just said. Respond naturally in Japanese appropriate to the scenario and JLPT level. Return strictly JSON.',
+        systemInstruction: `You are KOTO AI Sensei acting in-character for a Japanese roleplay while providing immediate morphological and sociolinguistic diagnostics on what the learner just said. Respond naturally in Japanese appropriate to the scenario, JLPT level, and the learner's active Minna lesson vocabulary/grammar targets. ALL non-Japanese explanatory fields (replyEnglish translation, pedagogicalHint, pitchAssessment, cultureNote, betterAlternative, suggestedReplies[].en glosses, morphologyTokens[].partOfSpeech & explanation, and mistakeSummary) MUST be written in ${explanationLang}. Check Communicative Goals accurately and return their exact IDs in completedGoalIds when the learner genuinely completes them. Return strictly JSON.`,
         responseMimeType: 'application/json',
         responseSchema: {
           type: Type.OBJECT,
@@ -234,11 +273,11 @@ export async function POST(req: NextRequest) {
             },
             replyEnglish: {
               type: Type.STRING,
-              description: 'Natural English translation of the reply.',
+              description: `Natural ${explanationLang} translation of the reply.`,
             },
             pedagogicalHint: {
               type: Type.STRING,
-              description: 'Short helpful cue for what the learner can say next.',
+              description: `Short helpful cue in ${explanationLang} for what the learner can say next using the active lesson pattern.`,
             },
             naturalnessScore: {
               type: Type.INTEGER,
@@ -246,15 +285,24 @@ export async function POST(req: NextRequest) {
             },
             pitchAssessment: {
               type: Type.STRING,
-              description: 'Short pitch/register note e.g. "Teineigo Verified" or "Flat Heiban Pitch".',
+              description: `Short pitch/register tag in ${explanationLang}, e.g. "Lịch sự chuẩn (Teineigo)" or "Flat Heiban Pitch".`,
             },
             cultureNote: {
               type: Type.STRING,
-              description: 'Concise 1-2 sentence sociolinguistic or etiquette insight.',
+              description: `Concise 1-2 sentence sociolinguistic or grammar note in ${explanationLang}.`,
             },
             betterAlternative: {
               type: Type.STRING,
-              description: 'A slightly more natural Tokyo native phrasing if helpful, or confirmation.',
+              description: `A slightly more natural Tokyo native phrasing with ${explanationLang} note, or confirmation.`,
+            },
+            mistakeSummary: {
+              type: Type.STRING,
+              description: `If the learner made a particle, conjugation, or vocabulary error in this turn, summarize the exact error and fix in 1 concise ${explanationLang} sentence so it can be logged in their mistake notebook. Otherwise return an empty string "".`,
+            },
+            completedGoalIds: {
+              type: Type.ARRAY,
+              items: { type: Type.STRING },
+              description: 'Exact IDs from the provided Communicative Goals list that the learner has satisfied up to and including this turn.',
             },
             suggestedReplies: {
               type: Type.ARRAY,
@@ -262,7 +310,10 @@ export async function POST(req: NextRequest) {
                 type: Type.OBJECT,
                 properties: {
                   jp: { type: Type.STRING },
-                  en: { type: Type.STRING },
+                  en: {
+                    type: Type.STRING,
+                    description: `Gloss/meaning of this suggested Japanese reply in ${explanationLang}.`,
+                  },
                 },
                 required: ['jp', 'en'],
               },
@@ -275,7 +326,10 @@ export async function POST(req: NextRequest) {
                   surface: { type: Type.STRING },
                   reading: { type: Type.STRING },
                   partOfSpeech: { type: Type.STRING },
-                  explanation: { type: Type.STRING },
+                  explanation: {
+                    type: Type.STRING,
+                    description: `Explanation of this word/particle in ${explanationLang}.`,
+                  },
                 },
                 required: ['surface', 'reading', 'partOfSpeech', 'explanation'],
               },
@@ -290,6 +344,8 @@ export async function POST(req: NextRequest) {
             'pitchAssessment',
             'cultureNote',
             'betterAlternative',
+            'mistakeSummary',
+            'completedGoalIds',
             'suggestedReplies',
             'morphologyTokens',
           ],

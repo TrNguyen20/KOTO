@@ -1,6 +1,7 @@
 import { User } from 'firebase/auth';
 import {
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
@@ -23,6 +24,8 @@ import {
   createZeroProgressPayload,
   ExamAttemptRecord,
   LessonStatRecord,
+  SenseiSessionRecord,
+  SenseiTurnRecord,
   SrsCardKind,
   SrsCardRecord,
   UserAccessStatus,
@@ -269,6 +272,7 @@ export async function ensureUserProvisioned(user: User): Promise<ProvisionedSess
       lessonDraft:
         raw.lessonDraft && typeof raw.lessonDraft === 'object' ? raw.lessonDraft : {},
       lessonStats: sanitizeLessonStatsMap(raw.lessonStats),
+      uiLocale: raw.uiLocale === 'en' ? 'en' : 'vi',
     };
   }
 
@@ -321,6 +325,7 @@ export async function saveUserProgressToFirestore(
     showRomaji: Boolean(progress.showRomaji),
     audioEnabled: Boolean(progress.audioEnabled),
     speechRate: Math.max(0.5, Math.min(2.0, progress.speechRate)),
+    uiLocale: progress.uiLocale === 'en' ? 'en' : 'vi',
   };
 
   try {
@@ -497,13 +502,151 @@ export async function saveUserExamAttempt(
   }
 }
 
+/* ============================================================================
+ * AI Sensei Sessions Subcollection (users/{uid}/senseiSessions/{sessionId})
+ * ========================================================================== */
+function sanitizeSenseiTurns(turns: SenseiTurnRecord[]): SenseiTurnRecord[] {
+  return (turns ?? []).slice(-60).map((t) => {
+    const clean: SenseiTurnRecord = {
+      id: (t.id || 'turn').slice(0, 64),
+      role: t.role === 'user' ? 'user' : 'sensei',
+      senderName: (t.senderName || 'Sensei').slice(0, 80),
+      time: (t.time || '').slice(0, 32),
+      japanese: (t.japanese || '').slice(0, 600),
+      segments: Array.isArray(t.segments)
+        ? t.segments.slice(0, 80).map((s) =>
+            s.rt
+              ? { text: String(s.text || '').slice(0, 100), rt: String(s.rt).slice(0, 100) }
+              : { text: String(s.text || '').slice(0, 100) }
+          )
+        : [{ text: (t.japanese || '').slice(0, 600) }],
+      romaji: (t.romaji || '').slice(0, 600),
+      english: (t.english || '').slice(0, 600),
+    };
+    if (t.hint) clean.hint = t.hint.slice(0, 400);
+    if (t.cultureMemo) clean.cultureMemo = t.cultureMemo.slice(0, 400);
+    if (typeof t.naturalnessScore === 'number') {
+      clean.naturalnessScore = Math.max(0, Math.min(100, Math.round(t.naturalnessScore)));
+    }
+    if (t.pitchNote) clean.pitchNote = t.pitchNote.slice(0, 160);
+    if (t.verifiedTag) clean.verifiedTag = t.verifiedTag.slice(0, 160);
+    if (t.mistakeSummary) clean.mistakeSummary = t.mistakeSummary.slice(0, 260);
+    return clean;
+  });
+}
+
+export async function fetchUserSenseiSessions(uid: string): Promise<SenseiSessionRecord[]> {
+  try {
+    const q = query(
+      collection(db, 'users', uid, 'senseiSessions'),
+      where('uid', '==', uid)
+    );
+    const snap = await getDocs(q);
+    const list = snap.docs.map((d) => {
+      const data = d.data() as SenseiSessionRecord;
+      let updatedAtMs = data.updatedAtMs ?? 0;
+      const ts = data.updatedAt as { toMillis?: () => number } | undefined;
+      if (!updatedAtMs && ts && typeof ts.toMillis === 'function') {
+        updatedAtMs = ts.toMillis();
+      }
+      return { ...data, updatedAtMs };
+    });
+    return list.sort((a, b) => (b.updatedAtMs ?? 0) - (a.updatedAtMs ?? 0));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, `users/${uid}/senseiSessions`);
+  }
+}
+
+export async function upsertUserSenseiSession(
+  uid: string,
+  session: Omit<SenseiSessionRecord, 'createdAt' | 'updatedAt' | 'updatedAtMs'>,
+  isNew: boolean
+): Promise<void> {
+  const safeId = session.id.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 128);
+  const safeTurns = sanitizeSenseiTurns(session.turns);
+  const safePayload = {
+    id: safeId,
+    uid,
+    scenarioId: (session.scenarioId || 'lesson-practice').slice(0, 64),
+    scenarioTitle: (session.scenarioTitle || 'AI Sensei Session').slice(0, 180),
+    lessonNumber: Math.max(0, Math.min(50, Math.round(session.lessonNumber || 1))),
+    uiLocale: session.uiLocale === 'en' ? 'en' : 'vi',
+    registerPolicy: (session.registerPolicy || 'Tokyo Casual Polite').slice(0, 80),
+    completedGoalIds: (session.completedGoalIds ?? [])
+      .slice(0, 12)
+      .map((g) => String(g).slice(0, 64)),
+    mistakeNotes: (session.mistakeNotes ?? [])
+      .slice(0, 25)
+      .map((m) => String(m).slice(0, 260)),
+    turns: safeTurns,
+    turnCount: Math.max(0, Math.min(1000, Math.round(session.turnCount || safeTurns.length))),
+    avgNaturalness: Math.max(0, Math.min(100, Math.round(session.avgNaturalness || 0))),
+  };
+
+  const ref = doc(db, 'users', uid, 'senseiSessions', safeId);
+  try {
+    if (isNew) {
+      await setDoc(ref, {
+        ...safePayload,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      const existingSnap = await getDoc(ref);
+      if (!existingSnap.exists()) {
+        await setDoc(ref, {
+          ...safePayload,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        await updateDoc(ref, {
+          scenarioTitle: safePayload.scenarioTitle,
+          lessonNumber: safePayload.lessonNumber,
+          uiLocale: safePayload.uiLocale,
+          registerPolicy: safePayload.registerPolicy,
+          completedGoalIds: safePayload.completedGoalIds,
+          mistakeNotes: safePayload.mistakeNotes,
+          turns: safePayload.turns,
+          turnCount: safePayload.turnCount,
+          avgNaturalness: safePayload.avgNaturalness,
+          updatedAt: serverTimestamp(),
+        });
+      }
+    }
+  } catch (err) {
+    handleFirestoreError(
+      err,
+      isNew ? OperationType.CREATE : OperationType.UPDATE,
+      `users/${uid}/senseiSessions/${safeId}`
+    );
+  }
+}
+
+export async function deleteUserSenseiSession(
+  uid: string,
+  sessionId: string
+): Promise<void> {
+  const safeId = sessionId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 128);
+  try {
+    await deleteDoc(doc(db, 'users', uid, 'senseiSessions', safeId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `users/${uid}/senseiSessions/${safeId}`);
+  }
+}
+
 export async function clearUserSubcollectionsForReset(uid: string): Promise<void> {
   try {
-    const [srsSnap, examSnap] = await Promise.all([
+    const [srsSnap, examSnap, senseiSnap] = await Promise.all([
       getDocs(query(collection(db, 'users', uid, 'srsCards'), where('uid', '==', uid))),
       getDocs(query(collection(db, 'users', uid, 'examAttempts'), where('uid', '==', uid))),
+      getDocs(query(collection(db, 'users', uid, 'senseiSessions'), where('uid', '==', uid))),
     ]);
-    const refs = [...srsSnap.docs.map((d) => d.ref), ...examSnap.docs.map((d) => d.ref)];
+    const refs = [
+      ...srsSnap.docs.map((d) => d.ref),
+      ...examSnap.docs.map((d) => d.ref),
+      ...senseiSnap.docs.map((d) => d.ref),
+    ];
     for (let i = 0; i < refs.length; i += 400) {
       const batch = writeBatch(db);
       for (const ref of refs.slice(i, i + 400)) {

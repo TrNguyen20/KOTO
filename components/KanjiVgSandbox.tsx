@@ -21,6 +21,7 @@ import {
   KanjiScoreResult,
   scoreKanjiDrawing,
 } from '@/lib/kanjivg-scorer';
+import { useKoto } from '@/context/KotoContext';
 
 interface KanjiVgSandboxProps {
   char: string;
@@ -35,6 +36,8 @@ export function KanjiVgSandbox({
   expectedStrokesFallback,
   compact = false,
 }: KanjiVgSandboxProps) {
+  const { uiLocale, t } = useKoto();
+  const isVi = uiLocale === 'vi';
   const paths = useMemo(() => getKanjiVgStrokes(char) ?? [], [char]);
   const totalStrokes = paths.length || expectedStrokesFallback || 0;
 
@@ -218,21 +221,37 @@ export function KanjiVgSandbox({
     [paths]
   );
 
+  const tierLabel = (tier: KanjiScoreResult['tier']) => {
+    if (!isVi) return tier;
+    if (tier === 'Verified') return 'Đạt chuẩn (Verified)';
+    if (tier === 'Refining') return 'Khá tốt · Cần chỉnh thêm';
+    return 'Chưa đạt · Luyện lại';
+  };
+
   return (
     <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-5 sm:p-6 space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-outline-variant/15 pb-3">
         <div>
           <div className="text-[10px] font-mono uppercase tracking-[0.14em] text-outline">
-            KanjiVG Vector Order &amp; Shape Grader · 筆順ガイド
+            {t(
+              'Thứ tự nét KanjiVG & Chấm nét tự động · 筆順ガイド',
+              'KanjiVG Vector Order & Shape Grader · 筆順ガイド'
+            )}
           </div>
           <h3 className="font-serif text-lg font-bold text-on-surface mt-0.5">
-            「{char}」Animated Stroke Sequence &amp; Canvas Practice
+            {t(
+              `「${char}」Mô phỏng Thứ tự Nét & Luyện viết Canvas`,
+              `「${char}」Animated Stroke Sequence & Canvas Practice`
+            )}
           </h3>
         </div>
         <div className="text-[11px] font-mono text-outline tabular-nums">
           {paths.length > 0
-            ? `${paths.length} Vector Strokes · Step ${visibleStep}/${paths.length}`
-            : `${totalStrokes} Strokes`}
+            ? t(
+                `${paths.length} nét vector · Bước ${visibleStep}/${paths.length}`,
+                `${paths.length} Vector Strokes · Step ${visibleStep}/${paths.length}`
+              )
+            : `${totalStrokes} ${t('nét', 'Strokes')}`}
         </div>
       </div>
 
@@ -240,7 +259,9 @@ export function KanjiVgSandbox({
         {/* Zone 1: KanjiVG Animated Vector Stage */}
         <div className="space-y-3">
           <div className="flex items-center justify-between text-xs">
-            <span className="font-semibold text-on-surface">1. Stroke Order Playback</span>
+            <span className="font-semibold text-on-surface">
+              {t('1. Phát thứ tự nét viết', '1. Stroke Order Playback')}
+            </span>
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
@@ -262,7 +283,7 @@ export function KanjiVgSandbox({
                     : 'bg-surface-container-low text-outline border-on-surface/10'
                 }`}
               >
-                # Order
+                {t('# Số thứ tự', '# Order')}
               </button>
             </div>
           </div>
@@ -368,8 +389,8 @@ export function KanjiVgSandbox({
                 })
               }
               className="p-2 rounded-md bg-surface-container-low border border-on-surface/10 text-on-surface hover:bg-surface-container cursor-pointer"
-              title="Previous stroke"
-              aria-label="Previous stroke"
+              title={t('Nét trước', 'Previous stroke')}
+              aria-label={t('Nét trước', 'Previous stroke')}
             >
               <SkipBack className="w-3.5 h-3.5" />
             </button>
@@ -382,12 +403,12 @@ export function KanjiVgSandbox({
               {isPlaying ? (
                 <>
                   <Pause className="w-3.5 h-3.5" />
-                  <span>Pause</span>
+                  <span>{t('Tạm dừng', 'Pause')}</span>
                 </>
               ) : (
                 <>
                   <Play className="w-3.5 h-3.5 fill-current" />
-                  <span>Animate Strokes</span>
+                  <span>{t('Chạy thứ tự nét', 'Animate Strokes')}</span>
                 </>
               )}
             </button>
@@ -402,8 +423,8 @@ export function KanjiVgSandbox({
                 })
               }
               className="p-2 rounded-md bg-surface-container-low border border-on-surface/10 text-on-surface hover:bg-surface-container cursor-pointer"
-              title="Next stroke"
-              aria-label="Next stroke"
+              title={t('Nét tiếp', 'Next stroke')}
+              aria-label={t('Nét tiếp', 'Next stroke')}
             >
               <SkipForward className="w-3.5 h-3.5" />
             </button>
@@ -414,8 +435,8 @@ export function KanjiVgSandbox({
                 setAnimState({ forChar: char, step: 0, playing: false })
               }
               className="p-2 rounded-md bg-surface-container-low border border-on-surface/10 text-on-surface hover:bg-surface-container cursor-pointer"
-              title="Reset to 0 strokes"
-              aria-label="Reset animation"
+              title={t('Đặt lại 0 nét', 'Reset to 0 strokes')}
+              aria-label={t('Đặt lại', 'Reset animation')}
             >
               <RotateCcw className="w-3.5 h-3.5" />
             </button>
@@ -448,7 +469,7 @@ export function KanjiVgSandbox({
         <div className="space-y-3">
           <div className="flex items-center justify-between text-xs">
             <span className="font-semibold text-on-surface">
-              2. Draw &amp; Score Shape
+              {t('2. Tập viết & Chấm hình dạng', '2. Draw & Score Shape')}
             </span>
             <button
               type="button"
@@ -456,7 +477,11 @@ export function KanjiVgSandbox({
               className="inline-flex items-center gap-1 text-[11px] font-medium text-outline hover:text-primary cursor-pointer"
             >
               {showStencil ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
-              <span>{showStencil ? 'Stencil On' : 'Blind Recall'}</span>
+              <span>
+                {showStencil
+                  ? t('Đang hiện mẫu mờ', 'Stencil On')
+                  : t('Viết tự nhớ (Ẩn mẫu)', 'Blind Recall')}
+              </span>
             </button>
           </div>
 
@@ -500,7 +525,10 @@ export function KanjiVgSandbox({
 
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-[11px] font-mono text-outline tabular-nums">
-              Drawn: {drawnCount} / {totalStrokes} strokes
+              {t(
+                `Đã viết: ${drawnCount} / ${totalStrokes} nét`,
+                `Drawn: ${drawnCount} / ${totalStrokes} strokes`
+              )}
             </span>
             <div className="flex items-center gap-1.5">
               <button
@@ -508,10 +536,10 @@ export function KanjiVgSandbox({
                 onClick={handleUndoStroke}
                 disabled={drawnCount === 0}
                 className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-surface-container-low border border-on-surface/10 text-xs font-medium text-on-surface disabled:opacity-40 cursor-pointer"
-                title="Undo last stroke"
+                title={t('Hoàn tác nét cuối', 'Undo last stroke')}
               >
                 <Undo2 className="w-3.5 h-3.5" />
-                <span>Undo</span>
+                <span>{t('Hoàn tác', 'Undo')}</span>
               </button>
               <button
                 type="button"
@@ -519,7 +547,7 @@ export function KanjiVgSandbox({
                 className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-surface-container-low border border-on-surface/10 text-xs font-medium text-on-surface cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                <span>Clear</span>
+                <span>{t('Xóa', 'Clear')}</span>
               </button>
               <button
                 type="button"
@@ -528,7 +556,7 @@ export function KanjiVgSandbox({
                 className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md bg-secondary text-on-secondary text-xs font-semibold hover:opacity-90 disabled:opacity-40 cursor-pointer whitespace-nowrap"
               >
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>Check Shape</span>
+                <span>{t('Chấm nét vẽ', 'Check Shape')}</span>
               </button>
             </div>
           </div>
@@ -550,7 +578,7 @@ export function KanjiVgSandbox({
                   ) : (
                     <AlertTriangle className="w-4 h-4 text-secondary" />
                   )}
-                  <span>{scoreResult.tier}</span>
+                  <span>{tierLabel(scoreResult.tier)}</span>
                 </span>
                 <span className="font-mono font-bold text-sm text-primary tabular-nums">
                   {scoreResult.score}%
@@ -558,10 +586,18 @@ export function KanjiVgSandbox({
               </div>
 
               <div className="grid grid-cols-4 gap-1.5 text-[10px] font-mono tabular-nums text-outline">
-                <div>Overlap {scoreResult.overlapScore}%</div>
-                <div>Precision {scoreResult.precisionScore}%</div>
-                <div>Count {scoreResult.strokeCountScore}%</div>
-                <div>Origin {scoreResult.directionScore}%</div>
+                <div>
+                  {t('Khớp', 'Overlap')} {scoreResult.overlapScore}%
+                </div>
+                <div>
+                  {t('Chuẩn', 'Precision')} {scoreResult.precisionScore}%
+                </div>
+                <div>
+                  {t('Số nét', 'Count')} {scoreResult.strokeCountScore}%
+                </div>
+                <div>
+                  {t('Điểm đầu', 'Origin')} {scoreResult.directionScore}%
+                </div>
               </div>
 
               <p className="text-on-surface font-medium">{scoreResult.summary}</p>
@@ -576,8 +612,13 @@ export function KanjiVgSandbox({
       </div>
 
       <div className="text-[10px] font-mono text-outline flex items-center justify-between pt-1 border-t border-outline-variant/10">
-        <span>KanjiVG Vector Paths · CC BY-SA 3.0 Attribution</span>
-        <span>Draw directly with mouse, trackpad, or stylus</span>
+        <span>KanjiVG Vector Paths · CC BY-SA 3.0</span>
+        <span>
+          {t(
+            'Vẽ trực tiếp bằng chuột, bàn di hoặc bút cảm ứng',
+            'Draw directly with mouse, trackpad, or stylus'
+          )}
+        </span>
       </div>
     </div>
   );

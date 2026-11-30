@@ -149,6 +149,10 @@
         "speechRate": {
           "type": "number"
         },
+        "uiLocale": {
+          "type": "string",
+          "enum": ["vi", "en"]
+        },
         "updatedAt": {
           "type": "string"
         }
@@ -335,6 +339,84 @@
         "createdAt"
       ]
     },
+    "SenseiSession": {
+      "title": "SenseiSession",
+      "description": "Persisted AI Sensei roleplay session synced with active Minna lesson, achieved communicative goals, and grammar mistake notes.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "scenarioId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "scenarioTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 180
+        },
+        "lessonNumber": {
+          "type": "number"
+        },
+        "uiLocale": {
+          "type": "string",
+          "enum": ["vi", "en"]
+        },
+        "registerPolicy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "completedGoalIds": {
+          "type": "array"
+        },
+        "mistakeNotes": {
+          "type": "array"
+        },
+        "turns": {
+          "type": "array"
+        },
+        "turnCount": {
+          "type": "number"
+        },
+        "avgNaturalness": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string"
+        },
+        "updatedAt": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "uid",
+        "scenarioId",
+        "scenarioTitle",
+        "lessonNumber",
+        "uiLocale",
+        "registerPolicy",
+        "completedGoalIds",
+        "mistakeNotes",
+        "turns",
+        "turnCount",
+        "avgNaturalness",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
     "WorkspaceSheetConfig": {
       "title": "WorkspaceSheetConfig",
       "description": "Admin-managed Google Sheets backend binding and sync metadata.",
@@ -406,6 +488,10 @@
     "/users/{userId}/examAttempts/{attemptId}": {
       "schema": { "$ref": "#/entities/ExamAttempt" },
       "description": "Recorded dynamic JLPT exam and sprint attempts for analytics and weakness tracking."
+    },
+    "/users/{userId}/senseiSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/SenseiSession" },
+      "description": "Saved AI Sensei conversation sessions, goal progress, and grammar mistake summaries per learner."
     },
     "/adminConfig/{docId}": {
       "schema": { "$ref": "#/entities/WorkspaceSheetConfig" },

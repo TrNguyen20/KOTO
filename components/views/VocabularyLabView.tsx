@@ -24,6 +24,14 @@ type VocabScope = 'minna' | 'core';
 type VocabMode = 'inspector' | 'srs' | 'audio' | 'graph';
 const TOPICS = ['All Topics', 'Dining & Food', 'Transit', 'Daily Life', 'Keigo'] as const;
 
+const TOPIC_LABELS_VI: Record<(typeof TOPICS)[number], string> = {
+  'All Topics': 'Tất cả chủ đề',
+  'Dining & Food': 'Ẩm thực & Nhà hàng',
+  Transit: 'Di chuyển & Tàu điện',
+  'Daily Life': 'Đời sống hằng ngày',
+  Keigo: 'Kính ngữ (Keigo)',
+};
+
 export function VocabularyLabView() {
   const {
     activeLessonNumber,
@@ -35,6 +43,8 @@ export function VocabularyLabView() {
     addSrsCard,
     queueLessonVocabToSrs,
     showToast,
+    uiLocale,
+    t,
   } = useKoto();
 
   const { meta, pack, loading } = useMinnaLesson(activeLessonNumber);
@@ -98,7 +108,8 @@ export function VocabularyLabView() {
         !v.word.toLowerCase().includes(q) &&
         !v.reading.toLowerCase().includes(q) &&
         !v.romaji.toLowerCase().includes(q) &&
-        !v.meaningEn.toLowerCase().includes(q)
+        !v.meaningEn.toLowerCase().includes(q) &&
+        !v.meaningVi.toLowerCase().includes(q)
       ) {
         return false;
       }
@@ -109,16 +120,21 @@ export function VocabularyLabView() {
   const activeItem =
     VOCAB_ITEMS.find((v) => v.id === selectedVocabId) ?? filteredDeck[0] ?? VOCAB_ITEMS[0];
 
+  const isVi = uiLocale === 'vi';
+
   return (
     <div className="space-y-6">
       {/* Header & Scope/Mode Switcher */}
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
           <div className="text-[11px] font-mono uppercase tracking-[0.14em] text-outline">
-            Lexical Graph &amp; Semantic Roots · 語彙エンジン
+            {t(
+              'Mạng lưới từ vựng & Gốc Hán tự · 語彙エンジン',
+              'Lexical Graph & Semantic Roots · 語彙エンジン'
+            )}
           </div>
           <h1 className="font-serif text-3xl font-bold text-on-surface mt-1">
-            Vocabulary Intelligence Studio
+            {t('Kho Từ Vựng & Ngữ Nghĩa', 'Vocabulary Intelligence Studio')}
           </h1>
         </div>
 
@@ -136,7 +152,7 @@ export function VocabularyLabView() {
                   : 'text-on-surface-variant border-transparent'
               }`}
             >
-              Minna Lesson (L01–25)
+              {t('Bài Minna (L01–25)', 'Minna Lesson (L01–25)')}
             </button>
             <button
               type="button"
@@ -150,17 +166,17 @@ export function VocabularyLabView() {
                   : 'text-on-surface-variant border-transparent'
               }`}
             >
-              Core Lexical Graph
+              {t('Từ vựng Cốt lõi', 'Core Lexical Graph')}
             </button>
           </div>
 
           {scope === 'core' && (
             <div className="flex flex-wrap gap-1 p-1 rounded-md bg-surface-container border border-on-surface/10">
               {[
-                { id: 'inspector' as const, label: 'Inspector' },
-                { id: 'srs' as const, label: 'SRS Matrix' },
-                { id: 'audio' as const, label: 'Audio Recall' },
-                { id: 'graph' as const, label: 'Family Graph' },
+                { id: 'inspector' as const, label: t('Chi tiết', 'Inspector') },
+                { id: 'srs' as const, label: t('Thẻ SRS', 'SRS Matrix') },
+                { id: 'audio' as const, label: t('Nghe đoán từ', 'Audio Recall') },
+                { id: 'graph' as const, label: t('Gốc Kanji', 'Family Graph') },
               ].map((m) => (
                 <button
                   key={m.id}
@@ -193,7 +209,10 @@ export function VocabularyLabView() {
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder={`Filter Lesson ${meta.lessonNumber} words, EN or VI...`}
+                placeholder={t(
+                  `Lọc từ Bài ${meta.lessonNumber}, tiếng Việt hoặc tiếng Anh...`,
+                  `Filter Lesson ${meta.lessonNumber} words, EN or VI...`
+                )}
                 className="w-full pl-8 pr-3 py-1.5 rounded-md bg-surface-container-low border border-on-surface/10 text-xs outline-none focus:border-primary"
               />
             </div>
@@ -205,7 +224,12 @@ export function VocabularyLabView() {
                 className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container cursor-pointer whitespace-nowrap"
               >
                 <Layers className="w-3.5 h-3.5" />
-                <span>Queue Lesson {meta.lessonNumber} Vocab to SRS ({pack.vocab.length})</span>
+                <span>
+                  {t(
+                    `Nạp từ vựng Bài ${meta.lessonNumber} vào SRS (${pack.vocab.length})`,
+                    `Queue Lesson ${meta.lessonNumber} Vocab to SRS (${pack.vocab.length})`
+                  )}
+                </span>
               </button>
             )}
           </div>
@@ -213,24 +237,39 @@ export function VocabularyLabView() {
           {meta.status === 'coming-soon' ? (
             <div className="bg-surface-container-lowest rounded-lg border border-secondary/30 p-8 text-center space-y-2">
               <div className="text-xs font-mono uppercase text-secondary font-bold">
-                Milestone 2 N4 Syllabus
+                {t('Giáo trình N4 · Chặng 2', 'Milestone 2 N4 Syllabus')}
               </div>
               <p className="text-sm text-on-surface-variant">
-                Full N4 vocabulary packs for Lesson {meta.lessonNumber} ({meta.titleJp}) are queued for Milestone 2. Switch to N5 Lessons 01–25 above to study live vocabulary packs.
+                {t(
+                  `Bộ từ vựng đầy đủ cho Bài ${meta.lessonNumber} (${meta.titleJp}) đang được chuẩn bị cho Chặng 2. Hãy chọn Bài 01–25 N5 ở trên để học đầy đủ từ vựng.`,
+                  `Full N4 vocabulary packs for Lesson ${meta.lessonNumber} (${meta.titleJp}) are queued for Milestone 2. Switch to N5 Lessons 01–25 above to study live vocabulary packs.`
+                )}
               </p>
             </div>
           ) : loading ? (
             <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-12 flex items-center justify-center gap-2 text-sm text-outline">
               <Loader2 className="w-4 h-4 animate-spin text-primary" />
-              <span>Loading Lesson {activeLessonNumber} vocabulary...</span>
+              <span>
+                {t(
+                  `Đang tải từ vựng Bài ${activeLessonNumber}...`,
+                  `Loading Lesson ${activeLessonNumber} vocabulary...`
+                )}
+              </span>
             </div>
           ) : (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
               {/* Left 4 Cols: Lesson Deck */}
               <div className="lg:col-span-4 bg-surface-container-lowest rounded-lg border border-on-surface/10 p-3 space-y-2">
                 <div className="px-2 py-1 flex items-center justify-between text-[11px] font-mono text-outline uppercase">
-                  <span>Lesson {String(meta.lessonNumber).padStart(2, '0')} Deck</span>
-                  <span className="tabular-nums">{filteredMinnaVocab.length} Words</span>
+                  <span>
+                    {t(
+                      `Bộ từ Bài ${String(meta.lessonNumber).padStart(2, '0')}`,
+                      `Lesson ${String(meta.lessonNumber).padStart(2, '0')} Deck`
+                    )}
+                  </span>
+                  <span className="tabular-nums">
+                    {filteredMinnaVocab.length} {t('từ', 'Words')}
+                  </span>
                 </div>
                 <div className="space-y-1.5 max-h-[600px] overflow-y-auto pr-1">
                   {filteredMinnaVocab.map((v) => {
@@ -262,7 +301,7 @@ export function VocabularyLabView() {
                           {v.reading} · {v.romaji}
                         </div>
                         <div className="text-xs text-on-surface-variant mt-1 truncate">
-                          {v.meaningVi}
+                          {isVi ? v.meaningVi : v.meaningEn}
                         </div>
                       </button>
                     );
@@ -308,7 +347,7 @@ export function VocabularyLabView() {
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container cursor-pointer"
                         >
                           <Volume2 className="w-3.5 h-3.5" />
-                          <span>Play 1.0×</span>
+                          <span>{t('Nghe 1.0×', 'Play 1.0×')}</span>
                         </button>
                         <button
                           type="button"
@@ -344,7 +383,9 @@ export function VocabularyLabView() {
                               sourceId: activeMinnaWord.id,
                               front: activeMinnaWord.word,
                               reading: activeMinnaWord.reading,
-                              meaning: `${activeMinnaWord.meaningEn} · ${activeMinnaWord.meaningVi}`,
+                              meaning: isVi
+                                ? `${activeMinnaWord.meaningVi} · ${activeMinnaWord.meaningEn}`
+                                : `${activeMinnaWord.meaningEn} · ${activeMinnaWord.meaningVi}`,
                               jlpt: meta.jlpt,
                               context: activeMinnaWord.example.romaji,
                               lesson: meta.lessonNumber,
@@ -354,7 +395,7 @@ export function VocabularyLabView() {
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-surface-container-lowest border border-on-surface/15 text-xs font-semibold text-on-surface hover:border-primary/40 cursor-pointer"
                         >
                           <Layers className="w-3.5 h-3.5 text-primary" />
-                          <span>Pin to SRS Queue</span>
+                          <span>{t('Ghim vào thẻ SRS', 'Pin to SRS Queue')}</span>
                         </button>
                       </div>
                       <PitchContourSvg
@@ -364,29 +405,55 @@ export function VocabularyLabView() {
                           activeMinnaWord.pitchMarker,
                           true
                         )}
-                        caption="Tokyo Standard Pitch (+ Particle)"
+                        caption={t(
+                          'Trọng âm chuẩn Tokyo (+ Trợ từ)',
+                          'Tokyo Standard Pitch (+ Particle)'
+                        )}
                         compact
                       />
                     </div>
 
-                    {/* EN & VI Definitions */}
+                    {/* VI & EN Definitions */}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <div className="p-4 rounded-md bg-surface-container-low/70 border border-outline-variant/15">
-                        <div className="text-[10px] font-mono uppercase tracking-widest text-outline mb-1">
-                          English Definition
-                        </div>
-                        <p className="text-sm text-on-surface leading-relaxed">
-                          {activeMinnaWord.meaningEn}
-                        </p>
-                      </div>
-                      <div className="p-4 rounded-md bg-surface-container-low/70 border border-outline-variant/15">
-                        <div className="text-[10px] font-mono uppercase tracking-widest text-outline mb-1">
-                          Vietnamese Gloss (Tiếng Việt)
-                        </div>
-                        <p className="text-sm text-on-surface leading-relaxed">
-                          {activeMinnaWord.meaningVi}
-                        </p>
-                      </div>
+                      {isVi ? (
+                        <>
+                          <div className="p-4 rounded-md bg-surface-container-low/70 border border-outline-variant/15">
+                            <div className="text-[10px] font-mono uppercase tracking-widest text-outline mb-1">
+                              Nghĩa tiếng Việt
+                            </div>
+                            <p className="text-sm font-medium text-on-surface leading-relaxed">
+                              {activeMinnaWord.meaningVi}
+                            </p>
+                          </div>
+                          <div className="p-4 rounded-md bg-surface-container-low/70 border border-outline-variant/15">
+                            <div className="text-[10px] font-mono uppercase tracking-widest text-outline mb-1">
+                              Nghĩa tiếng Anh (English)
+                            </div>
+                            <p className="text-sm text-on-surface-variant leading-relaxed">
+                              {activeMinnaWord.meaningEn}
+                            </p>
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          <div className="p-4 rounded-md bg-surface-container-low/70 border border-outline-variant/15">
+                            <div className="text-[10px] font-mono uppercase tracking-widest text-outline mb-1">
+                              English Definition
+                            </div>
+                            <p className="text-sm text-on-surface leading-relaxed">
+                              {activeMinnaWord.meaningEn}
+                            </p>
+                          </div>
+                          <div className="p-4 rounded-md bg-surface-container-low/70 border border-outline-variant/15">
+                            <div className="text-[10px] font-mono uppercase tracking-widest text-outline mb-1">
+                              Vietnamese Gloss (Tiếng Việt)
+                            </div>
+                            <p className="text-sm text-on-surface leading-relaxed">
+                              {activeMinnaWord.meaningVi}
+                            </p>
+                          </div>
+                        </>
+                      )}
                     </div>
 
                     {/* Contextual Sentence Example */}
@@ -394,7 +461,12 @@ export function VocabularyLabView() {
                       <div className="flex items-center justify-between">
                         <span className="inline-flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-widest text-secondary font-bold">
                           <BookOpen className="w-3.5 h-3.5" />
-                          <span>Lesson {meta.lessonNumber} Contextual Sentence</span>
+                          <span>
+                            {t(
+                              `Câu ví dụ trong Bài ${meta.lessonNumber}`,
+                              `Lesson ${meta.lessonNumber} Contextual Sentence`
+                            )}
+                          </span>
                         </span>
                         <button
                           type="button"
@@ -406,7 +478,7 @@ export function VocabularyLabView() {
                             )
                           }
                           className="p-1.5 rounded-md bg-surface-container-lowest border border-on-surface/10 text-secondary hover:text-primary cursor-pointer"
-                          aria-label="Speak example sentence"
+                          aria-label={t('Nghe câu ví dụ', 'Speak example sentence')}
                         >
                           <Volume2 className="w-3.5 h-3.5" />
                         </button>
@@ -418,13 +490,15 @@ export function VocabularyLabView() {
                         {activeMinnaWord.example.romaji}
                       </div>
                       <div className="text-xs text-on-surface-variant">
-                        {activeMinnaWord.example.en} · {activeMinnaWord.example.vi}
+                        {isVi
+                          ? `${activeMinnaWord.example.vi} · ${activeMinnaWord.example.en}`
+                          : `${activeMinnaWord.example.en} · ${activeMinnaWord.example.vi}`}
                       </div>
                     </div>
                   </div>
                 ) : (
                   <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-8 text-center text-xs text-outline">
-                    No vocabulary matched your filter.
+                    {t('Không có từ vựng nào khớp với bộ lọc.', 'No vocabulary matched your filter.')}
                   </div>
                 )}
               </div>
@@ -433,8 +507,7 @@ export function VocabularyLabView() {
         </div>
       ) : (
         <>
-          {/* Original Core Lexical Graph Workspace */}
-          {/* Filters Ribbon */}
+          {/* Core Lexical Graph Workspace */}
           <div className="flex flex-wrap items-center justify-between gap-3 bg-surface-container-lowest p-3.5 rounded-lg border border-on-surface/10">
             <div className="flex flex-wrap items-center gap-1.5">
               {(['ALL', 'N5', 'N4', 'N3'] as const).map((lvl) => (
@@ -448,22 +521,22 @@ export function VocabularyLabView() {
                       : 'bg-surface-container-low text-on-surface-variant hover:bg-surface-container'
                   }`}
                 >
-                  {lvl === 'ALL' ? 'All JLPT' : lvl}
+                  {lvl === 'ALL' ? t('Tất cả JLPT', 'All JLPT') : lvl}
                 </button>
               ))}
               <span className="mx-1 text-outline-variant">|</span>
-              {TOPICS.map((t) => (
+              {TOPICS.map((topic) => (
                 <button
-                  key={t}
+                  key={topic}
                   type="button"
-                  onClick={() => setTopicFilter(t)}
+                  onClick={() => setTopicFilter(topic)}
                   className={`px-2.5 py-1 rounded-md text-xs font-medium cursor-pointer ${
-                    topicFilter === t
+                    topicFilter === topic
                       ? 'bg-secondary-fixed text-secondary font-semibold'
                       : 'text-on-surface-variant hover:bg-surface-container-low'
                   }`}
                 >
-                  {t}
+                  {isVi ? TOPIC_LABELS_VI[topic] : topic}
                 </button>
               ))}
             </div>
@@ -474,7 +547,10 @@ export function VocabularyLabView() {
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Filter kana, kanji, or meaning..."
+                placeholder={t(
+                  'Lọc kana, kanji hoặc nghĩa...',
+                  'Filter kana, kanji, or meaning...'
+                )}
                 className="w-full pl-8 pr-3 py-1.5 rounded-md bg-surface-container-low border border-on-surface/10 text-xs outline-none focus:border-primary"
               />
             </div>
@@ -485,13 +561,18 @@ export function VocabularyLabView() {
               <div className="flex items-center justify-between">
                 <span className="inline-flex items-center gap-1.5 text-xs font-mono font-semibold text-primary">
                   <Headphones className="w-4 h-4" />
-                  BLIND AUDIO RECALL DRILL
+                  {t('LUYỆN NGHE NHẬN DIỆN TỪ VỰNG', 'BLIND AUDIO RECALL DRILL')}
                 </span>
-                <span className="text-xs text-outline font-mono">{activeItem.jlpt} Target</span>
+                <span className="text-xs text-outline font-mono">
+                  {activeItem.jlpt} {t('Mục tiêu', 'Target')}
+                </span>
               </div>
               <div className="p-6 rounded-lg bg-surface-container-low text-center space-y-4">
                 <p className="text-xs text-on-surface-variant">
-                  Listen to the native pronunciation and identify the matching Japanese entry:
+                  {t(
+                    'Nghe phát âm tiếng Nhật và chọn đúng mục từ tương ứng:',
+                    'Listen to the native pronunciation and identify the matching Japanese entry:'
+                  )}
                 </p>
                 <button
                   type="button"
@@ -499,7 +580,7 @@ export function VocabularyLabView() {
                   className="inline-flex items-center gap-2 px-5 py-3 rounded-md bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container cursor-pointer"
                 >
                   <Volume2 className="w-4 h-4" />
-                  <span>Play Spoken Word</span>
+                  <span>{t('Phát âm thanh mẫu', 'Play Spoken Word')}</span>
                 </button>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -513,7 +594,12 @@ export function VocabularyLabView() {
                       onClick={() => {
                         setAudioQuizAnswer(opt.id);
                         if (isCorrect) {
-                          showToast(`Correct! ${opt.word} (${opt.reading})`);
+                          showToast(
+                            t(
+                              `Chính xác! ${opt.word} (${opt.reading})`,
+                              `Correct! ${opt.word} (${opt.reading})`
+                            )
+                          );
                         }
                       }}
                       className={`p-4 rounded-md border text-left transition-colors cursor-pointer ${
@@ -525,7 +611,9 @@ export function VocabularyLabView() {
                       }`}
                     >
                       <div className="font-serif text-lg font-bold text-on-surface">{opt.word}</div>
-                      <div className="text-xs text-outline mt-0.5">{opt.meaningEn.split(';')[0]}</div>
+                      <div className="text-xs text-outline mt-0.5">
+                        {isVi ? opt.meaningVi : opt.meaningEn.split(';')[0]}
+                      </div>
                     </button>
                   );
                 })}
@@ -560,7 +648,7 @@ export function VocabularyLabView() {
                       {item.reading} · {item.romaji}
                     </div>
                     <p className="text-xs text-on-surface-variant mt-2 line-clamp-2">
-                      {item.meaningEn}
+                      {isVi ? item.meaningVi : item.meaningEn}
                     </p>
                   </div>
                   <div className="space-y-2">
@@ -577,7 +665,7 @@ export function VocabularyLabView() {
                         className="text-xs text-secondary font-semibold flex items-center gap-1 cursor-pointer"
                       >
                         <Volume2 className="w-3.5 h-3.5" />
-                        Listen
+                        {t('Nghe', 'Listen')}
                       </button>
                       <button
                         type="button"
@@ -587,7 +675,7 @@ export function VocabularyLabView() {
                         }}
                         className="text-xs text-primary font-semibold cursor-pointer"
                       >
-                        Inspect →
+                        {t('Phân tích →', 'Inspect →')}
                       </button>
                     </div>
                   </div>
@@ -601,10 +689,16 @@ export function VocabularyLabView() {
               <div className="flex items-center justify-between">
                 <div>
                   <h2 className="font-serif text-xl font-bold text-on-surface">
-                    Lexical &amp; Kanji Derivational Graph: {activeItem.word}
+                    {t(
+                      `Mạng lưới gốc Hán tự: ${activeItem.word}`,
+                      `Lexical & Kanji Derivational Graph: ${activeItem.word}`
+                    )}
                   </h2>
                   <p className="text-xs text-outline">
-                    Click any morphological root node to pivot into Kanji Intelligence Studio
+                    {t(
+                      'Nhấn vào bất kỳ chữ Kanji gốc nào để mở trong Kanji Studio',
+                      'Click any morphological root node to pivot into Kanji Intelligence Studio'
+                    )}
                   </p>
                 </div>
                 <GitBranch className="w-5 h-5 text-primary" />
@@ -627,7 +721,7 @@ export function VocabularyLabView() {
                     <div className="text-sm font-semibold text-on-surface">{root.meaning}</div>
                     <div className="text-xs text-outline mt-1">{root.reading}</div>
                     <div className="text-[11px] font-mono text-secondary mt-2">
-                      {root.radical} · {root.strokes} strokes · {root.jlpt}
+                      {root.radical} · {root.strokes} {t('nét', 'strokes')} · {root.jlpt}
                     </div>
                   </button>
                 ))}
@@ -639,8 +733,10 @@ export function VocabularyLabView() {
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
               <div className="lg:col-span-4 bg-surface-container-lowest rounded-lg border border-on-surface/10 p-3 space-y-2">
                 <div className="px-2 py-1 flex items-center justify-between text-[11px] font-mono text-outline uppercase">
-                  <span>Collection Deck</span>
-                  <span className="tabular-nums">{filteredDeck.length} Entries</span>
+                  <span>{t('Danh sách từ', 'Collection Deck')}</span>
+                  <span className="tabular-nums">
+                    {filteredDeck.length} {t('mục', 'Entries')}
+                  </span>
                 </div>
                 <div className="space-y-1.5 max-h-[680px] overflow-y-auto pr-1">
                   {filteredDeck.map((item) => {
@@ -676,7 +772,7 @@ export function VocabularyLabView() {
                           {item.reading} · {item.jlpt}
                         </div>
                         <div className="text-xs text-on-surface-variant mt-1 truncate">
-                          {item.meaningEn}
+                          {isVi ? item.meaningVi : item.meaningEn}
                         </div>
                       </button>
                     );
@@ -694,7 +790,12 @@ export function VocabularyLabView() {
                         </span>
                         <span>{activeItem.pos}</span>
                         <span>·</span>
-                        <span>{activeItem.topic}</span>
+                        <span>
+                          {isVi
+                            ? TOPIC_LABELS_VI[activeItem.topic as keyof typeof TOPIC_LABELS_VI] ??
+                              activeItem.topic
+                            : activeItem.topic}
+                        </span>
                       </div>
                       <div className="flex flex-wrap items-baseline gap-3">
                         <h2 className="font-serif text-4xl sm:text-5xl font-bold text-on-surface">
@@ -723,14 +824,14 @@ export function VocabularyLabView() {
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container cursor-pointer"
                         >
                           <Volume2 className="w-3.5 h-3.5" />
-                          <span>Play 1.0×</span>
+                          <span>{t('Nghe 1.0×', 'Play 1.0×')}</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => speakJapanese(activeItem.word, 0.75)}
                           className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-surface-container-low text-on-surface text-[11px] font-mono hover:bg-surface-container cursor-pointer"
                         >
-                          <span>Slow 0.8×</span>
+                          <span>{t('Chậm 0.8×', 'Slow 0.8×')}</span>
                         </button>
                       </div>
                     </div>
@@ -754,7 +855,9 @@ export function VocabularyLabView() {
                             sourceId: activeItem.id,
                             front: activeItem.word,
                             reading: activeItem.reading,
-                            meaning: activeItem.meaningEn.split(';')[0],
+                            meaning: isVi
+                              ? activeItem.meaningVi
+                              : activeItem.meaningEn.split(';')[0],
                             jlpt: activeItem.jlpt,
                             context: activeItem.examples[0]?.romaji,
                             lesson: 0,
@@ -764,7 +867,7 @@ export function VocabularyLabView() {
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-surface-container-lowest border border-outline-variant/30 text-xs font-semibold text-on-surface hover:border-primary/40 cursor-pointer"
                       >
                         <Layers className="w-3.5 h-3.5 text-primary" />
-                        <span>Pin to SRS Queue</span>
+                        <span>{t('Ghim vào thẻ SRS', 'Pin to SRS Queue')}</span>
                       </button>
                     </div>
                     <PitchContourSvg
@@ -774,28 +877,54 @@ export function VocabularyLabView() {
                         activeItem.pitchMarker,
                         true
                       )}
-                      caption="Tokyo Standard Pitch (+ Particle)"
+                      caption={t(
+                        'Trọng âm chuẩn Tokyo (+ Trợ từ)',
+                        'Tokyo Standard Pitch (+ Particle)'
+                      )}
                       compact
                     />
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="p-4 rounded-md bg-surface-container-low/70 border border-outline-variant/15">
-                      <div className="text-[10px] font-mono uppercase tracking-widest text-outline mb-1">
-                        English Definition
-                      </div>
-                      <p className="text-sm text-on-surface leading-relaxed">
-                        {activeItem.meaningEn}
-                      </p>
-                    </div>
-                    <div className="p-4 rounded-md bg-surface-container-low/70 border border-outline-variant/15">
-                      <div className="text-[10px] font-mono uppercase tracking-widest text-outline mb-1">
-                        Vietnamese Gloss (Tiếng Việt)
-                      </div>
-                      <p className="text-sm text-on-surface leading-relaxed">
-                        {activeItem.meaningVi}
-                      </p>
-                    </div>
+                    {isVi ? (
+                      <>
+                        <div className="p-4 rounded-md bg-surface-container-low/70 border border-outline-variant/15">
+                          <div className="text-[10px] font-mono uppercase tracking-widest text-outline mb-1">
+                            Nghĩa tiếng Việt
+                          </div>
+                          <p className="text-sm font-medium text-on-surface leading-relaxed">
+                            {activeItem.meaningVi}
+                          </p>
+                        </div>
+                        <div className="p-4 rounded-md bg-surface-container-low/70 border border-outline-variant/15">
+                          <div className="text-[10px] font-mono uppercase tracking-widest text-outline mb-1">
+                            Nghĩa tiếng Anh (English)
+                          </div>
+                          <p className="text-sm text-on-surface-variant leading-relaxed">
+                            {activeItem.meaningEn}
+                          </p>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div className="p-4 rounded-md bg-surface-container-low/70 border border-outline-variant/15">
+                          <div className="text-[10px] font-mono uppercase tracking-widest text-outline mb-1">
+                            English Definition
+                          </div>
+                          <p className="text-sm text-on-surface leading-relaxed">
+                            {activeItem.meaningEn}
+                          </p>
+                        </div>
+                        <div className="p-4 rounded-md bg-surface-container-low/70 border border-outline-variant/15">
+                          <div className="text-[10px] font-mono uppercase tracking-widest text-outline mb-1">
+                            Vietnamese Gloss (Tiếng Việt)
+                          </div>
+                          <p className="text-sm text-on-surface leading-relaxed">
+                            {activeItem.meaningVi}
+                          </p>
+                        </div>
+                      </>
+                    )}
                   </div>
 
                   <div className="p-4 rounded-md bg-secondary-fixed/25 border border-secondary/20 space-y-1">
@@ -812,9 +941,11 @@ export function VocabularyLabView() {
                 <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-6 space-y-4">
                   <div className="flex items-center justify-between">
                     <h3 className="font-serif text-lg font-bold text-on-surface">
-                      Kanji Morphological Roots
+                      {t('Gốc Hán tự cấu thành', 'Kanji Morphological Roots')}
                     </h3>
-                    <span className="text-xs text-outline">Click character to dissect</span>
+                    <span className="text-xs text-outline">
+                      {t('Nhấn để phân tích chữ', 'Click character to dissect')}
+                    </span>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     {activeItem.kanjiRoots.map((root) => (
@@ -846,7 +977,7 @@ export function VocabularyLabView() {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                   <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-5 space-y-3">
                     <h3 className="font-serif text-base font-bold text-on-surface">
-                      High-Yield Collocations
+                      {t('Cụm từ kết hợp thường gặp', 'High-Yield Collocations')}
                     </h3>
                     {activeItem.collocations.map((col, idx) => (
                       <div
@@ -860,7 +991,7 @@ export function VocabularyLabView() {
                             onClick={() => openGrammar('ni-vs-de')}
                             className="text-primary font-semibold hover:underline cursor-pointer"
                           >
-                            Drill Pattern ({col.lessonRef}) →
+                            {t(`Luyện mẫu (${col.lessonRef}) →`, `Drill Pattern (${col.lessonRef}) →`)}
                           </button>
                         </div>
                         <div className="font-serif text-base font-bold text-on-surface">
@@ -875,7 +1006,7 @@ export function VocabularyLabView() {
 
                   <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-5 space-y-3">
                     <h3 className="font-serif text-base font-bold text-on-surface">
-                      Contextual Usage Examples
+                      {t('Câu ví dụ theo ngữ cảnh', 'Contextual Usage Examples')}
                     </h3>
                     {activeItem.examples.map((ex, idx) => (
                       <div
@@ -895,7 +1026,7 @@ export function VocabularyLabView() {
                               speakJapanese(ex.segments.map((s) => s.text).join(''))
                             }
                             className="p-1.5 rounded-md bg-surface-container-lowest text-secondary hover:text-primary shrink-0 cursor-pointer"
-                            aria-label="Play example audio"
+                            aria-label={t('Nghe câu ví dụ', 'Play example audio')}
                           >
                             <Volume2 className="w-3.5 h-3.5" />
                           </button>

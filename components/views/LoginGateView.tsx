@@ -26,6 +26,9 @@ export function LoginGateView() {
     signInWithGoogle,
     signOut,
     refreshAccountStatus,
+    uiLocale,
+    setUiLocale,
+    t,
   } = useKoto();
 
   const isPending = Boolean(firebaseUser && userAccount?.status === 'pending');
@@ -37,34 +40,60 @@ export function LoginGateView() {
         {/* Left Editorial Curriculum Column */}
         <div className="lg:col-span-6 p-7 sm:p-9 bg-surface-container-low border-b lg:border-b-0 lg:border-r border-on-surface/10 flex flex-col justify-between space-y-8">
           <div className="space-y-5">
-            <div className="flex items-center gap-3">
-              <div className="relative w-11 h-11 rounded-xs overflow-hidden border border-on-surface/15 bg-surface-container-lowest shrink-0">
-                <Image
-                  src="/images/koto_brand_emblem.jpg"
-                  alt="KOTO Hanko Emblem"
-                  fill
-                  sizes="44px"
-                  referrerPolicy="no-referrer"
-                  className="object-cover"
-                />
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="relative w-11 h-11 rounded-xs overflow-hidden border border-on-surface/15 bg-surface-container-lowest shrink-0">
+                  <Image
+                    src="/images/koto_brand_emblem.jpg"
+                    alt="KOTO Hanko Emblem"
+                    fill
+                    sizes="44px"
+                    referrerPolicy="no-referrer"
+                    className="object-cover"
+                  />
+                </div>
+                <div>
+                  <div className="font-serif text-xl font-bold tracking-tight text-primary leading-none flex items-center gap-2">
+                    <span>KOTO</span>
+                    <span className="text-base font-normal text-outline">言登</span>
+                  </div>
+                  <div className="text-[10px] font-mono uppercase tracking-[0.16em] text-outline mt-1 font-semibold">
+                    Minna no Nihongo I &amp; II · N5–N4
+                  </div>
+                </div>
               </div>
-              <div>
-                <div className="font-serif text-xl font-bold tracking-tight text-primary leading-none flex items-center gap-2">
-                  <span>KOTO</span>
-                  <span className="text-base font-normal text-outline">言登</span>
-                </div>
-                <div className="text-[10px] font-mono uppercase tracking-[0.16em] text-outline mt-1 font-semibold">
-                  Minna no Nihongo I &amp; II · N5–N4
-                </div>
+
+              <div className="inline-flex rounded-sm border border-on-surface/15 bg-surface-container-lowest p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setUiLocale('vi')}
+                  className={`px-2 py-1 rounded-xs text-[10px] font-mono font-bold cursor-pointer ${
+                    uiLocale === 'vi' ? 'bg-primary text-on-primary' : 'text-on-surface-variant'
+                  }`}
+                >
+                  VI
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setUiLocale('en')}
+                  className={`px-2 py-1 rounded-xs text-[10px] font-mono font-bold cursor-pointer ${
+                    uiLocale === 'en' ? 'bg-primary text-on-primary' : 'text-on-surface-variant'
+                  }`}
+                >
+                  EN
+                </button>
               </div>
             </div>
 
             <div className="space-y-2">
               <h1 className="font-serif text-2xl sm:text-3xl font-bold text-on-surface leading-tight">
-                Structured Japanese Mastery Workspace
+                {t('Không gian Làm chủ Tiếng Nhật Bài bản', 'Structured Japanese Mastery Workspace')}
               </h1>
               <p className="text-xs sm:text-sm text-on-surface-variant leading-relaxed">
-                Complete 50-lesson curriculum index across Vocabulary, Grammar, Kanji, Listening &amp; Shadowing, Reading, and Interactive Drills.
+                {t(
+                  'Giáo trình 50 bài Minna xuyên suốt Từ vựng, Ngữ pháp, Kanji, Nghe & Shadowing, Đọc hiểu và Luyện tập tương tác.',
+                  'Complete 50-lesson curriculum index across Vocabulary, Grammar, Kanji, Listening & Shadowing, Reading, and Interactive Drills.'
+                )}
               </p>
             </div>
 
@@ -72,18 +101,27 @@ export function LoginGateView() {
               {[
                 {
                   icon: BookOpen,
-                  title: 'Zero-Base Personal Ledger',
-                  desc: 'Every newly registered learner — including the system admin — starts cleanly at 0% progress from Lesson 01.',
+                  title: t('Hồ sơ cá nhân khởi tạo từ 0%', 'Zero-Base Personal Ledger'),
+                  desc: t(
+                    'Mỗi học viên mới đều bắt đầu sạch sẽ ở mức 0% từ Bài 01 và lưu tiến độ riêng biệt.',
+                    'Every newly registered learner starts cleanly at 0% progress from Lesson 01.'
+                  ),
                 },
                 {
                   icon: ShieldCheck,
-                  title: 'Admin Access Governance',
-                  desc: 'Google Sign-In with explicit role and active/pending/suspended approval control.',
+                  title: t('Quản trị truy cập an toàn', 'Admin Access Governance'),
+                  desc: t(
+                    'Đăng nhập Google với phân quyền rõ ràng và kiểm soát trạng thái kích hoạt.',
+                    'Google Sign-In with explicit role and active/pending/suspended approval control.'
+                  ),
                 },
                 {
                   icon: Database,
-                  title: 'Firestore + Google Sheets Backend',
-                  desc: 'Real-time per-user cloud persistence paired with two-way Google Sheets synchronization.',
+                  title: t('Đồng bộ Firestore + Google Sheets', 'Firestore + Google Sheets Backend'),
+                  desc: t(
+                    'Lưu trữ đám mây theo thời gian thực kết hợp đồng bộ hai chiều với Google Sheets.',
+                    'Real-time per-user cloud persistence paired with two-way Google Sheets synchronization.'
+                  ),
                 },
               ].map((item) => {
                 const Icon = item.icon;
@@ -108,7 +146,7 @@ export function LoginGateView() {
           <div className="flex items-center justify-between pt-4 border-t border-on-surface/10 text-[11px] font-mono text-outline">
             <span className="inline-flex items-center gap-1.5">
               <Layers className="w-3.5 h-3.5 text-secondary" />
-              50 Lessons · 6 Core Skills
+              {t('50 Bài học · 6 Kỹ năng cốt lõi', '50 Lessons · 6 Core Skills')}
             </span>
             <span>JLPT N5 / N4</span>
           </div>
@@ -120,10 +158,10 @@ export function LoginGateView() {
             <div className="py-12 flex flex-col items-center justify-center text-center space-y-3">
               <Loader2 className="w-6 h-6 animate-spin text-primary" />
               <div className="text-sm font-semibold text-on-surface">
-                Verifying KOTO Workspace Session...
+                {t('Đang xác thực phiên học KOTO...', 'Verifying KOTO Workspace Session...')}
               </div>
               <div className="text-xs text-outline font-mono">
-                Connecting to Firebase Auth &amp; Firestore
+                {t('Đang kết nối Firebase Auth & Firestore', 'Connecting to Firebase Auth & Firestore')}
               </div>
             </div>
           ) : isPending ? (
@@ -131,7 +169,7 @@ export function LoginGateView() {
               <div className="flex items-center justify-between">
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-sm bg-secondary-fixed text-secondary text-xs font-mono font-bold">
                   <Clock className="w-3.5 h-3.5" />
-                  PENDING APPROVAL
+                  {t('CHỜ PHÊ DUYỆT', 'PENDING APPROVAL')}
                 </span>
                 <div className="w-12 h-12 rounded-xs border-2 border-secondary/70 flex flex-col items-center justify-center font-serif text-secondary rotate-[-3deg]">
                   <span className="text-xs font-bold leading-none">承認</span>
@@ -141,24 +179,33 @@ export function LoginGateView() {
 
               <div>
                 <h2 className="font-serif text-2xl font-bold text-on-surface">
-                  Account Registered — Awaiting Admin Approval
+                  {t(
+                    'Đã đăng ký tài khoản — Đang chờ Quản trị viên duyệt',
+                    'Account Registered — Awaiting Admin Approval'
+                  )}
                 </h2>
                 <p className="text-xs sm:text-sm text-on-surface-variant mt-2 leading-relaxed">
-                  Your account (<strong className="text-on-surface font-mono">{userEmail}</strong>) has been provisioned with{' '}
-                  <strong className="text-on-surface">0% initial progress</strong>. An administrator must approve access before entering the study workspace.
+                  {t('Tài khoản', 'Your account')} (
+                  <strong className="text-on-surface font-mono">{userEmail}</strong>){' '}
+                  {t(
+                    'đã được khởi tạo với tiến độ 0%. Quản trị viên cần phê duyệt trước khi bạn vào không gian học tập.',
+                    'has been provisioned with 0% initial progress. An administrator must approve access before entering the study workspace.'
+                  )}
                 </p>
               </div>
 
               <div className="p-3.5 rounded-md bg-surface-container-low border border-on-surface/10 text-xs text-on-surface-variant space-y-1">
-                <div className="font-mono text-[11px] text-outline uppercase">Account Snapshot</div>
+                <div className="font-mono text-[11px] text-outline uppercase">
+                  {t('Thông tin tài khoản', 'Account Snapshot')}
+                </div>
                 <div className="flex justify-between">
-                  <span>Role</span>
+                  <span>{t('Vai trò', 'Role')}</span>
                   <span className="font-mono font-semibold text-on-surface">
                     {userAccount?.role ?? 'student'}
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span>Status</span>
+                  <span>{t('Trạng thái', 'Status')}</span>
                   <span className="font-mono font-semibold text-secondary">
                     {userAccount?.status ?? 'pending'}
                   </span>
@@ -173,7 +220,7 @@ export function LoginGateView() {
                   className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-md bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container cursor-pointer disabled:opacity-60"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${authLoading ? 'animate-spin' : ''}`} />
-                  <span>Refresh Approval Status</span>
+                  <span>{t('Kiểm tra lại trạng thái', 'Refresh Approval Status')}</span>
                 </button>
                 <button
                   type="button"
@@ -181,7 +228,7 @@ export function LoginGateView() {
                   className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-md border border-on-surface/15 text-xs font-semibold text-on-surface hover:bg-surface-container-low cursor-pointer"
                 >
                   <LogOut className="w-3.5 h-3.5" />
-                  <span>Sign Out</span>
+                  <span>{t('Đăng xuất', 'Sign Out')}</span>
                 </button>
               </div>
             </div>
@@ -189,14 +236,19 @@ export function LoginGateView() {
             <div className="space-y-5">
               <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-sm bg-error-container text-on-error-container text-xs font-mono font-bold">
                 <Ban className="w-3.5 h-3.5" />
-                ACCESS SUSPENDED
+                {t('TÀI KHOẢN TẠM KHÓA', 'ACCESS SUSPENDED')}
               </div>
               <div>
                 <h2 className="font-serif text-2xl font-bold text-on-surface">
-                  Workspace Access Paused
+                  {t('Quyền truy cập đang tạm dừng', 'Workspace Access Paused')}
                 </h2>
                 <p className="text-xs sm:text-sm text-on-surface-variant mt-2 leading-relaxed">
-                  Access for <strong className="font-mono text-on-surface">{userEmail}</strong> is currently suspended. Contact your system administrator to restore access.
+                  {t('Quyền truy cập của', 'Access for')}{' '}
+                  <strong className="font-mono text-on-surface">{userEmail}</strong>{' '}
+                  {t(
+                    'hiện đang tạm khóa. Vui lòng liên hệ quản trị viên để khôi phục.',
+                    'is currently suspended. Contact your system administrator to restore access.'
+                  )}
                 </p>
               </div>
               <button
@@ -205,20 +257,23 @@ export function LoginGateView() {
                 className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-md border border-on-surface/15 text-xs font-semibold text-on-surface hover:bg-surface-container-low cursor-pointer"
               >
                 <LogOut className="w-3.5 h-3.5" />
-                <span>Sign Out &amp; Switch Account</span>
+                <span>{t('Đăng xuất & Đổi tài khoản', 'Sign Out & Switch Account')}</span>
               </button>
             </div>
           ) : (
             <div className="space-y-5">
               <div>
                 <div className="text-[11px] font-mono uppercase tracking-[0.14em] text-primary font-semibold">
-                  ログイン · Learner Authentication
+                  {t('ログイン · Xác thực học viên', 'ログイン · Learner Authentication')}
                 </div>
                 <h2 className="font-serif text-2xl font-bold text-on-surface mt-1">
-                  Sign In to Start Learning
+                  {t('Đăng nhập để Bắt đầu học', 'Sign In to Start Learning')}
                 </h2>
                 <p className="text-xs sm:text-sm text-on-surface-variant mt-1.5 leading-relaxed">
-                  Sign in with your Google account. Every new learner profile starts with zero progress and syncs privately across sessions.
+                  {t(
+                    'Đăng nhập bằng tài khoản Google của bạn. Hồ sơ học viên mới bắt đầu từ 0% và tự động đồng bộ qua các thiết bị.',
+                    'Sign in with your Google account. Every new learner profile starts with zero progress and syncs privately across sessions.'
+                  )}
                 </p>
               </div>
 
@@ -257,11 +312,18 @@ export function LoginGateView() {
                     />
                   </svg>
                 )}
-                <span>{authLoading ? 'Signing in...' : 'Sign in with Google'}</span>
+                <span>
+                  {authLoading
+                    ? t('Đang đăng nhập...', 'Signing in...')
+                    : t('Đăng nhập bằng Google', 'Sign in with Google')}
+                </span>
               </button>
 
               <div className="p-3.5 rounded-md bg-surface-container-low border border-on-surface/10 text-[11px] text-outline leading-relaxed">
-                New student registrations enter <strong className="text-on-surface">Pending</strong> status until approved by the workspace administrator. Progress begins at <strong className="text-on-surface font-mono">0%</strong> for all accounts.
+                {t(
+                  'Tài khoản học viên mới sẽ ở trạng thái Chờ duyệt cho đến khi quản trị viên kích hoạt. Mọi tài khoản đều khởi tạo tiến độ từ 0%.',
+                  'New student registrations enter Pending status until approved by the workspace administrator. Progress begins at 0% for all accounts.'
+                )}
               </div>
             </div>
           )}

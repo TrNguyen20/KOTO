@@ -31,8 +31,11 @@ export function GrammarStudioView() {
     speakJapanese,
     lessonStats,
     recordLessonSkillProgress,
+    uiLocale,
+    t,
   } = useKoto();
 
+  const isVi = uiLocale === 'vi';
   const { meta, pack, loading } = useMinnaLesson(activeLessonNumber);
 
   const [userScope, setUserScope] = useState<GrammarScope>('minna');
@@ -103,17 +106,29 @@ export function GrammarStudioView() {
         body: JSON.stringify({
           action: 'grammar_ask',
           jlptLevel: activeJlptTag,
-          message: `Pattern: ${activeTopicTitle}. Question: ${tutorQuestion.trim()}`,
+          uiLocale,
+          message: `Pattern: ${activeTopicTitle} (Lesson ${activeLessonNumber}). Question: ${tutorQuestion.trim()}`,
         }),
       });
       const data = await res.json();
       if (!res.ok) {
-        setTutorError(data.error || 'Unable to reach AI Sensei right now.');
+        setTutorError(
+          data.error ||
+            t(
+              'Không thể kết nối AI Sensei lúc này.',
+              'Unable to reach AI Sensei right now.'
+            )
+        );
       } else {
         setTutorResponse(data.answer);
       }
     } catch {
-      setTutorError('Network error communicating with /api/sensei.');
+      setTutorError(
+        t(
+          'Lỗi kết nối mạng tới /api/sensei.',
+          'Network error communicating with /api/sensei.'
+        )
+      );
     } finally {
       setTutorLoading(false);
     }
@@ -130,10 +145,13 @@ export function GrammarStudioView() {
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
           <div className="text-[11px] font-mono uppercase tracking-[0.14em] text-outline">
-            文法スタジオ · Syntactic Blueprint &amp; Disambiguation
+            {t(
+              '文法スタジオ · Cấu trúc câu & Phân biệt ngữ pháp',
+              '文法スタジオ · Syntactic Blueprint & Disambiguation'
+            )}
           </div>
           <h1 className="font-serif text-3xl font-bold text-on-surface mt-1">
-            Grammar Studio
+            {t('Xưởng Ngữ Pháp Chuyên Sâu', 'Grammar Studio')}
           </h1>
         </div>
 
@@ -151,7 +169,7 @@ export function GrammarStudioView() {
                   : 'text-on-surface-variant border-transparent'
               }`}
             >
-              Minna Lesson (L01–25)
+              {t('Bài Minna (L01–25)', 'Minna Lesson (L01–25)')}
             </button>
             <button
               type="button"
@@ -165,7 +183,7 @@ export function GrammarStudioView() {
                   : 'text-on-surface-variant border-transparent'
               }`}
             >
-              Core Blueprints
+              {t('Mẫu cốt lõi & Đối chiếu', 'Core Blueprints')}
             </button>
           </div>
 
@@ -176,7 +194,7 @@ export function GrammarStudioView() {
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search pattern..."
+                placeholder={t('Tìm mẫu câu...', 'Search pattern...')}
                 className="w-full pl-8 pr-3 py-1.5 rounded-md bg-surface-container-lowest border border-outline-variant/30 text-xs outline-none focus:border-primary"
               />
             </div>
@@ -192,7 +210,7 @@ export function GrammarStudioView() {
             }`}
           >
             <Columns2 className="w-3.5 h-3.5" />
-            <span>Side-by-Side</span>
+            <span>{t('So sánh song song', 'Side-by-Side')}</span>
           </button>
         </div>
       </div>
@@ -205,16 +223,24 @@ export function GrammarStudioView() {
           {meta.status === 'coming-soon' ? (
             <div className="bg-surface-container-lowest rounded-lg border border-secondary/30 p-8 text-center space-y-2">
               <div className="text-xs font-mono uppercase text-secondary font-bold">
-                Milestone 2 N4 Syllabus
+                {t('Giáo trình N4 · Chặng 2', 'Milestone 2 N4 Syllabus')}
               </div>
               <p className="text-sm text-on-surface-variant">
-                Full grammar packs for Lesson {meta.lessonNumber} ({meta.titleJp}) are queued for Milestone 2. Target formulas: {meta.grammarSummary.join(' · ')}.
+                {t(
+                  `Gói ngữ pháp đầy đủ cho Bài ${meta.lessonNumber} (${meta.titleJp}) đang được chuẩn bị cho Chặng 2. Các mẫu trọng tâm: ${meta.grammarSummary.join(' · ')}.`,
+                  `Full grammar packs for Lesson ${meta.lessonNumber} (${meta.titleJp}) are queued for Milestone 2. Target formulas: ${meta.grammarSummary.join(' · ')}.`
+                )}
               </p>
             </div>
           ) : loading ? (
             <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-12 flex items-center justify-center gap-2 text-sm text-outline">
               <Loader2 className="w-4 h-4 animate-spin text-primary" />
-              <span>Loading Lesson {activeLessonNumber} grammar...</span>
+              <span>
+                {t(
+                  `Đang tải ngữ pháp Bài ${activeLessonNumber}...`,
+                  `Loading Lesson ${activeLessonNumber} grammar...`
+                )}
+              </span>
             </div>
           ) : minnaPattern ? (
             <>
@@ -251,7 +277,8 @@ export function GrammarStudioView() {
                   <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-6 space-y-5">
                     <div>
                       <div className="text-xs font-mono text-primary font-semibold">
-                        JLPT {meta.jlpt} · LESSON {String(meta.lessonNumber).padStart(2, '0')} · {minnaPattern.patternFormula}
+                        JLPT {meta.jlpt} · {t('BÀI', 'LESSON')} {String(meta.lessonNumber).padStart(2, '0')} ·{' '}
+                        {minnaPattern.patternFormula}
                       </div>
                       <h2 className="font-serif text-2xl sm:text-3xl font-bold text-on-surface mt-1">
                         {minnaPattern.title}
@@ -259,8 +286,17 @@ export function GrammarStudioView() {
                     </div>
 
                     <div className="space-y-1.5 text-sm leading-relaxed">
-                      <p className="text-on-surface">{minnaPattern.summaryEn}</p>
-                      <p className="text-on-surface-variant text-xs">{minnaPattern.summaryVi}</p>
+                      {isVi ? (
+                        <>
+                          <p className="text-on-surface font-medium">{minnaPattern.summaryVi}</p>
+                          <p className="text-on-surface-variant text-xs">{minnaPattern.summaryEn}</p>
+                        </>
+                      ) : (
+                        <>
+                          <p className="text-on-surface">{minnaPattern.summaryEn}</p>
+                          <p className="text-on-surface-variant text-xs">{minnaPattern.summaryVi}</p>
+                        </>
+                      )}
                     </div>
 
                     <div
@@ -300,14 +336,14 @@ export function GrammarStudioView() {
                     </div>
 
                     <div className="p-3.5 rounded-md bg-surface-container-low border border-outline-variant/15 text-xs text-on-surface font-medium">
-                      Mnemonic: {minnaPattern.mnemonic}
+                      {t('Mẹo ghi nhớ:', 'Mnemonic:')} {minnaPattern.mnemonic}
                     </div>
                   </div>
 
                   {/* Examples */}
                   <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-6 space-y-4">
                     <h3 className="font-serif text-lg font-bold text-on-surface">
-                      Annotated Pattern Examples
+                      {t('Ví dụ minh họa mẫu câu', 'Annotated Pattern Examples')}
                     </h3>
                     <div className="space-y-3">
                       {minnaPattern.examples.map((ex, ei) => (
@@ -323,14 +359,14 @@ export function GrammarStudioView() {
                               {ex.romaji}
                             </div>
                             <div className="text-xs text-on-surface-variant">
-                              {ex.en} · {ex.vi}
+                              {isVi ? `${ex.vi} · ${ex.en}` : `${ex.en} · ${ex.vi}`}
                             </div>
                           </div>
                           <button
                             type="button"
                             onClick={() => speakJapanese(ex.plainText, 1.0, ex.audioUrl)}
                             className="p-2.5 rounded-md bg-surface-container-lowest border border-on-surface/10 text-secondary hover:text-primary cursor-pointer shrink-0"
-                            aria-label="Play example sentence"
+                            aria-label={t('Nghe câu ví dụ', 'Play example sentence')}
                           >
                             <Volume2 className="w-4 h-4" />
                           </button>
@@ -343,7 +379,7 @@ export function GrammarStudioView() {
                   {minnaPattern.quiz.length > 0 && (
                     <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-6 space-y-4">
                       <span className="text-[10px] font-mono uppercase tracking-widest text-primary font-bold">
-                        Pattern Check
+                        {t('Kiểm tra nhanh mẫu câu', 'Pattern Check')}
                       </span>
                       {minnaPattern.quiz.map((q) => {
                         const chosen = effectiveGrammarAnswers[q.id];
@@ -426,7 +462,7 @@ export function GrammarStudioView() {
                   <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-5 space-y-3">
                     <div className="flex items-center gap-2 text-xs font-bold text-error">
                       <AlertTriangle className="w-4 h-4" />
-                      <span>Common Learner Trap</span>
+                      <span>{t('Lỗi người học hay mắc', 'Common Learner Trap')}</span>
                     </div>
                     <div className="p-3 rounded-md bg-error-container/30 border border-error/20">
                       <div className="font-serif text-sm font-bold text-on-error-container line-through">
@@ -448,21 +484,25 @@ export function GrammarStudioView() {
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2 text-xs font-bold text-primary">
                         <Sparkles className="w-4 h-4" />
-                        <span>AI Sensei Morpho-Tutor</span>
+                        <span>{t('Hỏi nhanh AI Sensei', 'AI Sensei Morpho-Tutor')}</span>
                       </div>
                       <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-xs bg-primary-fixed text-primary">
-                        GEMINI
+                        {isVi ? 'TIẾNG VIỆT' : 'GEMINI'}
                       </span>
                     </div>
                     <p className="text-xs text-on-surface-variant">
-                      Ask a question about <strong className="font-serif">{minnaPattern.shortLabel}</strong>.
+                      {t('Đặt câu hỏi về mẫu ', 'Ask a question about ')}
+                      <strong className="font-serif">{minnaPattern.shortLabel}</strong>.
                     </p>
                     <form onSubmit={handleAskTutor} className="space-y-2">
                       <textarea
                         rows={2}
                         value={tutorQuestion}
                         onChange={(e) => setTutorQuestion(e.target.value)}
-                        placeholder={`Ask about ${minnaPattern.shortLabel}...`}
+                        placeholder={t(
+                          `Hỏi về ${minnaPattern.shortLabel}...`,
+                          `Ask about ${minnaPattern.shortLabel}...`
+                        )}
                         className="w-full p-2.5 rounded-md bg-surface-container-low border border-outline-variant/30 text-xs outline-none focus:border-primary resize-none"
                       />
                       <button
@@ -473,12 +513,12 @@ export function GrammarStudioView() {
                         {tutorLoading ? (
                           <>
                             <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                            <span>Consulting Sensei...</span>
+                            <span>{t('Đang hỏi Sensei...', 'Consulting Sensei...')}</span>
                           </>
                         ) : (
                           <>
                             <Send className="w-3.5 h-3.5" />
-                            <span>Ask Sensei</span>
+                            <span>{t('Gửi câu hỏi', 'Ask Sensei')}</span>
                           </>
                         )}
                       </button>
@@ -493,11 +533,12 @@ export function GrammarStudioView() {
                             className="inline-flex items-center gap-1 px-2 py-1 rounded-xs bg-surface-container-lowest border border-error/40 text-on-surface font-semibold shrink-0 cursor-pointer"
                           >
                             <RefreshCw className="w-3 h-3" />
-                            <span>Retry</span>
+                            <span>{t('Thử lại', 'Retry')}</span>
                           </button>
                         </div>
                         <div className="p-2.5 rounded-xs bg-surface-container-lowest border border-on-surface/10 text-on-surface text-[11px]">
-                          <strong>Static Reference:</strong> {minnaPattern.mnemonic}
+                          <strong>{t('Ghi chú tĩnh:', 'Static Reference:')}</strong>{' '}
+                          {minnaPattern.mnemonic}
                         </div>
                       </div>
                     )}
@@ -559,7 +600,7 @@ export function GrammarStudioView() {
                     </h2>
                   </div>
                   <span className="px-3 py-1 rounded-md bg-tertiary-fixed/50 text-tertiary font-mono text-xs font-bold tabular-nums">
-                    Retention: {pattern.retention}%
+                    {t(`Ghi nhớ: ${pattern.retention}%`, `Retention: ${pattern.retention}%`)}
                   </span>
                 </div>
 
@@ -621,14 +662,14 @@ export function GrammarStudioView() {
                     </span>
                   </div>
                   <div className="pt-1 text-on-surface font-medium">
-                    Mnemonic: {pattern.cognitiveDeepDive.mnemonic}
+                    {t('Mẹo ghi nhớ:', 'Mnemonic:')} {pattern.cognitiveDeepDive.mnemonic}
                   </div>
                 </div>
               </div>
 
               <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-6 space-y-4">
                 <h3 className="font-serif text-lg font-bold text-on-surface">
-                  Curated Native Audio Examples
+                  {t('Câu ví dụ kèm âm thanh', 'Curated Native Audio Examples')}
                 </h3>
                 <div className="space-y-3">
                   {pattern.audioExamples.map((ex) => (
@@ -662,7 +703,7 @@ export function GrammarStudioView() {
                         type="button"
                         onClick={() => speakJapanese(ex.plainText)}
                         className="p-2.5 rounded-md bg-surface-container-lowest border border-on-surface/10 text-secondary hover:text-primary cursor-pointer shrink-0"
-                        aria-label="Play example sentence"
+                        aria-label={t('Nghe câu ví dụ', 'Play example sentence')}
                       >
                         <Volume2 className="w-4 h-4" />
                       </button>
@@ -673,16 +714,16 @@ export function GrammarStudioView() {
 
               <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-6 space-y-3">
                 <h3 className="font-serif text-lg font-bold text-on-surface">
-                  Syntactic Comparison Matrix
+                  {t('Bảng đối chiếu cú pháp', 'Syntactic Comparison Matrix')}
                 </h3>
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs">
                     <thead>
                       <tr className="border-b border-on-surface/10 text-[10px] font-mono uppercase text-outline">
-                        <th className="py-2 pr-3">Marker</th>
-                        <th className="py-2 pr-3">Core Role</th>
-                        <th className="py-2 pr-3">Anchor Verbs</th>
-                        <th className="py-2">Cognitive Focus</th>
+                        <th className="py-2 pr-3">{t('Trợ từ', 'Marker')}</th>
+                        <th className="py-2 pr-3">{t('Vai trò chính', 'Core Role')}</th>
+                        <th className="py-2 pr-3">{t('Động từ tiêu biểu', 'Anchor Verbs')}</th>
+                        <th className="py-2">{t('Trọng tâm tư duy', 'Cognitive Focus')}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-outline-variant/15">
@@ -716,10 +757,10 @@ export function GrammarStudioView() {
               <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-6 space-y-5">
                 <div>
                   <span className="text-[10px] font-mono uppercase tracking-widest text-primary font-bold">
-                    Active Diagnostic Check
+                    {t('Kiểm tra phân biệt thực tế', 'Active Diagnostic Check')}
                   </span>
                   <h3 className="font-serif text-lg font-bold text-on-surface mt-0.5">
-                    Verify Syntactic Precision
+                    {t('Xác minh độ chính xác cú pháp', 'Verify Syntactic Precision')}
                   </h3>
                 </div>
 
@@ -733,7 +774,10 @@ export function GrammarStudioView() {
                         className="p-4 rounded-md bg-surface-container-low border border-outline-variant/20 space-y-3"
                       >
                         <div className="text-xs font-mono text-outline">
-                          Question {idx + 1} of {pattern.quizQuestions.length}
+                          {t(
+                            `Câu hỏi ${idx + 1} / ${pattern.quizQuestions.length}`,
+                            `Question ${idx + 1} of ${pattern.quizQuestions.length}`
+                          )}
                         </div>
                         <div className="font-serif text-lg font-bold text-on-surface">
                           {q.promptBefore}
@@ -800,7 +844,7 @@ export function GrammarStudioView() {
               <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-5 space-y-3">
                 <div className="flex items-center gap-2 text-xs font-bold text-error">
                   <AlertTriangle className="w-4 h-4" />
-                  <span>Common Learner Trap</span>
+                  <span>{t('Lỗi người học hay mắc', 'Common Learner Trap')}</span>
                 </div>
                 <div className="p-3 rounded-md bg-error-container/30 border border-error/20 space-y-1">
                   <div className="font-serif text-sm font-bold text-on-error-container line-through">
@@ -836,7 +880,7 @@ export function GrammarStudioView() {
                 </div>
                 <div className="p-4 space-y-1.5">
                   <div className="text-[10px] font-mono uppercase tracking-widest text-outline">
-                    Historical Etymology Note
+                    {t('Ghi chú Ngữ nguyên học', 'Historical Etymology Note')}
                   </div>
                   <p className="text-xs text-on-surface-variant leading-relaxed">
                     {pattern.etymologyNote}
@@ -848,21 +892,26 @@ export function GrammarStudioView() {
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2 text-xs font-bold text-primary">
                     <Sparkles className="w-4 h-4" />
-                    <span>AI Sensei Morpho-Tutor</span>
+                    <span>{t('Hỏi nhanh AI Sensei', 'AI Sensei Morpho-Tutor')}</span>
                   </div>
                   <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-xs bg-primary-fixed text-primary">
-                    GEMINI
+                    {isVi ? 'TIẾNG VIỆT' : 'GEMINI'}
                   </span>
                 </div>
                 <p className="text-xs text-on-surface-variant">
-                  Ask a nuanced question about <strong className="font-serif">{pattern.title}</strong> or test your own example sentence.
+                  {t('Đặt câu hỏi sắc thái về ', 'Ask a nuanced question about ')}
+                  <strong className="font-serif">{pattern.title}</strong>{' '}
+                  {t('hoặc thử câu tự đặt của bạn.', 'or test your own example sentence.')}
                 </p>
                 <form onSubmit={handleAskTutor} className="space-y-2">
                   <textarea
                     rows={2}
                     value={tutorQuestion}
                     onChange={(e) => setTutorQuestion(e.target.value)}
-                    placeholder="e.g. Why does 電車を降りる use を while 新宿駅で uses で?"
+                    placeholder={t(
+                      'Ví dụ: Tại sao 電車を降りる dùng を còn 新宿駅で dùng で?',
+                      'e.g. Why does 電車を降りる use を while 新宿駅で uses で?'
+                    )}
                     className="w-full p-2.5 rounded-md bg-surface-container-low border border-outline-variant/30 text-xs outline-none focus:border-primary resize-none"
                   />
                   <button
@@ -873,12 +922,12 @@ export function GrammarStudioView() {
                     {tutorLoading ? (
                       <>
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        <span>Consulting Sensei...</span>
+                        <span>{t('Đang hỏi Sensei...', 'Consulting Sensei...')}</span>
                       </>
                     ) : (
                       <>
                         <Send className="w-3.5 h-3.5" />
-                        <span>Ask Sensei</span>
+                        <span>{t('Gửi câu hỏi', 'Ask Sensei')}</span>
                       </>
                     )}
                   </button>
@@ -895,13 +944,18 @@ export function GrammarStudioView() {
                         className="inline-flex items-center gap-1 px-2.5 py-1 rounded-sm bg-surface-container-lowest border border-error/40 text-on-surface font-semibold hover:border-primary shrink-0 cursor-pointer disabled:opacity-50"
                       >
                         <RefreshCw className="w-3 h-3" />
-                        <span>Retry (再試行)</span>
+                        <span>{t('Thử lại', 'Retry (再試行)')}</span>
                       </button>
                     </div>
                     <div className="p-3 rounded-sm bg-surface-container-lowest border border-on-surface/10 text-on-surface space-y-1.5">
                       <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-secondary font-bold">
                         <BookOpen className="w-3.5 h-3.5" />
-                        <span>教科書解説 · Static Textbook Reference</span>
+                        <span>
+                          {t(
+                            '教科書解説 · Tham chiếu nhanh giáo trình',
+                            '教科書解説 · Static Textbook Reference'
+                          )}
+                        </span>
                       </div>
                       <div className="text-[11px] font-semibold">
                         {pattern.ruleAlpha.tag}: {pattern.ruleAlpha.lhs}{' '}

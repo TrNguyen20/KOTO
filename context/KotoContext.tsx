@@ -25,13 +25,16 @@ import {
 } from '@/lib/firebase';
 import {
   clearUserSubcollectionsForReset,
+  deleteUserSenseiSession,
   ensureUserProvisioned,
   fetchUserExamAttempts,
+  fetchUserSenseiSessions,
   fetchUserSrsCards,
   migrateLegacySrsQueueToSubcollection,
   refreshUserAccount,
   saveUserExamAttempt,
   saveUserProgressToFirestore,
+  upsertUserSenseiSession,
   upsertUserSrsCard,
 } from '@/lib/firestore-service';
 import {
@@ -39,6 +42,7 @@ import {
   createZeroStudyTasks,
   ExamAttemptRecord,
   LessonStatRecord,
+  SenseiSessionRecord,
   SrsCardKind,
   SrsCardRecord,
   SrsGrade,
@@ -54,6 +58,7 @@ import {
   getIsoWeekKey,
   isSrsCardMastered,
 } from '@/lib/koto-srs';
+import { pickLocale, UiLocale } from '@/lib/koto-i18n';
 
 export type StudyTask = StudyTaskItem;
 
@@ -98,7 +103,11 @@ interface KotoContextValue {
   toggleLessonComplete: (lessonNumber: number) => void;
   markLessonComplete: (lessonNumber: number) => void;
 
-  // Ergonomics & Audio
+  // Ergonomics, Localization & Audio
+  uiLocale: UiLocale;
+  setUiLocale: (locale: UiLocale) => void;
+  toggleUiLocale: () => void;
+  t: (vi: string, en: string) => string;
   showFurigana: boolean;
   toggleFurigana: () => void;
   showRomaji: boolean;
@@ -164,6 +173,11 @@ interface KotoContextValue {
   recordExamAttempt: (
     attempt: Omit<ExamAttemptRecord, 'id' | 'uid' | 'createdAt' | 'createdAtMs'>
   ) => void;
+  senseiSessions: SenseiSessionRecord[];
+  saveSenseiSession: (
+    session: Omit<SenseiSessionRecord, 'uid' | 'createdAt' | 'updatedAt' | 'updatedAtMs'>
+  ) => void;
+  deleteSenseiSession: (sessionId: string) => void;
 
   // Offline & Sync
   isOnline: boolean;
@@ -231,6 +245,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
   const [activeJlpt, setActiveJlpt] = useState<JlptLevel>('N5');
   const [activeLessonNumber, setActiveLessonNumberState] = useState<number>(1);
   const [completedLessons, setCompletedLessons] = useState<number[]>([]);
+  const [uiLocale, setUiLocaleState] = useState<UiLocale>('vi');
   const [showFurigana, setShowFurigana] = useState(true);
   const [showRomaji, setShowRomaji] = useState(true);
   const [audioEnabled, setAudioEnabled] = useState(true);
@@ -252,6 +267,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
   const [lastStudyDate, setLastStudyDate] = useState('');
   const [examBestScore, setExamBestScore] = useState(0);
   const [examAttempts, setExamAttempts] = useState<ExamAttemptRecord[]>([]);
+  const [senseiSessions, setSenseiSessions] = useState<SenseiSessionRecord[]>([]);
 
   const isOnline = useSyncExternalStore(
     subscribeOnlineStatus,
@@ -303,6 +319,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
       setShowRomaji(progress.showRomaji);
       setAudioEnabled(progress.audioEnabled);
       setSpeechRate(progress.speechRate);
+      setUiLocaleState(progress.uiLocale === 'en' ? 'en' : 'vi');
     },
     []
   );
@@ -311,11 +328,12 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
     async (user: User, accessToken: string | null) => {
       setAuthError(null);
       try {
-        const [{ account, privateProfile, progress }, fetchedCards, fetchedAttempts] =
+        const [{ account, privateProfile, progress }, fetchedCards, fetchedAttempts, fetchedSessions] =
           await Promise.all([
             ensureUserProvisioned(user),
             fetchUserSrsCards(user.uid),
             fetchUserExamAttempts(user.uid),
+            fetchUserSenseiSessions(user.uid),
           ]);
 
         let finalSrsCards = fetchedCards;
@@ -335,14 +353,15 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         setSrsCards(finalSrsCards);
         setSrsNowMs(Date.now());
         setExamAttempts(fetchedAttempts);
+        setSenseiSessions(fetchedSessions);
         applyProgressState(progress);
         hydratedUidRef.current = user.uid;
       } catch (err) {
         console.error('Failed to provision/hydrate user:', err);
         setAuthError(
           err instanceof Error
-            ? 'Unable to sync your KOTO learner account with Firestore. Please verify connection and retry.'
-            : 'Authentication sync failed.'
+            ? 'Không thể đồng bộ tài khoản học viên KOTO với Firestore. Vui lòng kiểm tra kết nối và thử lại. / Unable to sync your KOTO learner account with Firestore.'
+            : 'Đồng bộ xác thực thất bại. / Authentication sync failed.'
         );
       } finally {
         setAuthLoading(false);
@@ -367,6 +386,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         setRoute('dashboard');
         setSrsCards([]);
         setExamAttempts([]);
+        setSenseiSessions([]);
         applyProgressState(createZeroProgressPayload('', getIsoWeekKey()));
         setAuthLoading(false);
       }
@@ -383,7 +403,10 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         await hydrateFromUser(user, accessToken);
         setHasOAuthToken(Boolean(accessToken || getAccessToken()));
       } catch (err) {
-        const msg = err instanceof Error ? err.message : 'Google sign-in was cancelled.';
+        const msg =
+          err instanceof Error
+            ? err.message
+            : 'Đăng nhập Google đã bị hủy. / Google sign-in was cancelled.';
         setAuthError(msg);
         setAuthLoading(false);
       }
@@ -392,6 +415,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
   );
 
   const signOut = useCallback(async () => {
+    const currentLocale = uiLocale;
     if (saveTimerRef.current) {
       clearTimeout(saveTimerRef.current);
       saveTimerRef.current = null;
@@ -405,8 +429,10 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
     setHasOAuthToken(false);
     setRoute('dashboard');
     applyProgressState(createZeroProgressPayload(''));
-    showToast('Signed out of KOTO.');
-  }, [applyProgressState, showToast]);
+    showToast(
+      currentLocale === 'vi' ? 'Đã đăng xuất khỏi KOTO.' : 'Signed out of KOTO.'
+    );
+  }, [applyProgressState, showToast, uiLocale]);
 
   const refreshAccountStatus = useCallback(async () => {
     if (!firebaseUser) return;
@@ -415,14 +441,24 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
       const fresh = await refreshUserAccount(firebaseUser.uid);
       if (fresh) {
         setUserAccount(fresh);
-        showToast(`Account status: ${fresh.status.toUpperCase()}`);
+        showToast(
+          uiLocale === 'vi'
+            ? `Trạng thái tài khoản: ${fresh.status.toUpperCase()}`
+            : `Account status: ${fresh.status.toUpperCase()}`
+        );
       }
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Unable to refresh status.');
+      showToast(
+        err instanceof Error
+          ? err.message
+          : uiLocale === 'vi'
+            ? 'Không thể cập nhật trạng thái.'
+            : 'Unable to refresh status.'
+      );
     } finally {
       setAuthLoading(false);
     }
-  }, [firebaseUser, showToast]);
+  }, [firebaseUser, showToast, uiLocale]);
 
   const srsMasteredCount = srsCards.filter(isSrsCardMastered).length;
 
@@ -452,6 +488,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
       showRomaji,
       audioEnabled,
       speechRate,
+      uiLocale,
     };
 
     if (typeof window !== 'undefined') {
@@ -507,6 +544,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
     showRomaji,
     audioEnabled,
     speechRate,
+    uiLocale,
   ]);
 
   useEffect(() => {
@@ -635,7 +673,11 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
       setLastAudioText(fullLabel);
       lastAudioUrlRef.current = undefined;
       if (!audioEnabled) {
-        showToast('Audio output is muted in top bar.');
+        showToast(
+          uiLocale === 'vi'
+            ? 'Âm thanh đang tắt ở thanh công cụ trên.'
+            : 'Audio output is muted in top bar.'
+        );
         return;
       }
       stopSpeaking();
@@ -643,7 +685,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
       setSpeakingText(fullLabel);
       speakDialogueTurns(turns, rate, fullLabel);
     },
-    [audioEnabled, speechRate, showToast, stopSpeaking, speakDialogueTurns]
+    [audioEnabled, speechRate, showToast, stopSpeaking, speakDialogueTurns, uiLocale]
   );
 
   const speakJapanese = useCallback(
@@ -651,7 +693,11 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
       setLastAudioText(text);
       lastAudioUrlRef.current = audioUrl;
       if (!audioEnabled) {
-        showToast('Audio output is muted in top bar.');
+        showToast(
+          uiLocale === 'vi'
+            ? 'Âm thanh đang tắt ở thanh công cụ trên.'
+            : 'Audio output is muted in top bar.'
+        );
         return;
       }
 
@@ -697,7 +743,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
       const turns = parseKaiwaDialogue(text);
       speakDialogueTurns(turns, rate, text);
     },
-    [audioEnabled, speechRate, showToast, stopSpeaking, speakDialogueTurns]
+    [audioEnabled, speechRate, showToast, stopSpeaking, speakDialogueTurns, uiLocale]
   );
 
   // Global keyboard accelerators: ⌘K / Ctrl+K, Escape, Space audio replay
@@ -799,14 +845,20 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
       }
 
       if (grade === 'again') {
-        showToast(`Re-queued「${nextCard.front}」for 10m relearn (1d base cycle).`);
+        showToast(
+          uiLocale === 'vi'
+            ? `Đã hẹn「${nextCard.front}」ôn lại sau 10 phút (chu kỳ 1 ngày).`
+            : `Re-queued「${nextCard.front}」for 10m relearn (1d base cycle).`
+        );
       } else {
         showToast(
-          `Scheduled「${nextCard.front}」in ${nextCard.intervalDays}d (${grade.toUpperCase()} · ease ${nextCard.easeFactor}).`
+          uiLocale === 'vi'
+            ? `Đã hẹn「${nextCard.front}」sau ${nextCard.intervalDays} ngày (${grade.toUpperCase()} · dễ ${nextCard.easeFactor}).`
+            : `Scheduled「${nextCard.front}」in ${nextCard.intervalDays}d (${grade.toUpperCase()} · ease ${nextCard.easeFactor}).`
         );
       }
     },
-    [firebaseUser?.uid, isOnline, userAccount?.status, recordStudyActivity, showToast]
+    [firebaseUser?.uid, isOnline, userAccount?.status, recordStudyActivity, showToast, uiLocale]
   );
 
   const addSrsCard = useCallback(
@@ -824,7 +876,11 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
       const cardId = buildDeterministicSrsId(card.sourceId || card.front, card.front);
       const existing = srsCardsRef.current;
       if (existing.some((c) => c.id === cardId || c.front === card.front)) {
-        showToast(`「${card.front}」is already in your SRS deck.`);
+        showToast(
+          uiLocale === 'vi'
+            ? `「${card.front}」đã có trong bộ thẻ SRS rồi.`
+            : `「${card.front}」is already in your SRS deck.`
+        );
         return;
       }
 
@@ -856,9 +912,13 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
           console.error('Failed to save SRS card:', err);
         });
       }
-      showToast(`Added「${card.front}」to SM-2 SRS Deck.`);
+      showToast(
+        uiLocale === 'vi'
+          ? `Đã thêm「${card.front}」vào bộ thẻ SM-2 SRS.`
+          : `Added「${card.front}」to SM-2 SRS Deck.`
+      );
     },
-    [firebaseUser?.uid, isOnline, userAccount?.status, showToast]
+    [firebaseUser?.uid, isOnline, userAccount?.status, showToast, uiLocale]
   );
 
   const openMinnaLesson = useCallback(
@@ -878,15 +938,19 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         }
         showToast(
           exists
-            ? `Unmarked Lesson ${lessonNumber} completion.`
-            : `Lesson ${lessonNumber} marked complete (reach ≥70% across 4 pillars for Mastered).`
+            ? uiLocale === 'vi'
+              ? `Đã bỏ đánh dấu hoàn thành Bài ${lessonNumber}.`
+              : `Unmarked Lesson ${lessonNumber} completion.`
+            : uiLocale === 'vi'
+              ? `Đã đánh dấu xong Bài ${lessonNumber} (đạt ≥70% cả 4 phần để gắn nhãn Thành thạo).`
+              : `Lesson ${lessonNumber} marked complete (reach ≥70% across 4 pillars for Mastered).`
         );
         return exists
           ? prev.filter((n) => n !== lessonNumber)
           : [...prev, lessonNumber].sort((a, b) => a - b);
       });
     },
-    [recordStudyActivity, showToast]
+    [recordStudyActivity, showToast, uiLocale]
   );
 
   const markLessonComplete = useCallback(
@@ -894,11 +958,15 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
       setCompletedLessons((prev) => {
         if (prev.includes(lessonNumber)) return prev;
         recordStudyActivity(10);
-        showToast(`Lesson ${lessonNumber} completed!`);
+        showToast(
+          uiLocale === 'vi'
+            ? `Đã hoàn thành Bài ${lessonNumber}!`
+            : `Lesson ${lessonNumber} completed!`
+        );
         return [...prev, lessonNumber].sort((a, b) => a - b);
       });
     },
-    [recordStudyActivity, showToast]
+    [recordStudyActivity, showToast, uiLocale]
   );
 
   const queueLessonVocabToSrs = useCallback(
@@ -936,7 +1004,11 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
       }
 
       if (additions.length === 0) {
-        showToast(`All Lesson ${lessonNumber} words are already in your SRS deck.`);
+        showToast(
+          uiLocale === 'vi'
+            ? `Toàn bộ từ vựng Bài ${lessonNumber} đã có trong bộ thẻ SRS.`
+            : `All Lesson ${lessonNumber} words are already in your SRS deck.`
+        );
         return;
       }
 
@@ -948,9 +1020,13 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
           (err) => console.error('Failed to batch queue lesson vocab to SRS:', err)
         );
       }
-      showToast(`Queued ${additions.length} words from Lesson ${lessonNumber} into SRS.`);
+      showToast(
+        uiLocale === 'vi'
+          ? `Đã nạp ${additions.length} từ vựng Bài ${lessonNumber} vào thẻ SRS.`
+          : `Queued ${additions.length} words from Lesson ${lessonNumber} into SRS.`
+      );
     },
-    [firebaseUser?.uid, isOnline, userAccount?.status, showToast]
+    [firebaseUser?.uid, isOnline, userAccount?.status, showToast, uiLocale]
   );
 
   const toggleStudyTask = useCallback(
@@ -973,11 +1049,19 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
     (char: string) => {
       setBookmarkedKanji((prev) => {
         const exists = prev.includes(char);
-        showToast(exists ? `Removed ${char} from bookmarks.` : `Bookmarked ${char} in Kanji Studio.`);
+        showToast(
+          exists
+            ? uiLocale === 'vi'
+              ? `Đã bỏ lưu chữ ${char}.`
+              : `Removed ${char} from bookmarks.`
+            : uiLocale === 'vi'
+              ? `Đã đánh dấu chữ ${char} trong Xưởng Kanji.`
+              : `Bookmarked ${char} in Kanji Studio.`
+        );
         return exists ? prev.filter((c) => c !== char) : [...prev, char];
       });
     },
-    [showToast]
+    [showToast, uiLocale]
   );
 
   const updateLessonDraft = useCallback((challengeId: string, tileIds: (string | null)[]) => {
@@ -1100,11 +1184,13 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
 
       if (achievedMasteryToast !== null) {
         showToast(
-          `Lesson ${String(lessonNumber).padStart(2, '0')} reached ${achievedMasteryToast}% — Mastered (習得済み)!`
+          uiLocale === 'vi'
+            ? `Bài ${String(lessonNumber).padStart(2, '0')} đạt ${achievedMasteryToast}% — Đạt chuẩn Thành thạo (習得済み)!`
+            : `Lesson ${String(lessonNumber).padStart(2, '0')} reached ${achievedMasteryToast}% — Mastered (習得済み)!`
         );
       }
     },
-    [recordStudyActivity, showToast]
+    [recordStudyActivity, showToast, uiLocale]
   );
 
   const recordExamScore = useCallback(
@@ -1139,11 +1225,84 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
     [firebaseUser?.uid, isOnline, userAccount?.status, recordStudyActivity]
   );
 
+  const setUiLocale = useCallback(
+    (next: UiLocale) => {
+      setUiLocaleState(next);
+      showToast(
+        next === 'vi'
+          ? 'Đã chuyển giao diện sang Tiếng Việt.'
+          : 'Switched interface language to English.'
+      );
+    },
+    [showToast]
+  );
+
+  const toggleUiLocale = useCallback(() => {
+    setUiLocaleState((prev) => {
+      const next: UiLocale = prev === 'vi' ? 'en' : 'vi';
+      showToast(
+        next === 'vi'
+          ? 'Đã chuyển giao diện sang Tiếng Việt.'
+          : 'Switched interface language to English.'
+      );
+      return next;
+    });
+  }, [showToast]);
+
+  const t = useCallback(
+    (vi: string, en: string) => pickLocale(uiLocale, vi, en),
+    [uiLocale]
+  );
+
+  const saveSenseiSession = useCallback(
+    (
+      session: Omit<SenseiSessionRecord, 'uid' | 'createdAt' | 'updatedAt' | 'updatedAtMs'>
+    ) => {
+      const uid = firebaseUser?.uid || '';
+      const now = Date.now();
+      let isNew = true;
+      const nextRecord: SenseiSessionRecord = {
+        ...session,
+        uid,
+        updatedAtMs: now,
+      };
+      setSenseiSessions((prev) => {
+        isNew = !prev.some((s) => s.id === session.id);
+        const filtered = prev.filter((s) => s.id !== session.id);
+        return [nextRecord, ...filtered];
+      });
+
+      if (uid && isOnline && userAccount?.status === 'active') {
+        void upsertUserSenseiSession(uid, nextRecord, isNew).catch((err) => {
+          console.error('Failed to persist AI Sensei session:', err);
+        });
+      }
+    },
+    [firebaseUser?.uid, isOnline, userAccount?.status]
+  );
+
+  const deleteSenseiSession = useCallback(
+    (sessionId: string) => {
+      const uid = firebaseUser?.uid || '';
+      setSenseiSessions((prev) => prev.filter((s) => s.id !== sessionId));
+      if (uid && isOnline && userAccount?.status === 'active') {
+        void deleteUserSenseiSession(uid, sessionId).catch((err) => {
+          console.error('Failed to delete AI Sensei session:', err);
+        });
+      }
+      showToast(
+        uiLocale === 'vi' ? 'Đã xóa phiên hội thoại AI Sensei.' : 'Deleted AI Sensei session.'
+      );
+    },
+    [firebaseUser?.uid, isOnline, userAccount?.status, showToast, uiLocale]
+  );
+
   const resetLocalProgress = useCallback(() => {
     const uid = firebaseUser?.uid || '';
     const zero = createZeroProgressPayload(uid, getIsoWeekKey());
     setSrsCards([]);
     setExamAttempts([]);
+    setSenseiSessions([]);
     applyProgressState(zero);
     if (typeof window !== 'undefined' && uid) {
       try {
@@ -1162,8 +1321,12 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         clearUserSubcollectionsForReset(uid),
       ]).catch((err) => console.error('Reset cloud sync error:', err));
     }
-    showToast('All study progress reset to 0%.');
-  }, [firebaseUser, userAccount, isOnline, applyProgressState, showToast]);
+    showToast(
+      uiLocale === 'vi'
+        ? 'Đã đặt lại toàn bộ tiến độ học về 0%.'
+        : 'All study progress reset to 0%.'
+    );
+  }, [firebaseUser, userAccount, isOnline, applyProgressState, showToast, uiLocale]);
 
   const dueSrsCards = srsCards
     .filter((c) => c.dueAt <= srsNowMs)
@@ -1208,6 +1371,10 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         completedLessons,
         toggleLessonComplete,
         markLessonComplete,
+        uiLocale,
+        setUiLocale,
+        toggleUiLocale,
+        t,
         showFurigana,
         toggleFurigana: () => setShowFurigana((v) => !v),
         showRomaji,
@@ -1256,6 +1423,9 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         examAttempts,
         recordExamScore,
         recordExamAttempt,
+        senseiSessions,
+        saveSenseiSession,
+        deleteSenseiSession,
         isOnline,
         resetLocalProgress,
         toastMessage,

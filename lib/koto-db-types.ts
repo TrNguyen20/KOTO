@@ -1,4 +1,5 @@
-import { JlptLevel, SRS_REVIEW_CARDS } from '@/lib/koto-data';
+import { JlptLevel, RubySegment, SRS_REVIEW_CARDS } from '@/lib/koto-data';
+import { UiLocale } from '@/lib/koto-i18n';
 
 export type UserRole = 'admin' | 'student';
 export type UserAccessStatus = 'pending' | 'active' | 'suspended';
@@ -64,6 +65,41 @@ export interface ExamAttemptRecord {
   createdAtMs?: number;
 }
 
+export interface SenseiTurnRecord {
+  id: string;
+  role: 'sensei' | 'user';
+  senderName: string;
+  time: string;
+  japanese: string;
+  segments: RubySegment[];
+  romaji: string;
+  english: string;
+  hint?: string;
+  cultureMemo?: string;
+  naturalnessScore?: number;
+  pitchNote?: string;
+  verifiedTag?: string;
+  mistakeSummary?: string;
+}
+
+export interface SenseiSessionRecord {
+  id: string;
+  uid: string;
+  scenarioId: string;
+  scenarioTitle: string;
+  lessonNumber: number;
+  uiLocale: UiLocale;
+  registerPolicy: string;
+  completedGoalIds: string[];
+  mistakeNotes: string[];
+  turns: SenseiTurnRecord[];
+  turnCount: number;
+  avgNaturalness: number;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+  updatedAtMs?: number;
+}
+
 export interface StudyTaskItem {
   id: string;
   title: string;
@@ -120,6 +156,7 @@ export interface UserProgressPayload {
   showRomaji: boolean;
   audioEnabled: boolean;
   speechRate: number;
+  uiLocale: UiLocale;
   updatedAt?: unknown;
 }
 
@@ -202,5 +239,6 @@ export function createZeroProgressPayload(
     showRomaji: true,
     audioEnabled: true,
     speechRate: 1.0,
+    uiLocale: 'vi',
   };
 }

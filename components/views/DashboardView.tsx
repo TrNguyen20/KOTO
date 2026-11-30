@@ -20,22 +20,59 @@ import {
 import { useKoto } from '@/context/KotoContext';
 import { getLessonMeta } from '@/lib/minna-index';
 import { isSrsCardMastered } from '@/lib/koto-srs';
+import { DAY_LABELS_LOCALE } from '@/lib/koto-i18n';
 
 type CadenceMode = 'sprint' | 'standard' | 'deep';
 
-const CADENCE_META: Record<CadenceMode, { label: string; minutes: number; desc: string }> = {
-  sprint: { label: '10-min Sprint', minutes: 10, desc: 'Quick SRS + 1 Particle Drill' },
-  standard: { label: '25-min Standard', minutes: 25, desc: 'Balanced Review + Grammar + Shadowing' },
-  deep: { label: '50-min Deep Immersion', minutes: 50, desc: 'Full Unit + Mock Section + AI Sensei' },
+const CADENCE_META: Record<
+  CadenceMode,
+  { labelVi: string; labelEn: string; minutes: number; descVi: string; descEn: string }
+> = {
+  sprint: {
+    labelVi: '10 phút Tốc hành',
+    labelEn: '10-min Sprint',
+    minutes: 10,
+    descVi: 'Ôn SRS nhanh + 1 bài luyện trợ từ',
+    descEn: 'Quick SRS + 1 Particle Drill',
+  },
+  standard: {
+    labelVi: '25 phút Chuẩn',
+    labelEn: '25-min Standard',
+    minutes: 25,
+    descVi: 'Cân bằng Ôn tập + Ngữ pháp + Shadowing',
+    descEn: 'Balanced Review + Grammar + Shadowing',
+  },
+  deep: {
+    labelVi: '50 phút Chuyên sâu',
+    labelEn: '50-min Deep Immersion',
+    minutes: 50,
+    descVi: 'Trọn vẹn bài học + Thi thử + AI Sensei',
+    descEn: 'Full Unit + Mock Section + AI Sensei',
+  },
 };
 
-const DAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const DEFAULT_TASK_VI: Record<string, { title: string; subtitle: string }> = {
+  'task-1': {
+    title: 'Bài 01: Tự giới thiệu bản thân',
+    subtitle: 'Khởi động nền tảng Minna no Nihongo I',
+  },
+  'task-2': {
+    title: 'Nạp từ vựng Bài 01 vào SRS',
+    subtitle: 'Thêm từ cốt lõi vào hàng đợi ôn tập SM-2',
+  },
+  'task-3': {
+    title: 'Luyện Nghe & Shadowing',
+    subtitle: 'Thực hành chào hỏi hội thảo tiếng Nhật',
+  },
+};
 
 export function DashboardView() {
   const {
     userAccount,
     setRoute,
     activeJlpt,
+    uiLocale,
+    t,
     dueCount,
     srsCards,
     relearningSrsCards,
@@ -60,7 +97,7 @@ export function DashboardView() {
 
   const [cadence, setCadence] = useState<CadenceMode>('standard');
 
-  const displayName = userAccount?.displayName || 'Learner';
+  const displayName = userAccount?.displayName || t('Học viên', 'Learner');
   const shortName = displayName.split(' ')[0] || displayName;
   const activeMeta = getLessonMeta(activeLessonNumber);
   const lessonCode = String(activeLessonNumber).padStart(2, '0');
@@ -70,7 +107,7 @@ export function DashboardView() {
     return num >= 1 && num <= 25 && s.mastered;
   }).length;
   const n5MasteryPct = Math.round((completedN5Count / 25) * 100);
-  const doneCount = studyTasks.filter((t) => t.done).length;
+  const doneCount = studyTasks.filter((task) => task.done).length;
   const hasSavedLessonDraft = Object.values(lessonDraft).some((arr) =>
     arr.some((tileId) => tileId !== null)
   );
@@ -91,6 +128,7 @@ export function DashboardView() {
   const todayMonIdx = (new Date().getDay() + 6) % 7;
   const readinessPct = Math.round((examBestScore / 180) * 100);
   const sectionEst = Math.round(examBestScore / 3);
+  const dayLabels = DAY_LABELS_LOCALE[uiLocale];
 
   return (
     <div className="space-y-8">
@@ -98,11 +136,16 @@ export function DashboardView() {
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
           <div className="inline-flex items-center gap-2 text-[11px] font-mono uppercase tracking-[0.14em] text-outline mb-2">
-            <span>{activeMeta.jlpt} Track</span>
+            <span>{t(`Lộ trình ${activeMeta.jlpt}`, `${activeMeta.jlpt} Track`)}</span>
             <span>·</span>
-            <span>Unit {String(activeMeta.unitNumber).padStart(2, '0')} · L{lessonCode}</span>
+            <span>
+              {t('Chương', 'Unit')} {String(activeMeta.unitNumber).padStart(2, '0')} · {t('Bài', 'L')}
+              {lessonCode}
+            </span>
             <span>·</span>
-            <span className="text-primary font-semibold">Day {streakDays} Streak</span>
+            <span className="text-primary font-semibold">
+              {t(`Chuỗi ${streakDays} ngày`, `Day ${streakDays} Streak`)}
+            </span>
           </div>
           <h1 className="font-serif text-3xl sm:text-4xl font-bold tracking-tight text-on-surface">
             {completedLessons.length === 0 && srsReviewedCount === 0
@@ -111,8 +154,14 @@ export function DashboardView() {
           </h1>
           <p className="text-sm text-on-surface-variant mt-1.5 max-w-2xl">
             {dueCount > 0
-              ? `${dueCount} items are queued for SRS review today, and Minna Lesson ${lessonCode} (${activeMeta.titleEn}) is ready across all 6 skills.`
-              : `Your workspace starts fresh at 0%. Open Minna Lesson ${lessonCode} (${activeMeta.titleEn}) or queue vocabulary to begin building your mastery curve.`}
+              ? t(
+                  `Hôm nay có ${dueCount} thẻ SRS cần ôn tập, và Bài ${lessonCode} (${activeMeta.titleVi}) đã sẵn sàng đầy đủ 6 kỹ năng.`,
+                  `${dueCount} items are queued for SRS review today, and Minna Lesson ${lessonCode} (${activeMeta.titleEn}) is ready across all 6 skills.`
+                )
+              : t(
+                  `Không gian học bắt đầu sạch ở 0%. Hãy mở Bài ${lessonCode} (${activeMeta.titleVi}) hoặc nạp từ vựng để khởi tạo đường cong ghi nhớ.`,
+                  `Your workspace starts fresh at 0%. Open Minna Lesson ${lessonCode} (${activeMeta.titleEn}) or queue vocabulary to begin building your mastery curve.`
+                )}
           </p>
         </div>
 
@@ -128,7 +177,7 @@ export function DashboardView() {
                   : 'text-on-surface-variant hover:text-on-surface border border-transparent'
               }`}
             >
-              {CADENCE_META[mode].label}
+              {uiLocale === 'vi' ? CADENCE_META[mode].labelVi : CADENCE_META[mode].labelEn}
             </button>
           ))}
         </div>
@@ -140,24 +189,27 @@ export function DashboardView() {
           <div className="lg:col-span-8 space-y-4">
             <div className="flex flex-wrap items-center gap-2.5 text-xs">
               <span className="px-2.5 py-0.5 rounded-sm bg-primary-fixed text-primary font-semibold font-mono border border-primary/20">
-                ACTIVE MODULE · MINNA {activeMeta.jlpt === 'N5' ? 'I' : 'II'} · UNIT {String(activeMeta.unitNumber).padStart(2, '0')}
+                {t('BÀI HỌC ĐANG CHỌN', 'ACTIVE MODULE')} · MINNA {activeMeta.jlpt === 'N5' ? 'I' : 'II'} ·{' '}
+                {t('CHƯƠNG', 'UNIT')} {String(activeMeta.unitNumber).padStart(2, '0')}
               </span>
               {hasSavedLessonDraft && (
                 <span className="px-2 py-0.5 rounded-sm bg-secondary-fixed/50 text-secondary font-semibold font-mono border border-secondary/20">
-                  再開 · Draft Saved
+                  {t('再開 · Đã lưu nháp', '再開 · Draft Saved')}
                 </span>
               )}
               <span className="text-outline font-mono tabular-nums">
-                {CADENCE_META[cadence].desc}
+                {uiLocale === 'vi' ? CADENCE_META[cadence].descVi : CADENCE_META[cadence].descEn}
               </span>
             </div>
 
             <div>
               <h2 className="font-serif text-2xl sm:text-3xl font-bold text-on-surface">
-                Lesson {lessonCode}: {activeMeta.titleJp} — {activeMeta.titleEn}
+                {t('Bài', 'Lesson')} {lessonCode}: {activeMeta.titleJp} —{' '}
+                {uiLocale === 'vi' ? activeMeta.titleVi : activeMeta.titleEn}
               </h2>
               <p className="text-sm text-on-surface-variant mt-2 leading-relaxed max-w-2xl">
-                {activeMeta.titleVi} · Core patterns:{' '}
+                {uiLocale === 'vi' ? activeMeta.titleEn : activeMeta.titleVi} ·{' '}
+                {t('Mẫu câu trọng tâm:', 'Core patterns:')}{' '}
                 <span className="font-serif font-semibold text-primary">
                   {activeMeta.grammarSummary.join(' / ')}
                 </span>
@@ -171,14 +223,18 @@ export function DashboardView() {
                 className="inline-flex items-center gap-2 px-5 py-2.5 rounded-md bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container transition-colors cursor-pointer"
               >
                 <Play className="w-4 h-4 fill-current" />
-                <span>{hasSavedLessonDraft ? `Resume Lesson ${lessonCode}` : `Open Lesson ${lessonCode}`}</span>
+                <span>
+                  {hasSavedLessonDraft
+                    ? t(`Học tiếp Bài ${lessonCode}`, `Resume Lesson ${lessonCode}`)
+                    : t(`Mở Bài ${lessonCode}`, `Open Lesson ${lessonCode}`)}
+                </span>
               </button>
               <button
                 type="button"
                 onClick={() => setRoute('review-center')}
                 className="inline-flex items-center gap-2 px-4 py-2.5 rounded-md bg-transparent text-on-surface text-sm font-medium border border-on-surface/15 hover:bg-surface-container-low transition-colors cursor-pointer tabular-nums"
               >
-                <span>Clear Review Queue ({dueCount})</span>
+                <span>{t(`Ôn thẻ đến hạn (${dueCount})`, `Clear Review Queue (${dueCount})`)}</span>
                 <ArrowRight className="w-4 h-4 text-outline" />
               </button>
             </div>
@@ -189,13 +245,14 @@ export function DashboardView() {
             <div className="w-full max-w-[260px] rounded-lg bg-surface-container-low p-5 border border-on-surface/10 flex items-center justify-between gap-4">
               <div>
                 <div className="text-[11px] font-mono uppercase tracking-wider text-outline">
-                  N5 Syllabus Mastery
+                  {t('Tiến độ giáo trình N5', 'N5 Syllabus Mastery')}
                 </div>
                 <div className="font-serif text-3xl font-bold text-on-surface mt-1 tabular-nums">
                   {n5MasteryPct}%
                 </div>
                 <div className="text-xs text-tertiary font-medium mt-1 tabular-nums">
-                  {completedN5Count}/25 done · {masteredN5Count} mastered
+                  {completedN5Count}/25 {t('xong', 'done')} · {masteredN5Count}{' '}
+                  {t('đạt chuẩn', 'mastered')}
                 </div>
               </div>
               <div className="w-16 h-16 rounded-xs border-2 border-primary/80 flex flex-col items-center justify-center text-primary font-serif rotate-[-4deg] bg-surface-container-lowest shrink-0">
@@ -215,68 +272,76 @@ export function DashboardView() {
             <div className="flex items-center justify-between mb-4">
               <div>
                 <h3 className="font-serif text-lg font-bold text-on-surface">
-                  Today’s Study Plan
+                  {t('Kế hoạch học hôm nay', 'Today’s Study Plan')}
                 </h3>
                 <p className="text-xs text-outline">
-                  {doneCount} of {studyTasks.length} checkpoints verified
+                  {t(
+                    `Đã hoàn thành ${doneCount} / ${studyTasks.length} mục tiêu`,
+                    `${doneCount} of ${studyTasks.length} checkpoints verified`
+                  )}
                 </p>
               </div>
               <span className="font-mono text-xs font-semibold text-primary tabular-nums">
-                {CADENCE_META[cadence].minutes}m Target
+                {t(`Mục tiêu ${CADENCE_META[cadence].minutes}ph`, `${CADENCE_META[cadence].minutes}m Target`)}
               </span>
             </div>
 
             <div className="space-y-2.5">
-              {studyTasks.map((task) => (
-                <div
-                  key={task.id}
-                  className={`p-3 rounded-md border transition-colors flex items-start justify-between gap-3 ${
-                    task.done
-                      ? 'bg-tertiary-fixed/20 border-tertiary/25'
-                      : 'bg-surface-container-low border-outline-variant/20'
-                  }`}
-                >
-                  <button
-                    type="button"
-                    onClick={() => toggleStudyTask(task.id)}
-                    className="mt-0.5 text-primary shrink-0 cursor-pointer"
-                    aria-label={`Mark ${task.title} complete`}
-                  >
-                    {task.done ? (
-                      <CheckCircle2 className="w-4 h-4 text-tertiary" />
-                    ) : (
-                      <Circle className="w-4 h-4 text-outline" />
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setRoute(task.targetRoute)}
-                    className="flex-1 text-left cursor-pointer min-w-0"
-                  >
-                    <div
-                      className={`text-xs font-semibold truncate ${
-                        task.done ? 'line-through text-outline' : 'text-on-surface'
-                      }`}
-                    >
-                      {task.title}
-                    </div>
-                    <div className="text-[11px] text-outline mt-0.5 truncate">
-                      {task.subtitle}
-                    </div>
-                  </button>
-                  <span
-                    className={`text-[10px] font-mono px-2 py-0.5 rounded shrink-0 tabular-nums ${
+              {studyTasks.map((task) => {
+                const viTask = uiLocale === 'vi' ? DEFAULT_TASK_VI[task.id] : undefined;
+                const taskTitle = viTask?.title ?? task.title;
+                const taskSubtitle = viTask?.subtitle ?? task.subtitle;
+                return (
+                  <div
+                    key={task.id}
+                    className={`p-3 rounded-md border transition-colors flex items-start justify-between gap-3 ${
                       task.done
-                        ? 'bg-tertiary-fixed text-tertiary font-semibold'
-                        : task.badgeTone === 'error'
-                          ? 'bg-primary-fixed text-primary font-semibold'
-                          : 'bg-surface-container text-on-surface-variant'
+                        ? 'bg-tertiary-fixed/20 border-tertiary/25'
+                        : 'bg-surface-container-low border-outline-variant/20'
                     }`}
                   >
-                    {task.done ? 'Done' : `${task.minutes}m`}
-                  </span>
-                </div>
-              ))}
+                    <button
+                      type="button"
+                      onClick={() => toggleStudyTask(task.id)}
+                      className="mt-0.5 text-primary shrink-0 cursor-pointer"
+                      aria-label={t(`Đánh dấu ${taskTitle} hoàn thành`, `Mark ${taskTitle} complete`)}
+                    >
+                      {task.done ? (
+                        <CheckCircle2 className="w-4 h-4 text-tertiary" />
+                      ) : (
+                        <Circle className="w-4 h-4 text-outline" />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRoute(task.targetRoute)}
+                      className="flex-1 text-left cursor-pointer min-w-0"
+                    >
+                      <div
+                        className={`text-xs font-semibold truncate ${
+                          task.done ? 'line-through text-outline' : 'text-on-surface'
+                        }`}
+                      >
+                        {taskTitle}
+                      </div>
+                      <div className="text-[11px] text-outline mt-0.5 truncate">
+                        {taskSubtitle}
+                      </div>
+                    </button>
+                    <span
+                      className={`text-[10px] font-mono px-2 py-0.5 rounded shrink-0 tabular-nums ${
+                        task.done
+                          ? 'bg-tertiary-fixed text-tertiary font-semibold'
+                          : task.badgeTone === 'error'
+                            ? 'bg-primary-fixed text-primary font-semibold'
+                            : 'bg-surface-container text-on-surface-variant'
+                      }`}
+                    >
+                      {task.done ? t('Xong', 'Done') : `${task.minutes}${t('ph', 'm')}`}
+                    </span>
+                  </div>
+                );
+              })}
             </div>
           </div>
 
@@ -285,7 +350,7 @@ export function DashboardView() {
             onClick={() => setRoute('learning-path')}
             className="mt-4 w-full py-2 rounded-md bg-surface-container-low hover:bg-surface-container text-xs font-semibold text-on-surface transition-colors cursor-pointer"
           >
-            Open Full Curriculum Blueprint →
+            {t('Mở toàn bộ lộ trình 50 bài →', 'Open Full Curriculum Blueprint →')}
           </button>
         </div>
 
@@ -295,12 +360,14 @@ export function DashboardView() {
             <div className="flex items-center justify-between mb-3">
               <div>
                 <h3 className="font-serif text-lg font-bold text-on-surface">
-                  SRS Retention Health
+                  {t('Sức khỏe ghi nhớ SRS', 'SRS Retention Health')}
                 </h3>
-                <p className="text-xs text-outline">Ebbinghaus decay curve · 7 days</p>
+                <p className="text-xs text-outline">
+                  {t('Đường cong quên Ebbinghaus · SM-2', 'Ebbinghaus decay curve · SM-2')}
+                </p>
               </div>
               <span className="text-xs font-mono font-bold text-tertiary tabular-nums">
-                {recallPct}% Recall
+                {recallPct}% {t('Nhớ tốt', 'Recall')}
               </span>
             </div>
 
@@ -355,19 +422,25 @@ export function DashboardView() {
                 <div className="font-mono text-base font-bold text-primary tabular-nums">
                   {dueCount}
                 </div>
-                <div className="text-[10px] text-outline uppercase">Due Now</div>
+                <div className="text-[10px] text-outline uppercase">
+                  {t('Đến hạn', 'Due Now')}
+                </div>
               </div>
               <div className="p-2.5 rounded-md bg-surface-container-low">
                 <div className="font-mono text-base font-bold text-secondary tabular-nums">
                   {learningCount}
                 </div>
-                <div className="text-[10px] text-outline uppercase">Learning</div>
+                <div className="text-[10px] text-outline uppercase">
+                  {t('Đang học', 'Learning')}
+                </div>
               </div>
               <div className="p-2.5 rounded-md bg-surface-container-low">
                 <div className="font-mono text-base font-bold text-tertiary tabular-nums">
                   {srsMasteredCount}
                 </div>
-                <div className="text-[10px] text-outline uppercase">Mastered</div>
+                <div className="text-[10px] text-outline uppercase">
+                  {t('Thành thạo', 'Mastered')}
+                </div>
               </div>
             </div>
           </div>
@@ -377,7 +450,7 @@ export function DashboardView() {
             onClick={() => setRoute('review-center')}
             className="mt-4 w-full py-2 rounded-md bg-primary-fixed/60 hover:bg-primary-fixed text-xs font-semibold text-primary transition-colors cursor-pointer"
           >
-            Launch Flashcard Session ({dueCount} Due)
+            {t(`Bắt đầu phiên Flashcard (${dueCount} thẻ)`, `Launch Flashcard Session (${dueCount} Due)`)}
           </button>
         </div>
 
@@ -388,26 +461,34 @@ export function DashboardView() {
               <div className="flex items-center gap-2">
                 <Sparkles className="w-4 h-4 text-primary" />
                 <h3 className="font-serif text-lg font-bold text-on-surface">
-                  AI Sensei Diagnostic
+                  {t('Chẩn đoán AI Sensei', 'AI Sensei Diagnostic')}
                 </h3>
               </div>
               <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded bg-primary-fixed text-primary">
-                ACTIVE FOCUS
+                {t('TRỌNG TÂM', 'ACTIVE FOCUS')}
               </span>
             </div>
 
             <div className="p-3.5 rounded-md bg-surface-container-low border border-outline-variant/20 space-y-2">
               <div className="text-xs font-semibold text-on-surface">
-                Location Particle Drift: <span className="font-serif text-primary">に</span> vs.{' '}
+                {t('Nhầm lẫn trợ từ vị trí:', 'Location Particle Drift:')}{' '}
+                <span className="font-serif text-primary">に</span> vs.{' '}
                 <span className="font-serif text-secondary">で</span>
               </div>
               <p className="text-xs text-on-surface-variant leading-relaxed">
-                Recent mock items show 22% hesitation when pairing transit stations with alighting verbs (電車を降りる vs. 新宿駅で).
+                {t(
+                  'Điểm dễ nhầm nhất ở N5 là chọn đúng で (nơi hành động) vs. に (tồn tại / điểm đến) với các động từ di chuyển và xuống tàu.',
+                  'Common N5 confusion occurs when pairing transit stations with alighting verbs (電車を降りる vs. 新宿駅で).'
+                )}
               </p>
             </div>
 
             <div className="mt-3 p-3 rounded-md bg-secondary-fixed/30 border border-secondary/20 text-xs text-on-secondary-fixed">
-              <span className="font-semibold">Prescription:</span> Complete the 3-minute contrastive particle drill or practice ordering at Ginza Café Rengetsu.
+              <span className="font-semibold">{t('Gợi ý luyện tập:', 'Prescription:')}</span>{' '}
+              {t(
+                `Ôn nhanh đối chiếu trợ từ hoặc hội thoại trực tiếp theo Bài ${lessonCode} với AI Sensei.`,
+                `Complete the contrastive particle drill or practice Lesson ${lessonCode} roleplay with AI Sensei.`
+              )}
             </div>
           </div>
 
@@ -417,14 +498,14 @@ export function DashboardView() {
               onClick={() => openGrammar('ni-vs-de')}
               className="py-2 px-3 rounded-md bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container transition-colors cursor-pointer"
             >
-              3-min Particle Drill
+              {t('Luyện trợ từ 3ph', '3-min Particle Drill')}
             </button>
             <button
               type="button"
               onClick={() => setRoute('ai-sensei-tutor')}
               className="py-2 px-3 rounded-md bg-surface-container-low hover:bg-surface-container text-xs font-semibold text-on-surface border border-on-surface/10 transition-colors cursor-pointer"
             >
-              Open Sensei AI
+              {t('Mở Sensei AI', 'Open Sensei AI')}
             </button>
           </div>
         </div>
@@ -435,10 +516,13 @@ export function DashboardView() {
         <div className="flex items-center justify-between mb-4">
           <div>
             <h2 className="font-serif text-xl font-bold text-on-surface">
-              Six Core Mastery Pillars
+              {t('6 Trụ cột Kỹ năng Cốt lõi', 'Six Core Mastery Pillars')}
             </h2>
             <p className="text-xs text-outline">
-              Direct entry into specialized studios synced to your {activeJlpt} curriculum
+              {t(
+                `Truy cập thẳng các phòng luyện tập đồng bộ giáo trình ${activeJlpt}`,
+                `Direct entry into specialized studios synced to your ${activeJlpt} curriculum`
+              )}
             </p>
           </div>
           <button
@@ -447,7 +531,7 @@ export function DashboardView() {
             className="text-xs font-semibold text-secondary hover:underline flex items-center gap-1 cursor-pointer"
           >
             <Award className="w-3.5 h-3.5" />
-            <span>View JLPT Telemetry</span>
+            <span>{t('Xem Thi thử & Phân tích điểm', 'View JLPT Telemetry')}</span>
           </button>
         </div>
 
@@ -458,10 +542,10 @@ export function DashboardView() {
               <div className="flex items-center justify-between mb-3">
                 <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-secondary">
                   <BookOpen className="w-4 h-4" />
-                  Vocabulary Lab
+                  {t('Phòng Lab Từ vựng', 'Vocabulary Lab')}
                 </span>
                 <span className="text-[11px] font-mono text-outline tabular-nums">
-                  {srsMasteredCount} Mastered
+                  {srsMasteredCount} {t('Thành thạo', 'Mastered')}
                 </span>
               </div>
               <div className="flex items-baseline justify-between gap-2">
@@ -472,13 +556,16 @@ export function DashboardView() {
                   type="button"
                   onClick={() => speakJapanese('喫茶店')}
                   className="p-1.5 rounded-lg bg-surface-container-low hover:bg-primary-fixed/40 text-secondary cursor-pointer"
-                  aria-label="Play pronunciation"
+                  aria-label={t('Nghe phát âm', 'Play pronunciation')}
                 >
                   <Volume2 className="w-3.5 h-3.5" />
                 </button>
               </div>
               <p className="text-xs text-on-surface-variant mt-1">
-                Traditional Japanese retro tearoom &amp; pour-over coffeehouse.
+                {t(
+                  'Quán cà phê truyền thống Nhật Bản · Đồ thị Pitch & 750 từ vựng N5.',
+                  'Traditional Japanese retro tearoom & pour-over coffeehouse.'
+                )}
               </p>
             </div>
             <button
@@ -486,7 +573,7 @@ export function DashboardView() {
               onClick={() => openVocab('kissaten')}
               className="mt-4 text-xs font-semibold text-primary hover:underline flex items-center gap-1 cursor-pointer"
             >
-              <span>Inspect Lexical Graph</span>
+              <span>{t('Khám phá kho Từ vựng', 'Inspect Lexical Graph')}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -497,10 +584,10 @@ export function DashboardView() {
               <div className="flex items-center justify-between mb-3">
                 <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary">
                   <Grid2x2 className="w-4 h-4" />
-                  Kanji Intelligence
+                  {t('Xưởng Kanji & Nét viết', 'Kanji Intelligence')}
                 </span>
                 <span className="text-[11px] font-mono text-outline tabular-nums">
-                  {bookmarkedKanji.length} Saved
+                  {bookmarkedKanji.length} {t('Đã lưu', 'Saved')}
                 </span>
               </div>
               <div className="flex items-center gap-4">
@@ -508,8 +595,12 @@ export function DashboardView() {
                   時
                 </div>
                 <div>
-                  <div className="text-sm font-semibold text-on-surface">Time / Hour</div>
-                  <div className="text-xs text-outline">Radical #72 日 · 10 Strokes</div>
+                  <div className="text-sm font-semibold text-on-surface">
+                    {t('Thời (Thời gian / Giờ)', 'Time / Hour')}
+                  </div>
+                  <div className="text-xs text-outline">
+                    {t('Bộ 日 · 10 nét · 150 KanjiVG N5', 'Radical #72 日 · 10 Strokes')}
+                  </div>
                 </div>
               </div>
             </div>
@@ -518,7 +609,7 @@ export function DashboardView() {
               onClick={() => openKanji('時')}
               className="mt-4 text-xs font-semibold text-primary hover:underline flex items-center gap-1 cursor-pointer"
             >
-              <span>Dissect Strokes &amp; Calligraphy</span>
+              <span>{t('Xem thứ tự nét & Tập viết', 'Dissect Strokes & Calligraphy')}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -529,17 +620,20 @@ export function DashboardView() {
               <div className="flex items-center justify-between mb-3">
                 <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-tertiary">
                   <GitBranch className="w-4 h-4" />
-                  Grammar Studio
+                  {t('Xưởng Ngữ pháp', 'Grammar Studio')}
                 </span>
                 <span className="text-[11px] font-mono text-outline tabular-nums">
-                  {completedN5Count} / 25 Units
+                  {completedN5Count} / 25 {t('Bài', 'Units')}
                 </span>
               </div>
               <div className="font-serif text-xl font-bold text-on-surface">
                 〜に vs. 〜で
               </div>
               <p className="text-xs text-on-surface-variant mt-1">
-                Destination coordinate vs. active staging venue in motion clauses.
+                {t(
+                  'Đối chiếu tọa độ điểm đến vs. địa điểm diễn ra hành động qua 125 mẫu N5.',
+                  'Destination coordinate vs. active staging venue in motion clauses.'
+                )}
               </p>
             </div>
             <button
@@ -547,7 +641,7 @@ export function DashboardView() {
               onClick={() => openGrammar('ni-vs-de')}
               className="mt-4 text-xs font-semibold text-primary hover:underline flex items-center gap-1 cursor-pointer"
             >
-              <span>Compare &amp; Drill Pattern</span>
+              <span>{t('Đối chiếu & Làm Quiz', 'Compare & Drill Pattern')}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -558,15 +652,18 @@ export function DashboardView() {
               <div className="flex items-center justify-between mb-3">
                 <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-secondary">
                   <Headphones className="w-4 h-4" />
-                  Listening &amp; Shadowing
+                  {t('Nghe & Shadowing', 'Listening & Shadowing')}
                 </span>
-                <span className="text-[11px] font-mono text-outline">01:45 Track</span>
+                <span className="text-[11px] font-mono text-outline">Gemini Audio</span>
               </div>
               <div className="text-sm font-semibold text-on-surface">
-                Commuter Morning: Shinjuku Station
+                {t('Nhại âm & Chấm phát âm thực tế', 'Acoustic Shadowing & Pitch Contour')}
               </div>
               <p className="text-xs text-on-surface-variant mt-1">
-                Tokenized native cadence with pitch contour visualization &amp; dictation.
+                {t(
+                  'Đọc phân vai Kaiwa, vẽ cao độ mora & thu âm chấm phát âm qua Gemini.',
+                  'Tokenized native cadence with pitch contour visualization & AI grading.'
+                )}
               </p>
             </div>
             <button
@@ -574,7 +671,7 @@ export function DashboardView() {
               onClick={() => setRoute('listening-and-shadowing')}
               className="mt-4 text-xs font-semibold text-primary hover:underline flex items-center gap-1 cursor-pointer"
             >
-              <span>Enter Acoustic Lab</span>
+              <span>{t('Vào phòng Nghe', 'Enter Acoustic Lab')}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -585,17 +682,23 @@ export function DashboardView() {
               <div className="flex items-center justify-between mb-3">
                 <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary">
                   <MessageSquare className="w-4 h-4" />
-                  AI Sensei Roleplay
+                  {t('Hội thoại AI Sensei', 'AI Sensei Roleplay')}
                 </span>
                 <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-primary-fixed text-primary font-bold">
                   LIVE GEMINI
                 </span>
               </div>
               <div className="text-sm font-semibold text-on-surface">
-                Ginza Retro Kissaten Rengetsu
+                {t(
+                  `Đồng bộ Bài ${lessonCode}: ${activeMeta.titleJp}`,
+                  'Ginza Retro Kissaten Rengetsu'
+                )}
               </div>
               <p className="text-xs text-on-surface-variant mt-1">
-                Converse in natural polite Japanese with real-time morphology &amp; Keigo coaching.
+                {t(
+                  'Luyện phản xạ trực tiếp bám sát từ vựng/ngữ pháp bài học và lưu lịch sử lỗi.',
+                  'Converse in natural polite Japanese with real-time morphology & Keigo coaching.'
+                )}
               </p>
             </div>
             <button
@@ -603,7 +706,7 @@ export function DashboardView() {
               onClick={() => setRoute('ai-sensei-tutor')}
               className="mt-4 text-xs font-semibold text-primary hover:underline flex items-center gap-1 cursor-pointer"
             >
-              <span>Start Dialogue Session</span>
+              <span>{t('Bắt đầu hội thoại', 'Start Dialogue Session')}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -614,15 +717,20 @@ export function DashboardView() {
               <div className="flex items-center justify-between mb-3">
                 <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-tertiary">
                   <Library className="w-4 h-4" />
-                  Reading &amp; Library
+                  {t('Thư viện Đọc hiểu', 'Reading & Library')}
                 </span>
-                <span className="text-[11px] font-mono text-outline">Graded Readers</span>
+                <span className="text-[11px] font-mono text-outline">
+                  {t('25 Bài đọc', 'Graded Readers')}
+                </span>
               </div>
               <div className="text-sm font-semibold text-on-surface">
-                東京の小さな喫茶店 (Tokyo’s Little Cafe)
+                東京の小さな喫茶店 ({t('Quán cà phê nhỏ Tokyo', 'Tokyo’s Little Cafe')})
               </div>
               <p className="text-xs text-on-surface-variant mt-1">
-                Toggleable furigana immersion passages with click-to-pronounce sentences.
+                {t(
+                  'Đọc hiểu song ngữ có bật/tắt Furigana, bấm nghe từng câu & câu hỏi kiểm tra.',
+                  'Toggleable furigana immersion passages with click-to-pronounce sentences.'
+                )}
               </p>
             </div>
             <button
@@ -630,7 +738,7 @@ export function DashboardView() {
               onClick={() => setRoute('reading-and-library')}
               className="mt-4 text-xs font-semibold text-primary hover:underline flex items-center gap-1 cursor-pointer"
             >
-              <span>Open Reading Archive</span>
+              <span>{t('Mở Thư viện Đọc', 'Open Reading Archive')}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -643,27 +751,32 @@ export function DashboardView() {
           <div className="flex items-center justify-between mb-5">
             <div>
               <h3 className="font-serif text-lg font-bold text-on-surface">
-                Weekly Study Cadence
+                {t('Nhịp độ học trong tuần', 'Weekly Study Cadence')}
               </h3>
               <p className="text-xs text-outline tabular-nums">
-                {totalWeeklyMins} active minutes logged this week
+                {t(
+                  `Tổng ${totalWeeklyMins} phút học tập trung trong tuần này`,
+                  `${totalWeeklyMins} active minutes logged this week`
+                )}
               </p>
             </div>
             <span className="inline-flex items-center gap-1 text-xs font-semibold text-tertiary tabular-nums">
               <TrendingUp className="w-3.5 h-3.5" />
-              {streakDays > 0 ? `${streakDays}-day streak` : 'Fresh week'}
+              {streakDays > 0
+                ? t(`Chuỗi ${streakDays} ngày`, `${streakDays}-day streak`)
+                : t('Tuần mới', 'Fresh week')}
             </span>
           </div>
 
           <div className="grid grid-cols-7 gap-3 items-end h-36 pt-4">
-            {DAY_LABELS.map((day, idx) => {
+            {dayLabels.map((day, idx) => {
               const mins = weeklyMinutes[idx] ?? 0;
               const heightPct = mins > 0 ? Math.max(10, Math.round((mins / maxWeeklyMin) * 100)) : 4;
               const active = idx === todayMonIdx;
               return (
                 <div key={day} className="flex flex-col items-center h-full justify-end gap-2">
                   <span className="text-[10px] font-mono text-outline tabular-nums">
-                    {mins}m
+                    {mins}{t('ph', 'm')}
                   </span>
                   <div className="w-full max-w-[34px] h-24 bg-surface-container-low rounded-lg flex items-end overflow-hidden">
                     <div
@@ -694,15 +807,15 @@ export function DashboardView() {
           <div className="flex items-center justify-between gap-4">
             <div>
               <span className="text-[10px] font-mono uppercase tracking-widest text-outline">
-                Official Benchmark Projection
+                {t('Dự báo năng lực thi thật', 'Official Benchmark Projection')}
               </span>
               <h3 className="font-serif text-xl font-bold text-on-surface mt-1">
-                JLPT N5 Readiness
+                {t('Độ sẵn sàng JLPT N5', 'JLPT N5 Readiness')}
               </h3>
               <p className="text-xs text-on-surface-variant mt-1">
-                Best exam score{' '}
+                {t('Điểm thi cao nhất:', 'Best exam score')}{' '}
                 <strong className="text-on-surface tabular-nums">{examBestScore} / 180</strong>{' '}
-                (Pass threshold: 80)
+                {t('(Ngưỡng đỗ: 80)', '(Pass threshold: 80)')}
               </p>
             </div>
 
@@ -737,19 +850,19 @@ export function DashboardView() {
 
           <div className="grid grid-cols-3 gap-2 my-4 text-xs">
             <div className="p-2.5 rounded-md bg-surface-container-low">
-              <div className="text-outline text-[10px]">Vocab / Kanji</div>
+              <div className="text-outline text-[10px]">{t('Từ vựng / Kanji', 'Vocab / Kanji')}</div>
               <div className="font-mono font-bold text-on-surface mt-0.5 tabular-nums">
                 {sectionEst} / 60
               </div>
             </div>
             <div className="p-2.5 rounded-md bg-surface-container-low">
-              <div className="text-outline text-[10px]">Grammar / Read</div>
+              <div className="text-outline text-[10px]">{t('Ngữ pháp / Đọc', 'Grammar / Read')}</div>
               <div className="font-mono font-bold text-on-surface mt-0.5 tabular-nums">
                 {sectionEst} / 60
               </div>
             </div>
             <div className="p-2.5 rounded-md bg-surface-container-low">
-              <div className="text-outline text-[10px]">Listening</div>
+              <div className="text-outline text-[10px]">{t('Nghe hiểu', 'Listening')}</div>
               <div className="font-mono font-bold text-on-surface mt-0.5 tabular-nums">
                 {Math.max(0, examBestScore - sectionEst * 2)} / 60
               </div>
@@ -761,7 +874,7 @@ export function DashboardView() {
             onClick={() => setRoute('jlpt-exam-center')}
             className="w-full py-2.5 rounded-md bg-secondary text-on-secondary text-xs font-semibold hover:opacity-95 transition-opacity cursor-pointer"
           >
-            Enter JLPT Exam &amp; Analytics Arena →
+            {t('Vào Trung tâm Thi thử JLPT →', 'Enter JLPT Exam & Analytics Arena →')}
           </button>
         </div>
       </section>

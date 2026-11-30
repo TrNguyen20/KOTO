@@ -28,19 +28,23 @@ type ExamScope = 'all-n5' | 'studied-only';
 
 const MODE_CONFIG: Record<
   ExamMode,
-  { label: string; count: number; seconds: number; badge: string }
+  { labelEn: string; labelVi: string; count: number; seconds: number; badgeEn: string; badgeVi: string }
 > = {
   sprint: {
-    label: '5-Min Sprint (10 Items)',
+    labelEn: '5-Min Sprint (10 Items)',
+    labelVi: 'Luyện nhanh 5 phút (10 câu)',
     count: 10,
     seconds: 300,
-    badge: '5-Min Sprint',
+    badgeEn: '5-Min Sprint',
+    badgeVi: 'Luyện nhanh 5 phút',
   },
   mock: {
-    label: 'JLPT N5 Mock (30 Items)',
+    labelEn: 'JLPT N5 Mock (30 Items)',
+    labelVi: 'Thi thử JLPT N5 (30 câu)',
     count: 30,
     seconds: 1200,
-    badge: 'Mock Exam',
+    badgeEn: 'Mock Exam',
+    badgeVi: 'Đề thi thử N5',
   },
 };
 
@@ -59,7 +63,11 @@ export function ExamCenterView() {
     lessonStats,
     srsCards,
     srsMasteredCount,
+    uiLocale,
+    t,
   } = useKoto();
+
+  const isVi = uiLocale === 'vi';
 
   const [tab, setTab] = useState<ExamTab>('arena');
   const [mode, setMode] = useState<ExamMode>('sprint');
@@ -198,18 +206,25 @@ export function ExamCenterView() {
         missedQuestionIds,
       });
 
+      const badgeText = isVi ? MODE_CONFIG[mode].badgeVi : MODE_CONFIG[mode].badgeEn;
       showToast(
         timedOut
-          ? `Time expired — Graded ${correctCount}/${questions.length} (${scaledScore}/180 pts).`
-          : `${MODE_CONFIG[mode].badge} graded: ${correctCount}/${questions.length} (${scaledScore}/180 pts)!`
+          ? t(
+              `Hết giờ — Chấm ${correctCount}/${questions.length} (${scaledScore}/180 điểm).`,
+              `Time expired — Graded ${correctCount}/${questions.length} (${scaledScore}/180 pts).`
+            )
+          : t(
+              `Đã chấm ${badgeText}: ${correctCount}/${questions.length} (${scaledScore}/180 điểm)!`,
+              `${badgeText} graded: ${correctCount}/${questions.length} (${scaledScore}/180 pts)!`
+            )
       );
     },
-    [examDone, questions, mode, scope, answers, recordExamAttempt, showToast]
+    [examDone, questions, mode, scope, answers, recordExamAttempt, showToast, isVi, t]
   );
 
   useEffect(() => {
     if (!examRunning || examDone) return;
-    const t = setInterval(() => {
+    const timer = setInterval(() => {
       if (endTimeMsRef.current === null) return;
       const remaining = Math.max(
         0,
@@ -220,7 +235,7 @@ export function ExamCenterView() {
         finishAndGrade(true);
       }
     }, 250);
-    return () => clearInterval(t);
+    return () => clearInterval(timer);
   }, [examRunning, examDone, finishAndGrade]);
 
   const formatTimer = (sec: number) => {
@@ -274,18 +289,38 @@ export function ExamCenterView() {
     const examReadiness = Math.round((examBestScore / 180) * 100);
 
     return [
-      { label: 'Vocabulary & Drills (語彙・練習)', pct: vocabScore, color: 'bg-tertiary' },
-      { label: 'Kanji & Lesson Progress (漢字・進捗)', pct: kanjiLessonPct, color: 'bg-tertiary' },
       {
-        label: 'Grammar Accuracy (文法)',
+        label: isVi ? 'Từ vựng & Luyện tập (語彙・練習)' : 'Vocabulary & Drills (語彙・練習)',
+        pct: vocabScore,
+        color: 'bg-tertiary',
+      },
+      {
+        label: isVi ? 'Kanji & Tiến độ bài (漢字・進捗)' : 'Kanji & Lesson Progress (漢字・進捗)',
+        pct: kanjiLessonPct,
+        color: 'bg-tertiary',
+      },
+      {
+        label: isVi ? 'Độ chính xác Ngữ pháp (文法)' : 'Grammar Accuracy (文法)',
         pct: grammarScores.length > 0 ? avg(grammarScores) : examReadiness,
         color: 'bg-primary',
       },
-      { label: 'Mock Exam Peak (模擬試験)', pct: examReadiness, color: 'bg-secondary' },
-      { label: 'Reading Comp (読解)', pct: avg(readingScores), color: 'bg-secondary' },
-      { label: 'Listening Check (聴解)', pct: avg(listeningScores), color: 'bg-primary' },
+      {
+        label: isVi ? 'Điểm Thi thử cao nhất (模擬試験)' : 'Mock Exam Peak (模擬試験)',
+        pct: examReadiness,
+        color: 'bg-secondary',
+      },
+      {
+        label: isVi ? 'Đọc hiểu (読解)' : 'Reading Comp (読解)',
+        pct: avg(readingScores),
+        color: 'bg-secondary',
+      },
+      {
+        label: isVi ? 'Nghe hiểu (聴解)' : 'Listening Check (聴解)',
+        pct: avg(listeningScores),
+        color: 'bg-primary',
+      },
     ];
-  }, [lessonStats, srsCards.length, srsMasteredCount, completedN5Count, examBestScore]);
+  }, [lessonStats, srsCards.length, srsMasteredCount, completedN5Count, examBestScore, isVi]);
 
   // Dynamic Weakness Matrix built from lessonStats, examAttempts topicStats, and SM-2 lapses
   const weaknessItems = useMemo(() => {
@@ -324,10 +359,16 @@ export function ExamCenterView() {
       items.push({
         id: `weak-lesson-${wl.lesson}`,
         priority: items.length + 1,
-        tag: `LESSON ${code} · ${wl.breakdown.overallScore}% MASTERY`,
-        title: `${code} Needs ≥70% Across 4 Pillars`,
-        detail: `Drills ${wl.breakdown.drillsPct}% · Grammar ${wl.breakdown.grammarPct}% · Listening ${wl.breakdown.listeningPct}% · Reading ${wl.breakdown.readingPct}%`,
-        actionLabel: `Open Lesson ${code}`,
+        tag: isVi
+          ? `BÀI ${code} · ĐẠT ${wl.breakdown.overallScore}%`
+          : `LESSON ${code} · ${wl.breakdown.overallScore}% MASTERY`,
+        title: isVi
+          ? `${code} cần đạt ≥70% trên cả 4 kỹ năng`
+          : `${code} Needs ≥70% Across 4 Pillars`,
+        detail: isVi
+          ? `Bài tập ${wl.breakdown.drillsPct}% · Ngữ pháp ${wl.breakdown.grammarPct}% · Nghe ${wl.breakdown.listeningPct}% · Đọc ${wl.breakdown.readingPct}%`
+          : `Drills ${wl.breakdown.drillsPct}% · Grammar ${wl.breakdown.grammarPct}% · Listening ${wl.breakdown.listeningPct}% · Reading ${wl.breakdown.readingPct}%`,
+        actionLabel: isVi ? `Mở Bài ${code}` : `Open Lesson ${code}`,
         onAction: () => openMinnaLesson(wl.lesson, 'lesson'),
       });
     }
@@ -349,7 +390,7 @@ export function ExamCenterView() {
         correct: c.correct,
         total: c.total,
       }))
-      .filter((t) => t.pct < 75 && t.total > 0)
+      .filter((topic) => topic.pct < 75 && topic.total > 0)
       .sort((a, b) => a.pct - b.pct)
       .slice(0, 3);
 
@@ -357,10 +398,16 @@ export function ExamCenterView() {
       items.push({
         id: `weak-topic-${wt.topicKey}`,
         priority: items.length + 1,
-        tag: `EXAM MISS · ${wt.topicKey} (${wt.correct}/${wt.total})`,
-        title: `${wt.topicKey} Accuracy ${wt.pct}% in Recent Exams`,
-        detail: `Missed items from Lesson ${wt.lessonNum} are automatically prioritized when "Revisit Missed" is enabled in Mock Arena.`,
-        actionLabel: `Review ${wt.topicKey} Grammar`,
+        tag: isVi
+          ? `SAI TRONG ĐỀ · ${wt.topicKey} (${wt.correct}/${wt.total})`
+          : `EXAM MISS · ${wt.topicKey} (${wt.correct}/${wt.total})`,
+        title: isVi
+          ? `${wt.topicKey} đạt ${wt.pct}% trong các đề gần đây`
+          : `${wt.topicKey} Accuracy ${wt.pct}% in Recent Exams`,
+        detail: isVi
+          ? `Các câu làm sai từ Bài ${wt.lessonNum} sẽ tự động được ưu tiên khi bật "Ưu tiên câu từng sai" ở Đấu trường Thi.`
+          : `Missed items from Lesson ${wt.lessonNum} are automatically prioritized when "Revisit Missed" is enabled in Mock Arena.`,
+        actionLabel: isVi ? `Ôn ngữ pháp ${wt.topicKey}` : `Review ${wt.topicKey} Grammar`,
         onAction: () => openMinnaLesson(wt.lessonNum, 'grammar-studio'),
       });
     }
@@ -371,16 +418,22 @@ export function ExamCenterView() {
       items.push({
         id: 'weak-srs-lapses',
         priority: items.length + 1,
-        tag: `SM-2 RETENTION · ${fragileCards.length} FRAGILE CARDS`,
-        title: `Consolidate Lapsed Cards (${fragileCards.slice(0, 3).map((c) => c.front).join(' · ')})`,
-        detail: `${fragileCards.length} cards in your SM-2 deck have recorded lapses or ease < 2.20 and need active recall reinforcement.`,
-        actionLabel: 'Open SM-2 Review Center',
+        tag: isVi
+          ? `TRÍ NHỚ SM-2 · ${fragileCards.length} THẺ HAY QUÊN`
+          : `SM-2 RETENTION · ${fragileCards.length} FRAGILE CARDS`,
+        title: isVi
+          ? `Củng cố thẻ hay quên (${fragileCards.slice(0, 3).map((c) => c.front).join(' · ')})`
+          : `Consolidate Lapsed Cards (${fragileCards.slice(0, 3).map((c) => c.front).join(' · ')})`,
+        detail: isVi
+          ? `Có ${fragileCards.length} thẻ trong bộ SM-2 từng bị nhấn Quên hoặc hệ số dễ < 2.20 cần ôn lại ngay.`
+          : `${fragileCards.length} cards in your SM-2 deck have recorded lapses or ease < 2.20 and need active recall reinforcement.`,
+        actionLabel: isVi ? 'Mở Trung tâm Ôn SRS' : 'Open SM-2 Review Center',
         onAction: () => setRoute('review-center'),
       });
     }
 
     return items;
-  }, [lessonStats, examAttempts, srsCards, openMinnaLesson, setRoute]);
+  }, [lessonStats, examAttempts, srsCards, openMinnaLesson, setRoute, isVi]);
 
   const examPct = Math.round((examBestScore / 180) * 100);
   const latestAttempt = examAttempts[0] ?? null;
@@ -391,31 +444,46 @@ export function ExamCenterView() {
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
           <div className="text-[11px] font-mono uppercase tracking-[0.14em] text-outline">
-            模擬試験センター · Dynamic N5 Exam Engine &amp; Weakness Analytics
+            {t(
+              '模擬試験センター · Sinh đề N5 động & Phân tích Điểm yếu',
+              '模擬試験センター · Dynamic N5 Exam Engine & Weakness Analytics'
+            )}
           </div>
           <h1 className="font-serif text-3xl font-bold text-on-surface mt-1">
-            JLPT Exam Center &amp; Analytics
+            {t('Trung tâm Thi thử JLPT & Phân tích', 'JLPT Exam Center & Analytics')}
           </h1>
         </div>
 
         <div className="flex flex-wrap gap-1.5 p-1 rounded-md bg-surface-container border border-on-surface/10">
           {[
-            { id: 'arena' as const, label: 'Mock Arena' },
-            { id: 'telemetry' as const, label: 'Readiness Telemetry' },
-            { id: 'weakness' as const, label: `Weakness Matrix (${weaknessItems.length})` },
-            { id: 'history' as const, label: `Exam Archive (${examAttempts.length})` },
-          ].map((t) => (
+            { id: 'arena' as const, label: t('Đấu trường Thi', 'Mock Arena') },
+            { id: 'telemetry' as const, label: t('Biểu đồ Sẵn sàng', 'Readiness Telemetry') },
+            {
+              id: 'weakness' as const,
+              label: t(
+                `Ma trận Điểm yếu (${weaknessItems.length})`,
+                `Weakness Matrix (${weaknessItems.length})`
+              ),
+            },
+            {
+              id: 'history' as const,
+              label: t(
+                `Lịch sử Thi (${examAttempts.length})`,
+                `Exam Archive (${examAttempts.length})`
+              ),
+            },
+          ].map((tabItem) => (
             <button
-              key={t.id}
+              key={tabItem.id}
               type="button"
-              onClick={() => setTab(t.id)}
+              onClick={() => setTab(tabItem.id)}
               className={`px-3 py-1.5 rounded-sm text-xs font-semibold transition-colors cursor-pointer border whitespace-nowrap ${
-                tab === t.id
+                tab === tabItem.id
                   ? 'bg-surface-container-lowest text-primary border-on-surface/15'
                   : 'text-on-surface-variant hover:text-on-surface border-transparent'
               }`}
             >
-              {t.label}
+              {tabItem.label}
             </button>
           ))}
         </div>
@@ -426,17 +494,29 @@ export function ExamCenterView() {
         <div className="lg:col-span-6 bg-surface-container-lowest rounded-lg border border-on-surface/10 p-5 flex items-center justify-between gap-4">
           <div className="space-y-1">
             <div className="text-[10px] font-mono uppercase tracking-widest text-primary font-bold">
-              JLPT N5 Best Score
+              {t('Điểm JLPT N5 cao nhất', 'JLPT N5 Best Score')}
             </div>
             <div className="font-serif text-3xl font-bold text-on-surface tabular-nums">
-              {examBestScore} <span className="text-base font-normal text-outline">/ 180 pts</span>
+              {examBestScore}{' '}
+              <span className="text-base font-normal text-outline">
+                / 180 {t('điểm', 'pts')}
+              </span>
             </div>
             <p className="text-xs text-tertiary font-semibold">
               {examBestScore === 0
-                ? 'No graded exam recorded yet · Pass threshold: 80 pts'
+                ? t(
+                    'Chưa có bài thi nào được chấm · Mức đỗ: 80 điểm',
+                    'No graded exam recorded yet · Pass threshold: 80 pts'
+                  )
                 : examBestScore >= 80
-                  ? `+${examBestScore - 80} pts above 80-pt passing threshold`
-                  : `${80 - examBestScore} pts needed to reach 80-pt passing threshold`}
+                  ? t(
+                      `Vượt mức đỗ 80 điểm (+${examBestScore - 80} điểm)`,
+                      `+${examBestScore - 80} pts above 80-pt passing threshold`
+                    )
+                  : t(
+                      `Cần thêm ${80 - examBestScore} điểm để đạt chuẩn đỗ 80`,
+                      `${80 - examBestScore} pts needed to reach 80-pt passing threshold`
+                    )}
             </p>
           </div>
           <div className="w-16 h-16 rounded-xs border-2 border-primary/80 flex flex-col items-center justify-center font-serif text-primary rotate-[-4deg] bg-primary-fixed/15 shrink-0">
@@ -446,7 +526,9 @@ export function ExamCenterView() {
         </div>
 
         <div className="lg:col-span-2 bg-surface-container-lowest rounded-lg border border-on-surface/10 p-5">
-          <div className="text-[10px] font-mono uppercase text-outline">Latest Attempt</div>
+          <div className="text-[10px] font-mono uppercase text-outline">
+            {t('Lần thi gần nhất', 'Latest Attempt')}
+          </div>
           <div className="font-mono text-2xl font-bold text-on-surface mt-1 tabular-nums">
             {latestAttempt
               ? `${latestAttempt.correctCount} / ${latestAttempt.totalQuestions}`
@@ -454,28 +536,36 @@ export function ExamCenterView() {
           </div>
           <div className="text-xs text-tertiary mt-1 tabular-nums">
             {latestAttempt
-              ? `${latestAttempt.percentage}% · ${latestAttempt.mode === 'mock' ? 'Mock' : 'Sprint'}`
-              : 'Not started'}
+              ? `${latestAttempt.percentage}% · ${
+                  latestAttempt.mode === 'mock'
+                    ? t('Thi thử', 'Mock')
+                    : t('Nhanh 5p', 'Sprint')
+                }`
+              : t('Chưa thi', 'Not started')}
           </div>
         </div>
 
         <div className="lg:col-span-2 bg-surface-container-lowest rounded-lg border border-on-surface/10 p-5">
-          <div className="text-[10px] font-mono uppercase text-outline">N5 Mastery Gate</div>
+          <div className="text-[10px] font-mono uppercase text-outline">
+            {t('Chuẩn Thành thạo N5', 'N5 Mastery Gate')}
+          </div>
           <div className="font-mono text-2xl font-bold text-on-surface mt-1 tabular-nums">
             {masteredN5Count} / 25
           </div>
           <div className="text-xs text-secondary mt-1 tabular-nums">
-            {completedN5Count} marked complete
+            {t(`${completedN5Count} bài đã đánh dấu xong`, `${completedN5Count} marked complete`)}
           </div>
         </div>
 
         <div className="lg:col-span-2 bg-surface-container-lowest rounded-lg border border-on-surface/10 p-5">
-          <div className="text-[10px] font-mono uppercase text-outline">SM-2 Mastered</div>
+          <div className="text-[10px] font-mono uppercase text-outline">
+            {t('Thẻ SM-2 đã thuộc', 'SM-2 Mastered')}
+          </div>
           <div className="font-mono text-2xl font-bold text-primary mt-1 tabular-nums">
             {srsMasteredCount}
           </div>
           <div className="text-xs text-outline mt-1 tabular-nums">
-            of {srsCards.length} total cards
+            {t(`trên tổng ${srsCards.length} thẻ`, `of ${srsCards.length} total cards`)}
           </div>
         </div>
       </section>
@@ -484,7 +574,7 @@ export function ExamCenterView() {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-6 space-y-4">
             <h2 className="font-serif text-lg font-bold text-on-surface">
-              Six-Core Skill Spectrum
+              {t('Phổ năng lực 6 trụ cột', 'Six-Core Skill Spectrum')}
             </h2>
             <div className="space-y-3">
               {skillSpectrum.map((sk) => (
@@ -506,23 +596,31 @@ export function ExamCenterView() {
           <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-6 space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="font-serif text-lg font-bold text-on-surface">
-                Readiness Baseline
+                {t('Đánh giá mức sẵn sàng N5', 'Readiness Baseline')}
               </h2>
               <span className="inline-flex items-center gap-1 text-xs font-semibold text-tertiary tabular-nums">
-                <TrendingUp className="w-3.5 h-3.5" /> {examPct}% Peak
+                <TrendingUp className="w-3.5 h-3.5" /> {examPct}% {t('Đỉnh', 'Peak')}
               </span>
             </div>
             <div className="p-4 rounded-md bg-surface-container-low text-xs text-on-surface-variant leading-relaxed space-y-2">
               <p>
                 {examBestScore === 0
-                  ? 'Launch a Dynamic Mock Exam (30 items) or 5-Min Sprint (10 items) in Mock Arena to record your first official benchmark.'
-                  : `Your highest recorded scale score across ${examAttempts.length} saved exam ${
-                      examAttempts.length === 1 ? 'attempt' : 'attempts'
-                    } is ${examBestScore} / 180 (${examPct}%).`}
+                  ? t(
+                      'Hãy làm thử Đề thi JLPT N5 (30 câu) hoặc Luyện nhanh 5 phút (10 câu) ở tab Đấu trường Thi để ghi nhận mốc điểm đầu tiên.',
+                      'Launch a Dynamic Mock Exam (30 items) or 5-Min Sprint (10 items) in Mock Arena to record your first official benchmark.'
+                    )
+                  : t(
+                      `Điểm quy đổi cao nhất của bạn qua ${examAttempts.length} lần thi đã lưu là ${examBestScore} / 180 (${examPct}%).`,
+                      `Your highest recorded scale score across ${examAttempts.length} saved exam ${
+                        examAttempts.length === 1 ? 'attempt' : 'attempts'
+                      } is ${examBestScore} / 180 (${examPct}%).`
+                    )}
               </p>
               <p className="font-mono text-[11px] text-outline">
-                Question pool: 250 Minna Drills + 125 Grammar Checks = 375 N5 items ·{' '}
-                {masteredN5Count}/25 Lessons Mastered (≥70%)
+                {t(
+                  `Kho câu hỏi: 250 Bài tập Minna + 125 Trắc nghiệm Ngữ pháp = 375 câu N5 · ${masteredN5Count}/25 bài Thành thạo (≥70%)`,
+                  `Question pool: 250 Minna Drills + 125 Grammar Checks = 375 N5 items · ${masteredN5Count}/25 Lessons Mastered (≥70%)`
+                )}
               </p>
             </div>
           </div>
@@ -534,10 +632,13 @@ export function ExamCenterView() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="font-serif text-xl font-bold text-on-surface">
-                Dynamic Weakness Prescription
+                {t('Đơn thuốc khắc phục Điểm yếu', 'Dynamic Weakness Prescription')}
               </h2>
               <p className="text-xs text-outline mt-0.5">
-                Computed directly from your 4-pillar lesson stats, missed exam topics, and SM-2 card lapses.
+                {t(
+                  'Tính trực tiếp từ thống kê 4 kỹ năng từng bài, câu thi làm sai và các thẻ SM-2 bị quên.',
+                  'Computed directly from your 4-pillar lesson stats, missed exam topics, and SM-2 card lapses.'
+                )}
               </p>
             </div>
             <button
@@ -550,21 +651,27 @@ export function ExamCenterView() {
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-primary text-on-primary text-xs font-semibold cursor-pointer whitespace-nowrap"
             >
               <Target className="w-3.5 h-3.5" />
-              <span>Drill Missed Items Now</span>
+              <span>{t('Luyện ngay các câu từng sai', 'Drill Missed Items Now')}</span>
             </button>
           </div>
 
           {weaknessItems.length === 0 ? (
             <div className="p-6 rounded-md bg-surface-container-low border border-outline-variant/15 text-xs text-on-surface-variant space-y-3">
               <p>
-                No weaknesses flagged yet — either you have achieved ≥70% across attempted lessons or you haven’t logged your first practice session yet.
+                {t(
+                  'Chưa có điểm yếu nào cần báo động — bạn đã đạt ≥70% ở các bài đã học hoặc chưa ghi nhận phiên luyện tập đầu tiên.',
+                  'No weaknesses flagged yet — either you have achieved ≥70% across attempted lessons or you haven’t logged your first practice session yet.'
+                )}
               </p>
               <button
                 type="button"
                 onClick={() => openMinnaLesson(activeLessonNumber, 'lesson')}
                 className="px-3.5 py-2 rounded-md bg-primary text-on-primary text-xs font-semibold cursor-pointer"
               >
-                Practice Lesson {String(activeLessonNumber).padStart(2, '0')}
+                {t(
+                  `Luyện Bài ${String(activeLessonNumber).padStart(2, '0')}`,
+                  `Practice Lesson ${String(activeLessonNumber).padStart(2, '0')}`
+                )}
               </button>
             </div>
           ) : (
@@ -583,7 +690,7 @@ export function ExamCenterView() {
                       item.priority === 1 ? 'text-primary' : 'text-secondary'
                     }`}
                   >
-                    PRIORITY {item.priority} · {item.tag}
+                    {t(`ƯU TIÊN ${item.priority}`, `PRIORITY ${item.priority}`)} · {item.tag}
                   </div>
                   <div className="text-sm font-serif font-bold text-on-surface">
                     {item.title}
@@ -612,18 +719,21 @@ export function ExamCenterView() {
       {tab === 'history' && (
         <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-6 space-y-4">
           <h2 className="font-serif text-xl font-bold text-on-surface">
-            Historical Exam Archive
+            {t('Lịch sử các lần thi đã lưu', 'Historical Exam Archive')}
           </h2>
           {examAttempts.length === 0 ? (
             <div className="p-5 rounded-md bg-surface-container-low border border-outline-variant/15 text-xs text-outline">
-              No exams recorded yet for this account. Launch a Dynamic Mock Exam or 5-Min Sprint in Mock Arena to save your first attempt.
+              {t(
+                'Tài khoản này chưa có bài thi nào được lưu. Hãy mở Đấu trường Thi và làm bài thử đầu tiên.',
+                'No exams recorded yet for this account. Launch a Dynamic Mock Exam or 5-Min Sprint in Mock Arena to save your first attempt.'
+              )}
             </div>
           ) : (
             <div className="space-y-2.5">
               {examAttempts.map((att) => {
                 const dateStr = att.createdAtMs
-                  ? new Date(att.createdAtMs).toLocaleString()
-                  : 'Just now';
+                  ? new Date(att.createdAtMs).toLocaleString(isVi ? 'vi-VN' : 'en-US')
+                  : t('Vừa xong', 'Just now');
                 const weakTopics = Object.entries(att.topicStats ?? {})
                   .filter(([, s]) => s.total > 0 && s.correct < s.total)
                   .map(([k, s]) => `${k} (${s.correct}/${s.total})`)
@@ -638,19 +748,23 @@ export function ExamCenterView() {
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-sm font-semibold text-on-surface">
                           JLPT {att.jlpt} ·{' '}
-                          {att.mode === 'mock' ? 'Dynamic Mock (30Q)' : '5-Min Sprint (10Q)'}
+                          {att.mode === 'mock'
+                            ? t('Đề thi thử (30 câu)', 'Dynamic Mock (30Q)')
+                            : t('Luyện nhanh 5p (10 câu)', '5-Min Sprint (10Q)')}
                         </span>
                         <span className="text-[11px] font-mono text-outline">
-                          {att.scope === 'studied-only' ? 'Studied Lessons' : 'All 25 N5'}
+                          {att.scope === 'studied-only'
+                            ? t('Chỉ bài đã học', 'Studied Lessons')
+                            : t('Đề toàn bộ N5 (25 bài)', 'All 25 N5')}
                         </span>
                       </div>
                       <div className="text-xs text-outline tabular-nums">
                         {dateStr} · {att.correctCount}/{att.totalQuestions} ({att.percentage}%) ·{' '}
-                        {formatTimer(att.durationSec)} elapsed
+                        {formatTimer(att.durationSec)} {t('đã làm', 'elapsed')}
                       </div>
                       {weakTopics.length > 0 && (
                         <div className="text-[11px] font-mono text-primary">
-                          Review: {weakTopics.join(' · ')}
+                          {t('Cần xem lại:', 'Review:')} {weakTopics.join(' · ')}
                         </div>
                       )}
                     </div>
@@ -663,7 +777,9 @@ export function ExamCenterView() {
                           att.scaledScore >= 80 ? 'text-tertiary' : 'text-secondary'
                         }`}
                       >
-                        {att.scaledScore >= 80 ? '✓ Passed (≥80)' : 'In Progress'}
+                        {att.scaledScore >= 80
+                          ? t('✓ Đạt chuẩn (≥80)', '✓ Passed (≥80)')
+                          : t('Đang tiến bộ', 'In Progress')}
                       </div>
                     </div>
                   </div>
@@ -683,7 +799,7 @@ export function ExamCenterView() {
                 <div className="flex items-center gap-2">
                   <Award className="w-4 h-4 text-primary" />
                   <h2 className="font-serif text-base font-bold text-on-surface">
-                    Dynamic N5 Exam Generator
+                    {t('Máy sinh đề JLPT N5 động', 'Dynamic N5 Exam Generator')}
                   </h2>
                 </div>
                 <span className="inline-flex items-center gap-1 font-mono text-xs font-bold text-primary tabular-nums">
@@ -710,7 +826,7 @@ export function ExamCenterView() {
                           : 'text-on-surface-variant hover:text-on-surface'
                       }`}
                     >
-                      {MODE_CONFIG[m].label}
+                      {isVi ? MODE_CONFIG[m].labelVi : MODE_CONFIG[m].labelEn}
                     </button>
                   ))}
                 </div>
@@ -718,8 +834,14 @@ export function ExamCenterView() {
                 <div className="grid grid-cols-2 gap-1.5 p-1 rounded-md bg-surface-container border border-on-surface/10">
                   {(
                     [
-                      { id: 'all-n5', label: 'All 25 N5 Lessons' },
-                      { id: 'studied-only', label: 'Studied Lessons Only' },
+                      {
+                        id: 'all-n5',
+                        label: t('Toàn bộ 25 bài N5', 'All 25 N5 Lessons'),
+                      },
+                      {
+                        id: 'studied-only',
+                        label: t('Chỉ bài đã học', 'Studied Lessons Only'),
+                      },
                     ] as const
                   ).map((s) => (
                     <button
@@ -743,7 +865,10 @@ export function ExamCenterView() {
 
                 <label className="flex items-center justify-between px-3 py-2 rounded-md bg-surface-container-low border border-outline-variant/15 text-xs cursor-pointer">
                   <span className="text-on-surface-variant">
-                    Prioritize previously missed items ({recentMissedIds.length})
+                    {t(
+                      `Ưu tiên câu từng làm sai (${recentMissedIds.length})`,
+                      `Prioritize previously missed items (${recentMissedIds.length})`
+                    )}
                   </span>
                   <input
                     type="checkbox"
@@ -760,9 +885,12 @@ export function ExamCenterView() {
               </div>
 
               <div className="text-[11px] font-mono text-outline tabular-nums">
-                Pool: {poolSize} N5 items across {coveredCount}{' '}
-                {coveredCount === 1 ? 'lesson' : 'lessons'} · Answered {currentAnsweredCount}/
-                {questions.length}
+                {t(
+                  `Kho đề: ${poolSize} câu từ ${coveredCount} bài · Đã trả lời ${currentAnsweredCount}/${questions.length}`,
+                  `Pool: ${poolSize} N5 items across ${coveredCount} ${
+                    coveredCount === 1 ? 'lesson' : 'lessons'
+                  } · Answered ${currentAnsweredCount}/${questions.length}`
+                )}
               </div>
 
               {!examRunning && !examDone && (
@@ -777,7 +905,12 @@ export function ExamCenterView() {
                   ) : (
                     <Play className="w-3.5 h-3.5 fill-current" />
                   )}
-                  <span>Start {MODE_CONFIG[mode].label}</span>
+                  <span>
+                    {t(
+                      `Bắt đầu ${MODE_CONFIG[mode].labelVi}`,
+                      `Start ${MODE_CONFIG[mode].labelEn}`
+                    )}
+                  </span>
                 </button>
               )}
 
@@ -787,7 +920,10 @@ export function ExamCenterView() {
                   onClick={() => finishAndGrade(false)}
                   className="w-full py-2.5 rounded-md bg-tertiary text-on-tertiary text-xs font-semibold hover:opacity-95 cursor-pointer"
                 >
-                  Submit &amp; Grade ({currentAnsweredCount}/{questions.length} Answered)
+                  {t(
+                    `Nộp bài & Chấm điểm (Đã làm ${currentAnsweredCount}/${questions.length})`,
+                    `Submit & Grade (${currentAnsweredCount}/${questions.length} Answered)`
+                  )}
                 </button>
               )}
 
@@ -795,7 +931,7 @@ export function ExamCenterView() {
                 <div className="space-y-3">
                   <div className="p-3.5 rounded-md bg-tertiary-fixed/35 border border-tertiary/25 text-xs space-y-1">
                     <div className="font-mono font-bold text-tertiary tabular-nums">
-                      Result: {currentCorrectCount} / {questions.length} (
+                      {t('Kết quả:', 'Result:')} {currentCorrectCount} / {questions.length} (
                       {questions.length > 0
                         ? Math.round((currentCorrectCount / questions.length) * 100)
                         : 0}
@@ -803,10 +939,13 @@ export function ExamCenterView() {
                       {questions.length > 0
                         ? Math.round((currentCorrectCount / questions.length) * 180)
                         : 0}
-                      /180 pts)
+                      /180 {t('điểm', 'pts')})
                     </div>
                     <div className="text-on-surface-variant">
-                      Click any question chip below to dissect explanations and pin misses to SM-2 SRS.
+                      {t(
+                        'Nhấn vào từng câu ở bên dưới để xem giải thích chi tiết và ghim câu sai vào thẻ SM-2.',
+                        'Click any question chip below to dissect explanations and pin misses to SM-2 SRS.'
+                      )}
                     </div>
                   </div>
                   <button
@@ -815,7 +954,12 @@ export function ExamCenterView() {
                     className="w-full py-2.5 rounded-md bg-primary text-on-primary text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
-                    <span>Generate New {MODE_CONFIG[mode].badge}</span>
+                    <span>
+                      {t(
+                        `Tạo đề mới (${MODE_CONFIG[mode].badgeVi})`,
+                        `Generate New ${MODE_CONFIG[mode].badgeEn}`
+                      )}
+                    </span>
                   </button>
                 </div>
               )}
@@ -825,10 +969,10 @@ export function ExamCenterView() {
             <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-5 space-y-3">
               <div className="flex items-center justify-between">
                 <h3 className="font-serif text-base font-bold text-on-surface">
-                  Question Navigator
+                  {t('Bản đồ câu hỏi', 'Question Navigator')}
                 </h3>
                 <span className="text-[11px] font-mono text-outline tabular-nums">
-                  {questions.length} Items
+                  {questions.length} {t('câu', 'Items')}
                 </span>
               </div>
               <div className="grid grid-cols-5 sm:grid-cols-6 gap-1.5">
@@ -883,7 +1027,9 @@ export function ExamCenterView() {
             {loadingExam || !activeQuestion ? (
               <div className="py-16 flex items-center justify-center gap-2 text-sm text-outline">
                 <Loader2 className="w-4 h-4 animate-spin text-primary" />
-                <span>Generating dynamic JLPT N5 exam set...</span>
+                <span>
+                  {t('Đang tạo bộ đề JLPT N5 động...', 'Generating dynamic JLPT N5 exam set...')}
+                </span>
               </div>
             ) : (
               <>
@@ -893,7 +1039,10 @@ export function ExamCenterView() {
                       {activeQuestion.sectionLabel}
                     </div>
                     <h2 className="font-serif text-xl font-bold text-on-surface mt-0.5 tabular-nums">
-                      Question #{activeIdx + 1} of {questions.length}
+                      {t(
+                        `Câu số #${activeIdx + 1} / ${questions.length}`,
+                        `Question #${activeIdx + 1} of ${questions.length}`
+                      )}
                     </h2>
                   </div>
                   <div className="flex items-center gap-2">
@@ -912,7 +1061,11 @@ export function ExamCenterView() {
                       }`}
                     >
                       <Flag className="w-3 h-3" />
-                      <span>{flaggedIds[activeQuestion.id] ? 'Flagged' : 'Flag'}</span>
+                      <span>
+                        {flaggedIds[activeQuestion.id]
+                          ? t('Đã gắn cờ', 'Flagged')
+                          : t('Gắn cờ', 'Flag')}
+                      </span>
                     </button>
                     {examDone && (
                       <span
@@ -923,8 +1076,8 @@ export function ExamCenterView() {
                         }`}
                       >
                         {answers[activeQuestion.id] === activeQuestion.correctIdx
-                          ? '✓ CORRECT'
-                          : '✕ REVIEW'}
+                          ? t('✓ ĐÚNG', '✓ CORRECT')
+                          : t('✕ XEM LẠI', '✕ REVIEW')}
                       </span>
                     )}
                   </div>
@@ -941,7 +1094,15 @@ export function ExamCenterView() {
 
                 {!examRunning && !examDone && (
                   <div className="p-3 rounded-md bg-primary-fixed/20 border border-primary/25 text-xs text-primary font-medium">
-                    Previewing generated item #{activeIdx + 1}. Click <strong>Start {MODE_CONFIG[mode].label}</strong> on the left to begin timed grading!
+                    {t('Đang xem trước câu ', 'Previewing generated item ')}#{activeIdx + 1}.{' '}
+                    {t('Nhấn ', 'Click ')}
+                    <strong>
+                      {t(
+                        `Bắt đầu ${MODE_CONFIG[mode].labelVi}`,
+                        `Start ${MODE_CONFIG[mode].labelEn}`
+                      )}
+                    </strong>{' '}
+                    {t('bên trái để tính giờ và chấm điểm!', 'on the left to begin timed grading!')}
                   </div>
                 )}
 
@@ -978,11 +1139,11 @@ export function ExamCenterView() {
                         <span className="font-serif text-sm font-bold">{optLabel}</span>
                         {examDone && isCorrect ? (
                           <span className="inline-flex items-center gap-1 text-xs font-bold text-tertiary shrink-0">
-                            <CheckCircle2 className="w-4 h-4" /> Correct
+                            <CheckCircle2 className="w-4 h-4" /> {t('Đáp án đúng', 'Correct')}
                           </span>
                         ) : examDone && userPicked ? (
                           <span className="inline-flex items-center gap-1 text-xs font-bold text-error shrink-0">
-                            <XCircle className="w-4 h-4" /> Your Pick
+                            <XCircle className="w-4 h-4" /> {t('Bạn chọn', 'Your Pick')}
                           </span>
                         ) : null}
                       </button>
@@ -997,7 +1158,7 @@ export function ExamCenterView() {
                     onClick={() => setActiveIdx((i) => Math.max(0, i - 1))}
                     className="px-3 py-1.5 rounded-md bg-surface-container-low border border-on-surface/10 text-xs font-semibold text-on-surface disabled:opacity-40 cursor-pointer"
                   >
-                    ← Prev Question
+                    {t('← Câu trước', '← Prev Question')}
                   </button>
                   <button
                     type="button"
@@ -1005,7 +1166,7 @@ export function ExamCenterView() {
                     onClick={() => setActiveIdx((i) => Math.min(questions.length - 1, i + 1))}
                     className="px-3 py-1.5 rounded-md bg-secondary text-on-secondary text-xs font-semibold disabled:opacity-40 cursor-pointer"
                   >
-                    Next Question →
+                    {t('Câu tiếp →', 'Next Question →')}
                   </button>
                 </div>
 
@@ -1033,7 +1194,7 @@ export function ExamCenterView() {
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-primary text-on-primary text-xs font-semibold cursor-pointer"
                       >
                         <Layers className="w-3.5 h-3.5" />
-                        <span>Add to SM-2 SRS</span>
+                        <span>{t('Thêm vào thẻ SM-2', 'Add to SM-2 SRS')}</span>
                       </button>
                       <button
                         type="button"
@@ -1044,7 +1205,10 @@ export function ExamCenterView() {
                         }
                         className="px-3 py-1.5 rounded-md bg-surface-container-lowest border border-on-surface/15 text-xs font-semibold text-on-surface cursor-pointer"
                       >
-                        Open Lesson {String(activeQuestion.lesson).padStart(2, '0')}
+                        {t(
+                          `Mở Bài ${String(activeQuestion.lesson).padStart(2, '0')}`,
+                          `Open Lesson ${String(activeQuestion.lesson).padStart(2, '0')}`
+                        )}
                       </button>
                     </div>
                   </div>
@@ -1057,4 +1221,3 @@ export function ExamCenterView() {
     </div>
   );
 }
-

@@ -17,12 +17,12 @@ import { KanjiVgSandbox } from '@/components/KanjiVgSandbox';
 type KanjiTab = 'minna' | 'dissection' | 'strokes' | 'lexicon' | 'matrix';
 
 const RADICALS = [
-  { glyph: '日', label: 'Sun / Day', kanjiChar: '時' },
-  { glyph: '馬', label: 'Horse', kanjiChar: '駅' },
-  { glyph: '食', label: 'Food / Eat', kanjiChar: '食' },
-  { glyph: '广', label: 'Shelter', kanjiChar: '店' },
-  { glyph: '行', label: 'Crossroads', kanjiChar: '行' },
-  { glyph: '人', label: 'Person', kanjiChar: '会' },
+  { glyph: '日', labelEn: 'Sun / Day', labelVi: 'Nhật / Mặt trời', kanjiChar: '時' },
+  { glyph: '馬', labelEn: 'Horse', labelVi: 'Mã / Ngựa', kanjiChar: '駅' },
+  { glyph: '食', labelEn: 'Food / Eat', labelVi: 'Thực / Ăn', kanjiChar: '食' },
+  { glyph: '广', labelEn: 'Shelter', labelVi: 'Nghiễm / Mái nhà', kanjiChar: '店' },
+  { glyph: '行', labelEn: 'Crossroads', labelVi: 'Hành / Đi', kanjiChar: '行' },
+  { glyph: '人', labelEn: 'Person', labelVi: 'Nhân / Người', kanjiChar: '会' },
 ];
 
 export function KanjiStudioView() {
@@ -34,8 +34,11 @@ export function KanjiStudioView() {
     bookmarkedKanji,
     toggleBookmarkKanji,
     addSrsCard,
+    uiLocale,
+    t,
   } = useKoto();
 
+  const isVi = uiLocale === 'vi';
   const { meta, pack, loading } = useMinnaLesson(activeLessonNumber);
 
   const [userTab, setUserTab] = useState<KanjiTab>('minna');
@@ -79,35 +82,38 @@ export function KanjiStudioView() {
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
           <div className="text-[11px] font-mono uppercase tracking-[0.14em] text-outline">
-            漢字インテリジェンス · Radical Dissection &amp; Calligraphy
+            {t(
+              '漢字インテリジェンス · Phân tích Bộ thủ & Thứ tự nét viết',
+              '漢字インテリジェンス · Radical Dissection & Calligraphy'
+            )}
           </div>
           <h1 className="font-serif text-3xl font-bold text-on-surface mt-1">
-            Kanji Intelligence Studio
+            {t('Xưởng Kanji & Luyện nét', 'Kanji Intelligence Studio')}
           </h1>
         </div>
 
         <div className="flex flex-wrap gap-1.5 p-1 rounded-md bg-surface-container border border-on-surface/10">
           {[
-            { id: 'minna' as const, label: 'Minna Lesson (L01–25)' },
-            { id: 'dissection' as const, label: 'Dissection' },
-            { id: 'strokes' as const, label: 'Stroke Sandbox' },
-            { id: 'lexicon' as const, label: 'Compounds' },
-            { id: 'matrix' as const, label: 'Core Matrix' },
-          ].map((tab) => (
+            { id: 'minna' as const, label: t('Bài Minna (L01–25)', 'Minna Lesson (L01–25)') },
+            { id: 'dissection' as const, label: t('Phân tích nét', 'Dissection') },
+            { id: 'strokes' as const, label: t('Tập viết nét', 'Stroke Sandbox') },
+            { id: 'lexicon' as const, label: t('Từ ghép', 'Compounds') },
+            { id: 'matrix' as const, label: t('Bảng tổng hợp', 'Core Matrix') },
+          ].map((tabItem) => (
             <button
-              key={tab.id}
+              key={tabItem.id}
               type="button"
               onClick={() => {
-                setUserTab(tab.id);
-                setOverriddenTabForChar(tab.id === 'minna' ? null : selectedKanjiChar);
+                setUserTab(tabItem.id);
+                setOverriddenTabForChar(tabItem.id === 'minna' ? null : selectedKanjiChar);
               }}
               className={`px-3 py-1.5 rounded-sm text-xs font-semibold transition-colors cursor-pointer border whitespace-nowrap ${
-                activeTab === tab.id
+                activeTab === tabItem.id
                   ? 'bg-surface-container-lowest text-primary border-on-surface/15'
                   : 'text-on-surface-variant hover:text-on-surface border-transparent'
               }`}
             >
-              {tab.label}
+              {tabItem.label}
             </button>
           ))}
         </div>
@@ -121,24 +127,35 @@ export function KanjiStudioView() {
           {meta.status === 'coming-soon' ? (
             <div className="bg-surface-container-lowest rounded-lg border border-secondary/30 p-8 text-center space-y-2">
               <div className="text-xs font-mono uppercase text-secondary font-bold">
-                Milestone 2 N4 Syllabus
+                {t('Giáo trình N4 · Chặng 2', 'Milestone 2 N4 Syllabus')}
               </div>
               <p className="text-sm text-on-surface-variant">
-                N4 Kanji decks for Lesson {meta.lessonNumber} will be loaded in Milestone 2. Switch to N5 Lessons 01–25 to study active lesson Kanji.
+                {t(
+                  `Bộ Kanji N4 cho Bài ${meta.lessonNumber} sẽ được cập nhật trong Chặng 2. Hãy chọn Bài 01–25 N5 ở trên để học đầy đủ 150 Kanji kèm KanjiVG.`,
+                  `N4 Kanji decks for Lesson ${meta.lessonNumber} will be loaded in Milestone 2. Switch to N5 Lessons 01–25 to study active lesson Kanji.`
+                )}
               </p>
             </div>
           ) : loading ? (
             <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-12 flex items-center justify-center gap-2 text-sm text-outline">
               <Loader2 className="w-4 h-4 animate-spin text-primary" />
-              <span>Loading Lesson {activeLessonNumber} Kanji...</span>
+              <span>
+                {t(
+                  `Đang tải Kanji Bài ${activeLessonNumber}...`,
+                  `Loading Lesson ${activeLessonNumber} Kanji...`
+                )}
+              </span>
             </div>
           ) : activeMinnaKanji ? (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-              {/* Left 4 Cols: 5 Lesson Kanji */}
+              {/* Left 4 Cols: Lesson Kanji List */}
               <div className="lg:col-span-4 space-y-4">
                 <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-4 space-y-3">
                   <div className="text-[10px] font-mono uppercase tracking-widest text-outline">
-                    Lesson {String(meta.lessonNumber).padStart(2, '0')} Kanji ({minnaKanjiList.length})
+                    {t(
+                      `Kanji Bài ${String(meta.lessonNumber).padStart(2, '0')} (${minnaKanjiList.length})`,
+                      `Lesson ${String(meta.lessonNumber).padStart(2, '0')} Kanji (${minnaKanjiList.length})`
+                    )}
                   </div>
                   <div className="space-y-2">
                     {minnaKanjiList.map((k) => {
@@ -165,13 +182,13 @@ export function KanjiStudioView() {
                           </div>
                           <div className="min-w-0 flex-1">
                             <div className="text-xs font-bold text-on-surface truncate">
-                              {k.meaning}
+                              {isVi ? k.meaningVi : k.meaning}
                             </div>
                             <div className="text-[11px] text-on-surface-variant truncate">
-                              {k.meaningVi}
+                              {isVi ? k.meaning : k.meaningVi}
                             </div>
                             <div className="text-[10px] font-mono text-outline mt-0.5">
-                              {k.strokes} strokes · {k.jlpt}
+                              {k.strokes} {t('nét', 'strokes')} · {k.jlpt}
                             </div>
                           </div>
                         </button>
@@ -198,15 +215,17 @@ export function KanjiStudioView() {
                           <span className="px-2 py-0.5 rounded-xs bg-primary-fixed text-primary font-bold">
                             {activeMinnaKanji.jlpt} · L{String(meta.lessonNumber).padStart(2, '0')}
                           </span>
-                          <span className="tabular-nums">{activeMinnaKanji.strokes} Strokes</span>
+                          <span className="tabular-nums">
+                            {activeMinnaKanji.strokes} {t('Nét', 'Strokes')}
+                          </span>
                           <span>·</span>
                           <span>{activeMinnaKanji.radical}</span>
                         </div>
                         <h2 className="font-serif text-2xl font-bold text-on-surface mt-1">
-                          {activeMinnaKanji.meaning}
+                          {isVi ? activeMinnaKanji.meaningVi : activeMinnaKanji.meaning}
                         </h2>
                         <div className="text-xs text-secondary font-medium mt-0.5">
-                          {activeMinnaKanji.meaningVi}
+                          {isVi ? activeMinnaKanji.meaning : activeMinnaKanji.meaningVi}
                         </div>
                       </div>
                     </div>
@@ -220,7 +239,7 @@ export function KanjiStudioView() {
                           )
                         }
                         className="p-2.5 rounded-md bg-surface-container-low hover:bg-surface-container text-secondary cursor-pointer"
-                        title="Speak reading"
+                        title={t('Nghe phát âm', 'Speak reading')}
                       >
                         <Volume2 className="w-4 h-4" />
                       </button>
@@ -232,7 +251,7 @@ export function KanjiStudioView() {
                             ? 'bg-primary-fixed/40 border-primary text-primary'
                             : 'bg-surface-container-low border-on-surface/10 text-outline'
                         }`}
-                        title="Bookmark Kanji"
+                        title={t('Đánh dấu Kanji', 'Bookmark Kanji')}
                       >
                         <Bookmark
                           className={`w-4 h-4 ${
@@ -247,7 +266,9 @@ export function KanjiStudioView() {
                             sourceId: `kanji_l${meta.lessonNumber}_${activeMinnaKanji.char}`,
                             front: activeMinnaKanji.char,
                             reading: `${activeMinnaKanji.onyomi} / ${activeMinnaKanji.kunyomi}`,
-                            meaning: `${activeMinnaKanji.meaning} · ${activeMinnaKanji.meaningVi}`,
+                            meaning: isVi
+                              ? `${activeMinnaKanji.meaningVi} · ${activeMinnaKanji.meaning}`
+                              : `${activeMinnaKanji.meaning} · ${activeMinnaKanji.meaningVi}`,
                             jlpt: activeMinnaKanji.jlpt,
                             context: activeMinnaKanji.mnemonic,
                             lesson: meta.lessonNumber,
@@ -257,7 +278,7 @@ export function KanjiStudioView() {
                         className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md bg-primary text-on-primary text-xs font-semibold cursor-pointer"
                       >
                         <Layers className="w-3.5 h-3.5" />
-                        <span>Add to SRS</span>
+                        <span>{t('Thêm vào SRS', 'Add to SRS')}</span>
                       </button>
                     </div>
                   </div>
@@ -265,7 +286,7 @@ export function KanjiStudioView() {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div className="p-4 rounded-md bg-primary-fixed/15 border border-primary/20 space-y-1">
                       <div className="text-[10px] font-mono uppercase text-primary font-bold">
-                        On-yomi (音読み)
+                        {t('Âm On (音読み)', 'On-yomi (音読み)')}
                       </div>
                       <div className="font-serif text-xl font-bold text-on-surface">
                         {activeMinnaKanji.onyomi}
@@ -273,7 +294,7 @@ export function KanjiStudioView() {
                     </div>
                     <div className="p-4 rounded-md bg-secondary-fixed/20 border border-secondary/20 space-y-1">
                       <div className="text-[10px] font-mono uppercase text-secondary font-bold">
-                        Kun-yomi (訓読み)
+                        {t('Âm Kun (訓読み)', 'Kun-yomi (訓読み)')}
                       </div>
                       <div className="font-serif text-xl font-bold text-on-surface">
                         {activeMinnaKanji.kunyomi}
@@ -282,7 +303,7 @@ export function KanjiStudioView() {
                   </div>
 
                   <div className="p-4 rounded-md bg-surface-container-low border border-outline-variant/15 text-xs text-on-surface-variant leading-relaxed">
-                    <strong className="text-on-surface">Mnemonic:</strong>{' '}
+                    <strong className="text-on-surface">{t('Mẹo ghi nhớ:', 'Mnemonic:')}</strong>{' '}
                     {activeMinnaKanji.mnemonic}
                   </div>
                 </div>
@@ -298,7 +319,7 @@ export function KanjiStudioView() {
                 <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-5 space-y-3">
                   <div className="flex items-center justify-between">
                     <h3 className="font-serif text-base font-bold text-on-surface">
-                      Compounds (熟語)
+                      {t('Từ ghép thường gặp (熟語)', 'Compounds (熟語)')}
                     </h3>
                     <Sparkles className="w-4 h-4 text-secondary" />
                   </div>
@@ -316,14 +337,16 @@ export function KanjiStudioView() {
                             <span className="text-xs text-outline">{comp.reading}</span>
                           </div>
                           <div className="text-xs text-on-surface-variant">
-                            {comp.meaning} · {comp.meaningVi}
+                            {isVi
+                              ? `${comp.meaningVi} · ${comp.meaning}`
+                              : `${comp.meaning} · ${comp.meaningVi}`}
                           </div>
                         </div>
                         <button
                           type="button"
                           onClick={() => speakJapanese(comp.word)}
                           className="p-2 rounded-md bg-surface-container-lowest text-secondary hover:text-primary cursor-pointer shrink-0"
-                          aria-label={`Listen to ${comp.word}`}
+                          aria-label={t(`Nghe từ ${comp.word}`, `Listen to ${comp.word}`)}
                         >
                           <Volume2 className="w-3.5 h-3.5" />
                         </button>
@@ -340,7 +363,7 @@ export function KanjiStudioView() {
           {/* Primary Radicals Ribbon */}
           <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-3.5 flex flex-wrap items-center gap-2">
             <span className="text-[10px] font-mono uppercase tracking-widest text-outline mr-2">
-              Primary Radicals:
+              {t('Bộ thủ cơ bản:', 'Primary Radicals:')}
             </span>
             {RADICALS.map((rad) => {
               const active = kanji.char === rad.kanjiChar;
@@ -356,7 +379,9 @@ export function KanjiStudioView() {
                   }`}
                 >
                   <span className="font-serif text-base font-bold">{rad.glyph}</span>
-                  <span className="text-[11px] text-outline">{rad.label}</span>
+                  <span className="text-[11px] text-outline">
+                    {isVi ? rad.labelVi : rad.labelEn}
+                  </span>
                 </button>
               );
             })}
@@ -389,7 +414,7 @@ export function KanjiStudioView() {
                       On: {k.onyomi.kana} · Kun: {k.kunyomi.kana}
                     </div>
                     <div className="text-[11px] font-mono text-secondary mt-1">
-                      {k.strokes} strokes · {k.radical} ({k.radicalMeaning})
+                      {k.strokes} {t('nét', 'strokes')} · {k.radical} ({k.radicalMeaning})
                     </div>
                   </div>
                 </button>
@@ -400,7 +425,10 @@ export function KanjiStudioView() {
               <aside className="lg:col-span-4 space-y-4">
                 <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-4 space-y-2.5">
                   <div className="text-[10px] font-mono uppercase tracking-widest text-outline px-1">
-                    Active Kanji Roster ({KANJI_ITEMS.length})
+                    {t(
+                      `Danh sách Kanji Cốt lõi (${KANJI_ITEMS.length})`,
+                      `Active Kanji Roster (${KANJI_ITEMS.length})`
+                    )}
                   </div>
                   <div className="grid grid-cols-3 gap-2">
                     {KANJI_ITEMS.map((k) => {
@@ -428,20 +456,26 @@ export function KanjiStudioView() {
 
                 <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-5 space-y-3">
                   <div className="text-[10px] font-mono uppercase tracking-widest text-outline">
-                    Script Evolutionary Lineage
+                    {t('Lịch sử biến đổi tự dạng', 'Script Evolutionary Lineage')}
                   </div>
                   <div className="grid grid-cols-3 gap-2 text-center">
                     <div className="p-3 rounded-md bg-surface-container-low">
                       <div className="font-serif text-2xl text-outline">{kanji.oracleChar}</div>
-                      <div className="text-[10px] text-outline mt-1">Oracle</div>
+                      <div className="text-[10px] text-outline mt-1">
+                        {t('Giáp cốt', 'Oracle')}
+                      </div>
                     </div>
                     <div className="p-3 rounded-md bg-surface-container-low">
                       <div className="font-serif text-2xl text-secondary">{kanji.sealChar}</div>
-                      <div className="text-[10px] text-outline mt-1">Seal Script</div>
+                      <div className="text-[10px] text-outline mt-1">
+                        {t('Triện thư', 'Seal Script')}
+                      </div>
                     </div>
                     <div className="p-3 rounded-md bg-primary-fixed/30 border border-primary/25">
                       <div className="font-serif text-2xl font-bold text-primary">{kanji.char}</div>
-                      <div className="text-[10px] text-primary font-semibold mt-1">Shinjitai</div>
+                      <div className="text-[10px] text-primary font-semibold mt-1">
+                        {t('Tân tự thể', 'Shinjitai')}
+                      </div>
                     </div>
                   </div>
                   <p className="text-xs text-on-surface-variant leading-relaxed">
@@ -451,22 +485,28 @@ export function KanjiStudioView() {
 
                 <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-5 space-y-3">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-semibold text-on-surface">Memory Stability</span>
+                    <span className="font-semibold text-on-surface">
+                      {t('Độ bền trí nhớ', 'Memory Stability')}
+                    </span>
                     <span className="font-mono font-bold text-tertiary tabular-nums">
-                      {kanji.stabilityDays} Days
+                      {kanji.stabilityDays} {t('Ngày', 'Days')}
                     </span>
                   </div>
                   <div className="grid grid-cols-2 gap-2 text-xs">
                     <div className="p-2.5 rounded-md bg-surface-container-low">
-                      <div className="text-[10px] text-outline">Recall Rate</div>
+                      <div className="text-[10px] text-outline">
+                        {t('Tỷ lệ nhớ', 'Recall Rate')}
+                      </div>
                       <div className="font-mono font-bold text-on-surface tabular-nums">
                         {kanji.recall}%
                       </div>
                     </div>
                     <div className="p-2.5 rounded-md bg-surface-container-low">
-                      <div className="text-[10px] text-outline">Next Eval</div>
+                      <div className="text-[10px] text-outline">
+                        {t('Ôn kế tiếp', 'Next Eval')}
+                      </div>
                       <div className="font-mono font-bold text-on-surface tabular-nums">
-                        In {kanji.nextEvalDays}d
+                        {t(`Sau ${kanji.nextEvalDays}n`, `In ${kanji.nextEvalDays}d`)}
                       </div>
                     </div>
                   </div>
@@ -487,7 +527,7 @@ export function KanjiStudioView() {
                     className="w-full py-2 rounded-md bg-surface-container-low hover:bg-surface-container text-xs font-semibold text-on-surface flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <Layers className="w-3.5 h-3.5 text-primary" />
-                    <span>Queue Kanji in SRS</span>
+                    <span>{t('Nạp Kanji vào thẻ SRS', 'Queue Kanji in SRS')}</span>
                   </button>
                 </div>
               </aside>
@@ -511,13 +551,15 @@ export function KanjiStudioView() {
                           </span>
                           <span>{kanji.grade}</span>
                           <span>·</span>
-                          <span className="tabular-nums">{kanji.strokes} Strokes</span>
+                          <span className="tabular-nums">
+                            {kanji.strokes} {t('Nét', 'Strokes')}
+                          </span>
                         </div>
                         <h2 className="font-serif text-2xl sm:text-3xl font-bold text-on-surface mt-1">
                           {kanji.meaning}
                         </h2>
                         <div className="text-xs text-on-surface-variant mt-1">
-                          Radical #{kanji.radicalNumber}:{' '}
+                          {t(`Bộ #${kanji.radicalNumber}:`, `Radical #${kanji.radicalNumber}:`)}{' '}
                           <span className="font-serif font-bold text-primary">{kanji.radical}</span>{' '}
                           ({kanji.radicalReading} · {kanji.radicalMeaning})
                         </div>
@@ -529,7 +571,7 @@ export function KanjiStudioView() {
                         type="button"
                         onClick={() => speakJapanese(kanji.compounds[0]?.word ?? kanji.char)}
                         className="p-2.5 rounded-md bg-surface-container-low hover:bg-surface-container text-secondary cursor-pointer"
-                        title="Speak reading"
+                        title={t('Nghe phát âm', 'Speak reading')}
                       >
                         <Volume2 className="w-4 h-4" />
                       </button>
@@ -541,7 +583,7 @@ export function KanjiStudioView() {
                             ? 'bg-primary-fixed/40 border-primary text-primary'
                             : 'bg-surface-container-low border-on-surface/10 text-outline'
                         }`}
-                        title="Bookmark Kanji"
+                        title={t('Đánh dấu Kanji', 'Bookmark Kanji')}
                       >
                         <Bookmark className={`w-4 h-4 ${isBookmarked ? 'fill-current' : ''}`} />
                       </button>
@@ -587,7 +629,9 @@ export function KanjiStudioView() {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div className="p-4 rounded-md bg-primary-fixed/20 border border-primary/20 space-y-2">
                       <div className="flex items-center justify-between text-[10px] font-mono uppercase">
-                        <span className="text-primary font-bold">On-yomi (音読み)</span>
+                        <span className="text-primary font-bold">
+                          {t('Âm On (音読み)', 'On-yomi (音読み)')}
+                        </span>
                         <span className="text-outline">{kanji.onyomi.note}</span>
                       </div>
                       <div className="font-serif text-2xl font-bold text-on-surface">
@@ -608,7 +652,9 @@ export function KanjiStudioView() {
 
                     <div className="p-4 rounded-md bg-secondary-fixed/25 border border-secondary/20 space-y-2">
                       <div className="flex items-center justify-between text-[10px] font-mono uppercase">
-                        <span className="text-secondary font-bold">Kun-yomi (訓読み)</span>
+                        <span className="text-secondary font-bold">
+                          {t('Âm Kun (訓読み)', 'Kun-yomi (訓読み)')}
+                        </span>
                         <span className="text-outline">{kanji.kunyomi.note}</span>
                       </div>
                       <div className="font-serif text-2xl font-bold text-on-surface">
@@ -637,7 +683,7 @@ export function KanjiStudioView() {
                 <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-5 space-y-3">
                   <div className="flex items-center justify-between">
                     <h3 className="font-serif text-base font-bold text-on-surface">
-                      Essential Compounds (熟語)
+                      {t('Từ ghép trọng tâm (熟語)', 'Essential Compounds (熟語)')}
                     </h3>
                     <Sparkles className="w-4 h-4 text-secondary" />
                   </div>
@@ -663,7 +709,7 @@ export function KanjiStudioView() {
                           type="button"
                           onClick={() => speakJapanese(comp.word)}
                           className="p-2 rounded-md bg-surface-container-lowest text-secondary hover:text-primary cursor-pointer shrink-0"
-                          aria-label={`Listen to ${comp.word}`}
+                          aria-label={t(`Nghe từ ${comp.word}`, `Listen to ${comp.word}`)}
                         >
                           <Volume2 className="w-3.5 h-3.5" />
                         </button>

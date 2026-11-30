@@ -33,6 +33,8 @@ export function LessonSwitcherBar({
     lessonStats,
     route,
     setRoute,
+    uiLocale,
+    t,
   } = useKoto();
 
   const meta = getLessonMeta(activeLessonNumber);
@@ -59,7 +61,7 @@ export function LessonSwitcherBar({
                   : 'text-on-surface-variant hover:text-on-surface'
               }`}
             >
-              N5 (L01–25)
+              {t('N5 (Bài 01–25)', 'N5 (L01–25)')}
             </button>
             <button
               type="button"
@@ -72,7 +74,7 @@ export function LessonSwitcherBar({
                   : 'text-on-surface-variant hover:text-on-surface'
               }`}
             >
-              N4 (L26–50)
+              {t('N4 (Bài 26–50)', 'N4 (L26–50)')}
             </button>
           </div>
 
@@ -81,23 +83,23 @@ export function LessonSwitcherBar({
               type="button"
               onClick={() => setActiveLessonNumber(Math.max(1, activeLessonNumber - 1))}
               disabled={activeLessonNumber <= 1}
-              aria-label="Previous Lesson"
+              aria-label={t('Bài trước', 'Previous Lesson')}
               className="p-1.5 rounded-md border border-on-surface/12 bg-surface-container-low hover:bg-surface-container disabled:opacity-40 cursor-pointer"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
 
             <select
-              aria-label="Select Minna no Nihongo Lesson"
+              aria-label={t('Chọn bài Minna no Nihongo', 'Select Minna no Nihongo Lesson')}
               value={activeLessonNumber}
               onChange={(e) => setActiveLessonNumber(Number(e.target.value))}
               className="px-3 py-1.5 rounded-md border border-on-surface/15 bg-surface-container-low text-xs font-medium text-on-surface focus:outline-none focus:border-primary cursor-pointer max-w-[260px] sm:max-w-[340px]"
             >
               {levelLessons.map((l) => (
                 <option key={l.lessonNumber} value={l.lessonNumber}>
-                  {`L${String(l.lessonNumber).padStart(2, '0')} · ${l.titleJp} (${l.titleEn})${
-                    l.status === 'coming-soon' ? ' [Preview]' : ''
-                  }`}
+                  {`${t('Bài ', 'L')}${String(l.lessonNumber).padStart(2, '0')} · ${l.titleJp} (${
+                    uiLocale === 'vi' ? l.titleVi : l.titleEn
+                  })${l.status === 'coming-soon' ? t(' [Xem trước]', ' [Preview]') : ''}`}
                 </option>
               ))}
             </select>
@@ -106,7 +108,7 @@ export function LessonSwitcherBar({
               type="button"
               onClick={() => setActiveLessonNumber(Math.min(50, activeLessonNumber + 1))}
               disabled={activeLessonNumber >= 50}
-              aria-label="Next Lesson"
+              aria-label={t('Bài tiếp theo', 'Next Lesson')}
               className="p-1.5 rounded-md border border-on-surface/12 bg-surface-container-low hover:bg-surface-container disabled:opacity-40 cursor-pointer"
             >
               <ChevronRight className="w-4 h-4" />
@@ -117,7 +119,7 @@ export function LessonSwitcherBar({
         {/* Lesson Status & Complete Toggle */}
         <div className="flex flex-wrap items-center justify-between lg:justify-end gap-2.5">
           <div className="text-xs text-outline font-mono tabular-nums">
-            Minna {meta.jlpt === 'N5' ? 'I' : 'II'} · Unit {String(meta.unitNumber).padStart(2, '0')} ·{' '}
+            Minna {meta.jlpt === 'N5' ? 'I' : 'II'} · {t('Chương', 'Unit')} {String(meta.unitNumber).padStart(2, '0')} ·{' '}
             <span className="text-on-surface font-semibold">{completedLessons.length}/25 N5</span>
           </div>
 
@@ -128,10 +130,17 @@ export function LessonSwitcherBar({
                   ? 'bg-primary-fixed/40 text-primary border-primary/30'
                   : 'bg-surface-container-low text-outline border-on-surface/10'
               }`}
-              title="Average across Drills, Grammar, Listening & Reading (≥70% for Mastered)"
+              title={t(
+                'Trung bình Bài tập, Ngữ pháp, Nghe & Đọc hiểu (≥70% để Đạt chuẩn)',
+                'Average across Drills, Grammar, Listening & Reading (≥70% for Mastered)'
+              )}
             >
               <Award className="w-3.5 h-3.5" />
-              <span>{isMastered ? `習得済み ${masteryScore}%` : `${masteryScore}% / 70%`}</span>
+              <span>
+                {isMastered
+                  ? `${t('Đạt chuẩn', 'Mastered')} 習得済み ${masteryScore}%`
+                  : `${masteryScore}% / 70%`}
+              </span>
             </span>
           )}
 
@@ -150,7 +159,7 @@ export function LessonSwitcherBar({
               ) : (
                 <Circle className="w-3.5 h-3.5" />
               )}
-              <span>{isCompleted ? 'Completed' : 'Mark Complete'}</span>
+              <span>{isCompleted ? t('Đã hoàn thành', 'Completed') : t('Đánh dấu xong', 'Mark Complete')}</span>
             </button>
           )}
         </div>
@@ -161,23 +170,25 @@ export function LessonSwitcherBar({
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <span className="font-mono font-bold text-primary">
-              LESSON {String(meta.lessonNumber).padStart(2, '0')}
+              {t('BÀI', 'LESSON')} {String(meta.lessonNumber).padStart(2, '0')}
             </span>
             <span className="text-outline">·</span>
             <span className="font-serif font-bold text-on-surface">{meta.titleJp}</span>
             <span className="text-outline hidden sm:inline">·</span>
-            <span className="text-on-surface-variant truncate">{meta.titleVi}</span>
+            <span className="text-on-surface-variant truncate">
+              {uiLocale === 'vi' ? meta.titleVi : meta.titleEn}
+            </span>
           </div>
         </div>
 
         {showSkillLinks && (
           <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
             {[
-              { r: 'lesson' as const, label: 'Exercises', icon: Sparkles },
-              { r: 'vocabulary-lab' as const, label: 'Vocab', icon: BookOpen },
-              { r: 'grammar-studio' as const, label: 'Grammar', icon: Layers },
-              { r: 'listening-and-shadowing' as const, label: 'Listening', icon: Headphones },
-              { r: 'reading-and-library' as const, label: 'Reading', icon: FileText },
+              { r: 'lesson' as const, label: t('Bài tập', 'Exercises'), icon: Sparkles },
+              { r: 'vocabulary-lab' as const, label: t('Từ vựng', 'Vocab'), icon: BookOpen },
+              { r: 'grammar-studio' as const, label: t('Ngữ pháp', 'Grammar'), icon: Layers },
+              { r: 'listening-and-shadowing' as const, label: t('Nghe', 'Listening'), icon: Headphones },
+              { r: 'reading-and-library' as const, label: t('Đọc', 'Reading'), icon: FileText },
             ].map((item) => {
               const Icon = item.icon;
               const isActive = route === item.r;

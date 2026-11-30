@@ -38,7 +38,10 @@ export function ListeningLabView() {
     activeDialogueTurn,
     lessonStats,
     recordLessonSkillProgress,
+    uiLocale,
+    t,
   } = useKoto();
+  const isVi = uiLocale === 'vi';
   const { meta, pack, loading } = useMinnaLesson(activeLessonNumber);
 
   const [source, setSource] = useState<ListeningSource>('minna');
@@ -63,7 +66,7 @@ export function ListeningLabView() {
   const activePlain =
     source === 'minna' && minnaSegment ? minnaSegment.plain : flagshipSegment.plain;
   const activeSpeaker =
-    source === 'minna' && minnaSegment ? minnaSegment.speaker : 'Commuter A';
+    source === 'minna' && minnaSegment ? minnaSegment.speaker : t('Hành khách A', 'Commuter A');
   const activeAudioUrl =
     source === 'minna' && minnaSegment ? minnaSegment.audioUrl : undefined;
   const activeTokens =
@@ -94,6 +97,7 @@ export function ListeningLabView() {
     targetJapanese: activePlain,
     jlptLevel: meta.jlpt,
     lessonNumber: source === 'minna' ? meta.lessonNumber : undefined,
+    uiLocale,
   });
 
   const handlePlaySegment = () => {
@@ -121,10 +125,13 @@ export function ListeningLabView() {
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
           <div className="text-[11px] font-mono uppercase tracking-[0.14em] text-outline">
-            聴解・シャドーイングラボ · Acoustic Immersion (MP3 + ja-JP Speech)
+            {t(
+              '聴解・シャドーイング · Nghe phân vai & Thu âm chấm phát âm',
+              '聴解・シャドーイングラボ · Acoustic Immersion (MP3 + ja-JP Speech)'
+            )}
           </div>
           <h1 className="font-serif text-3xl font-bold text-on-surface mt-1">
-            Listening &amp; Shadowing Lab
+            {t('Phòng Nghe & Nhại Âm (Shadowing)', 'Listening & Shadowing Lab')}
           </h1>
         </div>
 
@@ -146,7 +153,7 @@ export function ListeningLabView() {
                   : 'text-on-surface-variant border-transparent'
               }`}
             >
-              Minna Lesson (L01–25)
+              {t('Bài Minna (L01–25)', 'Minna Lesson (L01–25)')}
             </button>
             <button
               type="button"
@@ -164,16 +171,16 @@ export function ListeningLabView() {
                   : 'text-on-surface-variant border-transparent'
               }`}
             >
-              Flagship: Shinjuku
+              {t('Mẫu chuẩn: Ga Shinjuku', 'Flagship: Shinjuku')}
             </button>
           </div>
 
           <div className="flex flex-wrap gap-1 p-1 rounded-md bg-surface-container border border-on-surface/10">
             {[
-              { id: 'listen' as const, label: 'Listen First' },
-              { id: 'shadowing' as const, label: 'Shadowing' },
-              { id: 'dictation' as const, label: 'Dictation' },
-              { id: 'syntax' as const, label: 'Tokens' },
+              { id: 'listen' as const, label: t('Nghe hiểu', 'Listen First') },
+              { id: 'shadowing' as const, label: t('Nhại âm', 'Shadowing') },
+              { id: 'dictation' as const, label: t('Chép chính tả', 'Dictation') },
+              { id: 'syntax' as const, label: t('Tách từ', 'Tokens') },
             ].map((m) => (
               <button
                 key={m.id}
@@ -199,16 +206,24 @@ export function ListeningLabView() {
       {source === 'minna' && meta.status === 'coming-soon' ? (
         <div className="bg-surface-container-lowest rounded-lg border border-secondary/30 p-8 text-center space-y-2">
           <div className="text-xs font-mono uppercase text-secondary font-bold">
-            Milestone 2 N4 Audio
+            {t('Âm thanh N4 · Chặng 2', 'Milestone 2 N4 Audio')}
           </div>
           <p className="text-sm text-on-surface-variant">
-            Listening tracks for N4 Lesson {meta.lessonNumber} are scheduled for Milestone 2. Switch to N5 Lessons 01–25 or Flagship Track above.
+            {t(
+              `Bản nghe cho Bài ${meta.lessonNumber} (N4) dự kiến ra mắt trong Chặng 2. Hãy chọn Bài 01–25 N5 hoặc Mẫu ga Shinjuku ở trên.`,
+              `Listening tracks for N4 Lesson ${meta.lessonNumber} are scheduled for Milestone 2. Switch to N5 Lessons 01–25 or Flagship Track above.`
+            )}
           </p>
         </div>
       ) : source === 'minna' && loading ? (
         <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-12 flex items-center justify-center gap-2 text-sm text-outline">
           <Loader2 className="w-4 h-4 animate-spin text-primary" />
-          <span>Loading Lesson {activeLessonNumber} audio segments...</span>
+          <span>
+            {t(
+              `Đang tải đoạn hội thoại Bài ${activeLessonNumber}...`,
+              `Loading Lesson ${activeLessonNumber} audio segments...`
+            )}
+          </span>
         </div>
       ) : (
         <>
@@ -227,13 +242,13 @@ export function ListeningLabView() {
                 <div className="absolute inset-0 bg-gradient-to-t from-on-surface/75 via-on-surface/20 to-transparent flex flex-col justify-end p-4 text-on-primary">
                   <span className="text-[10px] font-mono uppercase tracking-widest opacity-85">
                     {source === 'minna'
-                      ? `Minna Lesson ${String(meta.lessonNumber).padStart(2, '0')} · ${meta.jlpt}`
-                      : 'Track 04 · JLPT N5 Audio'}
+                      ? `Minna ${t('Bài', 'Lesson')} ${String(meta.lessonNumber).padStart(2, '0')} · ${meta.jlpt}`
+                      : t('Bài nghe mẫu · JLPT N5', 'Track 04 · JLPT N5 Audio')}
                   </span>
                   <div className="font-serif text-lg font-bold">
                     {source === 'minna' && minnaSegment
                       ? minnaSegment.title
-                      : '朝の通勤 · Shinjuku Morning Commute'}
+                      : t('朝の通勤 · Đi làm sáng ở Shinjuku', '朝の通勤 · Shinjuku Morning Commute')}
                   </div>
                 </div>
               </div>
@@ -259,7 +274,7 @@ export function ListeningLabView() {
                                 : 'bg-surface-container-low text-on-surface-variant hover:bg-surface-container'
                             }`}
                           >
-                            Clip {i + 1} · {seg.speaker}
+                            {t(`Đoạn ${i + 1}`, `Clip ${i + 1}`)} · {seg.speaker}
                           </button>
                         ))
                       : LISTENING_SEGMENTS.map((seg, i) => (
@@ -278,7 +293,7 @@ export function ListeningLabView() {
                                 : 'bg-surface-container-low text-on-surface-variant hover:bg-surface-container'
                             }`}
                           >
-                            Seg {i + 1} · {seg.timeRange}
+                            {t(`Đoạn ${i + 1}`, `Seg ${i + 1}`)} · {seg.timeRange}
                           </button>
                         ))}
                   </div>
@@ -304,7 +319,7 @@ export function ListeningLabView() {
                       className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xs bg-surface-container-low text-[11px] font-medium text-on-surface-variant cursor-pointer"
                     >
                       {showEn ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
-                      <span>EN/VI</span>
+                      <span>VI/EN</span>
                     </button>
                   </div>
                 </div>
@@ -320,7 +335,11 @@ export function ListeningLabView() {
                           ? 'bg-error text-on-error'
                           : 'bg-primary text-on-primary hover:bg-primary-container'
                       }`}
-                      aria-label={speakingText ? 'Stop segment audio' : 'Play segment audio'}
+                      aria-label={
+                        speakingText
+                          ? t('Dừng phát', 'Stop segment audio')
+                          : t('Phát đoạn nghe', 'Play segment audio')
+                      }
                     >
                       {speakingText ? (
                         <Square className="w-4 h-4 fill-current" />
@@ -332,17 +351,23 @@ export function ListeningLabView() {
                       <div className="flex items-center justify-between text-xs font-mono text-outline tabular-nums">
                         <span>
                           {source === 'minna'
-                            ? `Clip ${safeMinnaIdx + 1} of ${minnaSegments.length}`
-                            : `Active Segment ${flagshipIdx + 1}`}
+                            ? t(
+                                `Đoạn ${safeMinnaIdx + 1} / ${minnaSegments.length}`,
+                                `Clip ${safeMinnaIdx + 1} of ${minnaSegments.length}`
+                              )
+                            : t(`Đoạn đang phát ${flagshipIdx + 1}`, `Active Segment ${flagshipIdx + 1}`)}
                           {kaiwaTurns.length > 1
-                            ? ` · ${kaiwaTurns.length} Kaiwa Turns (Pitch 0.9 / 1.15)`
+                            ? t(
+                                ` · ${kaiwaTurns.length} lượt thoại (Cao độ 0.9 / 1.15)`,
+                                ` · ${kaiwaTurns.length} Kaiwa Turns (Pitch 0.9 / 1.15)`
+                              )
                             : ''}
                         </span>
                         <span>
                           {activeAudioUrl
                             ? 'MP3 Audio'
                             : kaiwaTurns.length > 1
-                              ? 'Dual-Voice ja-JP'
+                              ? t('2 giọng ja-JP', 'Dual-Voice ja-JP')
                               : 'Web Speech ja-JP'}
                         </span>
                       </div>
@@ -384,7 +409,9 @@ export function ListeningLabView() {
                                   {turn.speaker} ({turn.role})
                                 </span>
                                 <span aria-hidden="true">·</span>
-                                <span>Pitch {turn.pitch}×</span>
+                                <span>
+                                  {t('Cao độ', 'Pitch')} {turn.pitch}×
+                                </span>
                               </div>
                               <div className="font-serif text-lg font-bold text-on-surface leading-relaxed">
                                 {turn.text}
@@ -394,7 +421,7 @@ export function ListeningLabView() {
                               type="button"
                               onClick={() => speakDialogue([turn], speed)}
                               className="p-2 rounded-md bg-surface-container-low text-secondary hover:text-primary shrink-0 cursor-pointer"
-                              aria-label={`Play ${turn.speaker} line`}
+                              aria-label={t(`Nghe lượt ${turn.speaker}`, `Play ${turn.speaker} line`)}
                             >
                               <Volume2 className="w-3.5 h-3.5" />
                             </button>
@@ -418,7 +445,9 @@ export function ListeningLabView() {
                   {showEn && (
                     <div className="text-xs text-on-surface-variant">
                       {source === 'minna' && minnaSegment
-                        ? `${minnaSegment.en} · ${minnaSegment.vi}`
+                        ? isVi
+                          ? `${minnaSegment.vi} · ${minnaSegment.en}`
+                          : `${minnaSegment.en} · ${minnaSegment.vi}`
                         : flagshipSegment.en}
                     </div>
                   )}
@@ -433,7 +462,7 @@ export function ListeningLabView() {
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2 text-xs font-mono font-bold text-primary">
                   <Headphones className="w-4 h-4" />
-                  <span>BLIND DICTATION VERIFICATION</span>
+                  <span>{t('NGHE CHÉP CHÍNH TẢ', 'BLIND DICTATION VERIFICATION')}</span>
                 </div>
                 <button
                   type="button"
@@ -441,11 +470,14 @@ export function ListeningLabView() {
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-secondary text-on-secondary text-xs font-semibold cursor-pointer"
                 >
                   <Volume2 className="w-3.5 h-3.5" />
-                  <span>Replay Track</span>
+                  <span>{t('Nghe lại đoạn', 'Replay Track')}</span>
                 </button>
               </div>
               <p className="text-xs text-on-surface-variant">
-                Type the Japanese sentence you heard (kana or kanji):
+                {t(
+                  'Gõ lại câu tiếng Nhật bạn vừa nghe (bằng kana hoặc kanji):',
+                  'Type the Japanese sentence you heard (kana or kanji):'
+                )}
               </p>
               <input
                 type="text"
@@ -454,7 +486,7 @@ export function ListeningLabView() {
                   setDictationInput(e.target.value);
                   setDictationChecked(null);
                 }}
-                placeholder={`e.g. ${activePlain}`}
+                placeholder={`${t('Ví dụ:', 'e.g.')} ${activePlain}`}
                 className="w-full px-4 py-3 rounded-md bg-surface-container-low border border-outline-variant/30 font-serif text-base outline-none focus:border-primary"
               />
               <div className="flex items-center gap-3">
@@ -463,14 +495,14 @@ export function ListeningLabView() {
                   onClick={checkDictation}
                   className="px-4 py-2 rounded-md bg-primary text-on-primary text-xs font-semibold cursor-pointer"
                 >
-                  Verify Transcription
+                  {t('Kiểm tra chính tả', 'Verify Transcription')}
                 </button>
                 <button
                   type="button"
                   onClick={() => setDictationInput(activePlain)}
                   className="px-3 py-2 rounded-md bg-surface-container-low text-xs font-medium text-on-surface-variant cursor-pointer"
                 >
-                  Fill Reference
+                  {t('Điền đáp án mẫu', 'Fill Reference')}
                 </button>
               </div>
               {dictationChecked !== null && (
@@ -488,8 +520,8 @@ export function ListeningLabView() {
                   )}
                   <span>
                     {dictationChecked
-                      ? `Exact transcription match: ${activePlain}`
-                      : `Target reference: ${activePlain}`}
+                      ? t(`Chính xác hoàn toàn: ${activePlain}`, `Exact transcription match: ${activePlain}`)
+                      : t(`Câu chuẩn là: ${activePlain}`, `Target reference: ${activePlain}`)}
                   </span>
                 </div>
               )}
@@ -501,9 +533,11 @@ export function ListeningLabView() {
                 <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-6 space-y-4">
                   <div className="flex items-center justify-between">
                     <h2 className="font-serif text-lg font-bold text-on-surface">
-                      Interactive Morphological Tokenization
+                      {t('Tách từ & Từ loại trong câu', 'Interactive Morphological Tokenization')}
                     </h2>
-                    <span className="text-[11px] text-outline">Click any token to inspect</span>
+                    <span className="text-[11px] text-outline">
+                      {t('Nhấn vào từng từ để xem nghĩa', 'Click any token to inspect')}
+                    </span>
                   </div>
 
                   <div className="flex flex-wrap gap-2">
@@ -557,7 +591,7 @@ export function ListeningLabView() {
                         type="button"
                         onClick={() => speakJapanese(activeToken.surface)}
                         className="p-2 rounded-md bg-surface-container-lowest text-secondary hover:text-primary cursor-pointer"
-                        aria-label="Speak token"
+                        aria-label={t('Nghe phát âm từ', 'Speak token')}
                       >
                         <Volume2 className="w-4 h-4" />
                       </button>
@@ -568,7 +602,7 @@ export function ListeningLabView() {
                 {/* Blind Comprehension Check */}
                 <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-6 space-y-3">
                   <span className="text-[10px] font-mono uppercase tracking-widest text-secondary font-bold">
-                    Blind Comprehension Check
+                    {t('Kiểm tra nghe hiểu', 'Blind Comprehension Check')}
                   </span>
                   {source === 'minna' && minnaSegment ? (
                     <>
@@ -619,7 +653,10 @@ export function ListeningLabView() {
                   ) : (
                     <>
                       <h3 className="font-serif text-base font-bold text-on-surface">
-                        Where does the commuter transfer to the Yamanote Line every morning?
+                        {t(
+                          'Mỗi sáng hành khách đổi sang tuyến Yamanote ở ga nào?',
+                          'Where does the commuter transfer to the Yamanote Line every morning?'
+                        )}
                       </h3>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                         {[
@@ -658,15 +695,18 @@ export function ListeningLabView() {
                 <div className="flex items-center justify-between gap-2">
                   <div>
                     <h3 className="font-serif text-lg font-bold text-on-surface">
-                      Pitch Contour &amp; Shadowing
+                      {t('Đồ thị Trọng âm & Nhại âm', 'Pitch Contour & Shadowing')}
                     </h3>
                     <p className="text-xs text-outline">
-                      Dynamic SVG mora contour · MediaRecorder + Gemini Audio
+                      {t(
+                        'Đường Pitch SVG tự động · Thu âm & Chấm AI Audio',
+                        'Dynamic SVG mora contour · MediaRecorder + Gemini Audio'
+                      )}
                     </p>
                   </div>
                   {shadowing.evaluation && (
                     <span className="text-xs font-mono text-tertiary font-bold tabular-nums shrink-0">
-                      {shadowing.evaluation.overallScore}% Overall
+                      {shadowing.evaluation.overallScore}% {t('Tổng', 'Overall')}
                     </span>
                   )}
                 </div>
@@ -678,7 +718,11 @@ export function ListeningLabView() {
                       key={`${item.phrase}-${idx}`}
                       nodes={item.nodes}
                       label={item.phrase}
-                      caption={idx === 0 ? 'Focus Phrase' : `Phrase ${idx + 1}`}
+                      caption={
+                        idx === 0
+                          ? t('Cụm trọng tâm', 'Focus Phrase')
+                          : t(`Cụm ${idx + 1}`, `Phrase ${idx + 1}`)
+                      }
                       compact
                     />
                   ))}
@@ -688,7 +732,7 @@ export function ListeningLabView() {
                 {shadowing.status === 'recording' && (
                   <div className="p-3 rounded-md bg-error-container/20 border border-error/25 space-y-2">
                     <div className="flex items-center justify-between text-[11px] font-mono text-error font-bold tabular-nums">
-                      <span>Recording Microphone...</span>
+                      <span>{t('Đang thu âm từ micro...', 'Recording Microphone...')}</span>
                       <span>00:{String(shadowing.durationSec).padStart(2, '0')} / 00:20</span>
                     </div>
                     <div className="flex items-end justify-between gap-1 h-8">
@@ -702,7 +746,7 @@ export function ListeningLabView() {
                     </div>
                     {shadowing.liveTranscript && (
                       <div className="text-xs font-serif text-on-surface">
-                        Heard: {shadowing.liveTranscript}
+                        {t('Nghe được:', 'Heard:')} {shadowing.liveTranscript}
                       </div>
                     )}
                   </div>
@@ -727,17 +771,22 @@ export function ListeningLabView() {
                     {shadowing.status === 'analyzing' ? (
                       <>
                         <Loader2 className="w-4 h-4 animate-spin" />
-                        <span>Analyzing Audio with AI Sensei...</span>
+                        <span>
+                          {t(
+                            'AI Sensei đang phân tích giọng...',
+                            'Analyzing Audio with AI Sensei...'
+                          )}
+                        </span>
                       </>
                     ) : shadowing.status === 'recording' ? (
                       <>
                         <Square className="w-3.5 h-3.5 fill-current" />
-                        <span>Stop &amp; Evaluate Pronunciation</span>
+                        <span>{t('Dừng & Chấm phát âm', 'Stop & Evaluate Pronunciation')}</span>
                       </>
                     ) : (
                       <>
                         <Mic className="w-4 h-4" />
-                        <span>Record Voice Shadowing</span>
+                        <span>{t('Thu âm nhại theo mẫu', 'Record Voice Shadowing')}</span>
                       </>
                     )}
                   </button>
@@ -747,8 +796,8 @@ export function ListeningLabView() {
                       type="button"
                       onClick={shadowing.resetTake}
                       className="p-3 rounded-md bg-surface-container-low border border-on-surface/10 text-outline hover:text-on-surface cursor-pointer"
-                      title="Clear recording"
-                      aria-label="Clear recording"
+                      title={t('Xóa bản thu', 'Clear recording')}
+                      aria-label={t('Xóa bản thu', 'Clear recording')}
                     >
                       <RotateCcw className="w-4 h-4" />
                     </button>
@@ -759,7 +808,7 @@ export function ListeningLabView() {
                 {shadowing.playbackUrl && (
                   <div className="p-3.5 rounded-md bg-surface-container-low border border-outline-variant/20 space-y-2.5">
                     <div className="text-[10px] font-mono uppercase tracking-wider text-outline font-bold">
-                      Side-by-Side Audio Comparison
+                      {t('Nghe đối chiếu giọng mẫu & giọng bạn', 'Side-by-Side Audio Comparison')}
                     </div>
                     <div className="grid grid-cols-2 gap-2">
                       <button
@@ -768,7 +817,7 @@ export function ListeningLabView() {
                         className="px-3 py-2 rounded-md bg-surface-container-lowest border border-on-surface/10 text-xs font-semibold text-secondary hover:border-primary/40 flex items-center justify-center gap-1.5 cursor-pointer"
                       >
                         <Volume2 className="w-3.5 h-3.5" />
-                        <span>Native Model</span>
+                        <span>{t('Giọng mẫu', 'Native Model')}</span>
                       </button>
                       <button
                         type="button"
@@ -776,7 +825,7 @@ export function ListeningLabView() {
                         className="px-3 py-2 rounded-md bg-primary-fixed/30 border border-primary/30 text-xs font-semibold text-primary hover:bg-primary-fixed/50 flex items-center justify-center gap-1.5 cursor-pointer"
                       >
                         <Play className="w-3.5 h-3.5 fill-current" />
-                        <span>My Recording</span>
+                        <span>{t('Giọng của tôi', 'My Recording')}</span>
                       </button>
                     </div>
                     <audio controls src={shadowing.playbackUrl} className="w-full h-8" />
@@ -798,8 +847,8 @@ export function ListeningLabView() {
                         <Sparkles className="w-3.5 h-3.5" />
                         <span>
                           {shadowing.evaluation.evaluationSource === 'gemini-audio'
-                            ? 'Gemini Multimodal Audio Critique'
-                            : 'Web Speech Transcript Check'}
+                            ? t('Nhận xét Gemini Multimodal Audio', 'Gemini Multimodal Audio Critique')
+                            : t('Đối chiếu Web Speech', 'Web Speech Transcript Check')}
                         </span>
                       </span>
                       <span className="font-mono font-bold text-primary tabular-nums">
@@ -809,19 +858,19 @@ export function ListeningLabView() {
 
                     <div className="grid grid-cols-3 gap-2 text-[11px] font-mono tabular-nums">
                       <div className="p-2 rounded-sm bg-surface-container-lowest border border-on-surface/10">
-                        <div className="text-[10px] text-outline">Mora</div>
+                        <div className="text-[10px] text-outline">{t('Nhịp Mora', 'Mora')}</div>
                         <div className="font-bold text-on-surface">
                           {shadowing.evaluation.moraAccuracyScore}%
                         </div>
                       </div>
                       <div className="p-2 rounded-sm bg-surface-container-lowest border border-on-surface/10">
-                        <div className="text-[10px] text-outline">Particles</div>
+                        <div className="text-[10px] text-outline">{t('Trợ từ', 'Particles')}</div>
                         <div className="font-bold text-on-surface">
                           {shadowing.evaluation.particleAccuracy}%
                         </div>
                       </div>
                       <div className="p-2 rounded-sm bg-surface-container-lowest border border-on-surface/10">
-                        <div className="text-[10px] text-outline">Intonation</div>
+                        <div className="text-[10px] text-outline">{t('Ngữ điệu', 'Intonation')}</div>
                         <div className="font-bold text-on-surface">
                           {shadowing.evaluation.intonationScore}%
                         </div>
@@ -830,7 +879,7 @@ export function ListeningLabView() {
 
                     <div>
                       <span className="text-[10px] font-mono uppercase text-outline">
-                        Heard Utterance:
+                        {t('Câu AI nghe được:', 'Heard Utterance:')}
                       </span>
                       <div className="font-serif text-sm font-bold text-on-surface mt-0.5">
                         {shadowing.evaluation.heardJapanese}
@@ -839,21 +888,22 @@ export function ListeningLabView() {
 
                     <div className="space-y-1 text-on-surface-variant leading-relaxed">
                       <p>
-                        <strong className="text-on-surface">Mora Rhythm:</strong>{' '}
+                        <strong className="text-on-surface">{t('Nhịp Mora:', 'Mora Rhythm:')}</strong>{' '}
                         {shadowing.evaluation.moraFeedback}
                       </p>
                       <p>
-                        <strong className="text-on-surface">Particles:</strong>{' '}
+                        <strong className="text-on-surface">{t('Trợ từ:', 'Particles:')}</strong>{' '}
                         {shadowing.evaluation.particleFeedback}
                       </p>
                       <p>
-                        <strong className="text-on-surface">Pitch &amp; Intonation:</strong>{' '}
+                        <strong className="text-on-surface">{t('Cao độ & Ngữ điệu:', 'Pitch & Intonation:')}</strong>{' '}
                         {shadowing.evaluation.intonationTip}
                       </p>
                     </div>
 
                     <div className="p-2.5 rounded-sm bg-tertiary-fixed/30 border border-tertiary/20 text-on-surface">
-                      <strong>Next Step:</strong> {shadowing.evaluation.modelTip}
+                      <strong>{t('Bước tiếp theo:', 'Next Step:')}</strong>{' '}
+                      {shadowing.evaluation.modelTip}
                     </div>
                   </div>
                 )}

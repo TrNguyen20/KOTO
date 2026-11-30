@@ -36,6 +36,8 @@ export function InteractiveLessonView() {
     updateLessonDraft,
     lessonStats,
     recordLessonSkillProgress,
+    uiLocale,
+    t,
   } = useKoto();
 
   const { meta, pack, loading } = useMinnaLesson(activeLessonNumber);
@@ -59,13 +61,13 @@ export function InteractiveLessonView() {
   const savedTileIds = lessonDraft[challenge.id];
   const placedTiles: (LessonTile | null)[] = challenge.slots.map((_, idx) => {
     const tileId = savedTileIds?.[idx];
-    return tileId ? challenge.tiles.find((t) => t.id === tileId) ?? null : null;
+    return tileId ? challenge.tiles.find((tile) => tile.id === tileId) ?? null : null;
   });
 
   const commitPlaced = (nextTiles: (LessonTile | null)[]) => {
     updateLessonDraft(
       challenge.id,
-      nextTiles.map((t) => t?.id ?? null)
+      nextTiles.map((tile) => tile?.id ?? null)
     );
   };
 
@@ -75,7 +77,7 @@ export function InteractiveLessonView() {
   };
 
   const handleTileClick = (tile: LessonTile) => {
-    const alreadyPlacedIdx = placedTiles.findIndex((t) => t?.id === tile.id);
+    const alreadyPlacedIdx = placedTiles.findIndex((item) => item?.id === tile.id);
     if (alreadyPlacedIdx !== -1) {
       const next = [...placedTiles];
       next[alreadyPlacedIdx] = null;
@@ -83,7 +85,7 @@ export function InteractiveLessonView() {
       setCheckState('idle');
       return;
     }
-    const emptyIdx = placedTiles.findIndex((t) => t === null);
+    const emptyIdx = placedTiles.findIndex((item) => item === null);
     if (emptyIdx === -1) return;
     const next = [...placedTiles];
     next[emptyIdx] = tile;
@@ -105,7 +107,7 @@ export function InteractiveLessonView() {
 
   const handleAutoAssemble = () => {
     const solution = challenge.slots.map(
-      (s) => challenge.tiles.find((t) => t.word === s.expectedWord) ?? null
+      (s) => challenge.tiles.find((tile) => tile.word === s.expectedWord) ?? null
     );
     commitPlaced(solution);
     setCheckState('correct');
@@ -115,13 +117,13 @@ export function InteractiveLessonView() {
       challengesTotal: challenges.length,
       drillsTotal: pack?.exercises.drills.length ?? 0,
     });
-    showToast('Syntactic alignment verified and synthesized.');
+    showToast(t('Đã lắp ghép chuẩn cú pháp và phát âm mẫu.', 'Syntactic alignment verified and synthesized.'));
   };
 
   const handleCheck = () => {
-    const allFilled = placedTiles.every((t) => t !== null);
+    const allFilled = placedTiles.every((item) => item !== null);
     if (!allFilled) {
-      showToast('Fill all syntactic slots before checking.');
+      showToast(t('Hãy điền đủ các ô cú pháp trước khi kiểm tra.', 'Fill all syntactic slots before checking.'));
       return;
     }
     const isMatch = challenge.slots.every(
@@ -135,9 +137,14 @@ export function InteractiveLessonView() {
         challengesTotal: challenges.length,
         drillsTotal: pack?.exercises.drills.length ?? 0,
       });
-      showToast('Exact syntactic assembly! +25 XP');
+      showToast(t('Ghép câu chính xác tuyệt đối! +25 XP', 'Exact syntactic assembly! +25 XP'));
     } else {
-      showToast('Review particle order or tense inflection and try again.');
+      showToast(
+        t(
+          'Hãy kiểm tra lại trật tự trợ từ hoặc chia thể động từ và thử lại.',
+          'Review particle order or tense inflection and try again.'
+        )
+      );
     }
   };
 
@@ -150,16 +157,17 @@ export function InteractiveLessonView() {
             type="button"
             onClick={() => setRoute('learning-path')}
             className="p-2 rounded-md bg-surface-container-low border border-on-surface/10 hover:bg-surface-container text-on-surface transition-colors cursor-pointer"
-            aria-label="Back to Learning Path"
+            aria-label={t('Quay lại Lộ trình học', 'Back to Learning Path')}
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
           <div>
             <div className="text-[11px] font-mono uppercase tracking-widest text-outline">
-              JLPT {meta.jlpt} · Unit {String(meta.unitNumber).padStart(2, '0')} · Minna Lesson {meta.lessonNumber}
+              JLPT {meta.jlpt} · {t('Chương', 'Unit')} {String(meta.unitNumber).padStart(2, '0')} ·{' '}
+              {t('Bài Minna', 'Minna Lesson')} {meta.lessonNumber}
             </div>
             <h1 className="font-serif text-xl sm:text-2xl font-bold text-on-surface">
-              {meta.titleJp} — {meta.titleEn}
+              {meta.titleJp} — {uiLocale === 'vi' ? meta.titleVi : meta.titleEn}
             </h1>
           </div>
         </div>
@@ -179,8 +187,11 @@ export function InteractiveLessonView() {
           <CheckCircle2 className="w-3.5 h-3.5" />
           <span>
             {activeLessonNumber < 25
-              ? `Complete & Next (L${String(activeLessonNumber + 1).padStart(2, '0')})`
-              : 'Complete Lesson 25'}
+              ? t(
+                  `Hoàn thành & Sang Bài ${String(activeLessonNumber + 1).padStart(2, '0')}`,
+                  `Complete & Next (L${String(activeLessonNumber + 1).padStart(2, '0')})`
+                )
+              : t('Hoàn thành Bài 25', 'Complete Lesson 25')}
           </span>
         </button>
       </div>
@@ -193,17 +204,25 @@ export function InteractiveLessonView() {
         <div className="bg-surface-container-lowest rounded-lg border border-secondary/30 p-8 space-y-5">
           <div className="flex items-center gap-2 text-xs font-mono font-bold text-secondary uppercase">
             <Lock className="w-4 h-4" />
-            <span>Milestone 2 Syllabus Preview · Minna no Nihongo II (N4)</span>
+            <span>
+              {t(
+                'Xem trước Giai đoạn 2 · Minna no Nihongo II (N4)',
+                'Milestone 2 Syllabus Preview · Minna no Nihongo II (N4)'
+              )}
+            </span>
           </div>
           <div className="space-y-1.5">
             <h2 className="font-serif text-2xl font-bold text-on-surface">
-              Lesson {meta.lessonNumber}: {meta.titleJp} ({meta.titleEn})
+              {t('Bài', 'Lesson')} {meta.lessonNumber}: {meta.titleJp} (
+              {uiLocale === 'vi' ? meta.titleVi : meta.titleEn})
             </h2>
-            <p className="text-sm text-on-surface-variant">{meta.titleVi}</p>
+            <p className="text-sm text-on-surface-variant">
+              {uiLocale === 'vi' ? meta.titleEn : meta.titleVi}
+            </p>
           </div>
           <div className="space-y-2">
             <div className="text-xs font-mono uppercase text-outline">
-              Target Grammar Blueprints
+              {t('Mẫu ngữ pháp trọng tâm', 'Target Grammar Blueprints')}
             </div>
             <div className="flex flex-wrap gap-2">
               {meta.grammarSummary.map((g, i) => (
@@ -217,21 +236,26 @@ export function InteractiveLessonView() {
             </div>
           </div>
           <p className="text-xs text-outline leading-relaxed max-w-2xl">
-            Full 6-skill N4 study packs (Lessons 26–50) will be loaded in Milestone 2. All 25 N5 lessons (Minna I) are live and ready right now.
+            {t(
+              'Bộ học liệu 6 kỹ năng đầy đủ cho N4 (Bài 26–50) sẽ được mở rộng ở Giai đoạn 2. Hiện toàn bộ 25 bài N5 (Minna I) đều đã hoạt động đầy đủ.',
+              'Full 6-skill N4 study packs (Lessons 26–50) will be loaded in Milestone 2. All 25 N5 lessons (Minna I) are live and ready right now.'
+            )}
           </p>
           <button
             type="button"
             onClick={() => setActiveLessonNumber(1)}
             className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-primary text-on-primary text-xs font-semibold cursor-pointer"
           >
-            <span>Return to N5 Lesson 01</span>
+            <span>{t('Quay lại N5 Bài 01', 'Return to N5 Lesson 01')}</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>
       ) : loading ? (
         <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-12 flex items-center justify-center gap-2 text-sm text-outline">
           <Loader2 className="w-4 h-4 animate-spin text-primary" />
-          <span>Loading Lesson {activeLessonNumber} study pack...</span>
+          <span>
+            {t(`Đang tải dữ liệu Bài ${activeLessonNumber}...`, `Loading Lesson ${activeLessonNumber} study pack...`)}
+          </span>
         </div>
       ) : (
         <>
@@ -254,13 +278,13 @@ export function InteractiveLessonView() {
               ))}
             </div>
             <span className="text-xs font-mono text-outline">
-              Venue: {challenge.venue}
+              {t('Bối cảnh:', 'Venue:')} {challenge.venue}
             </span>
           </div>
 
           {/* Main 12-Column Interactive Studio */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            {/* Left 8 Cols: Syntactic Assembly & Acoustic Shadowing & Multiple Choice Drills */}
+            {/* Left 8 Cols */}
             <div className="lg:col-span-8 space-y-5">
               {/* Prompt & Slots Card */}
               <div className="bg-surface-container-lowest rounded-lg border border-on-surface/12 p-6 space-y-5">
@@ -279,8 +303,10 @@ export function InteractiveLessonView() {
                 {/* Syntactic Assembly Track */}
                 <div className="p-4 sm:p-5 rounded-md bg-surface-container-low border border-on-surface/10 space-y-3">
                   <div className="flex items-center justify-between text-[11px] font-mono uppercase tracking-wider text-outline">
-                    <span>Syntactic Assembly Track</span>
-                    <span>Click tiles below to populate slots (auto-saved)</span>
+                    <span>{t('Thanh lắp ghép cú pháp', 'Syntactic Assembly Track')}</span>
+                    <span>
+                      {t('Bấm thẻ từ bên dưới để điền (tự động lưu)', 'Click tiles below to populate slots (auto-saved)')}
+                    </span>
                   </div>
 
                   <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
@@ -315,7 +341,9 @@ export function InteractiveLessonView() {
                               </span>
                             </>
                           ) : (
-                            <span className="text-xs font-mono opacity-60">[ empty ]</span>
+                            <span className="text-xs font-mono opacity-60">
+                              {t('[ trống ]', '[ empty ]')}
+                            </span>
                           )}
                         </button>
                       );
@@ -325,7 +353,7 @@ export function InteractiveLessonView() {
                   {/* Word Bank */}
                   <div className="pt-3 border-t border-on-surface/10">
                     <div className="text-[10px] font-mono uppercase tracking-wider text-outline mb-2">
-                      Lexical &amp; Particle Tile Bank
+                      {t('Kho mảnh ghép Từ vựng & Trợ từ', 'Lexical & Particle Tile Bank')}
                     </div>
                     <div className="flex flex-wrap gap-2">
                       {challenge.tiles.map((tile) => {
@@ -367,7 +395,7 @@ export function InteractiveLessonView() {
                       className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md bg-surface-container-low border border-on-surface/10 hover:bg-surface-container text-xs font-semibold text-on-surface-variant cursor-pointer"
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
-                      <span>Reset</span>
+                      <span>{t('Làm lại', 'Reset')}</span>
                     </button>
                     <button
                       type="button"
@@ -375,7 +403,7 @@ export function InteractiveLessonView() {
                       className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md bg-surface-container-low border border-on-surface/10 hover:bg-surface-container text-xs font-semibold text-secondary cursor-pointer"
                     >
                       <Sparkles className="w-3.5 h-3.5" />
-                      <span>Reveal Solution</span>
+                      <span>{t('Xem đáp án', 'Reveal Solution')}</span>
                     </button>
                   </div>
 
@@ -385,7 +413,7 @@ export function InteractiveLessonView() {
                     className="inline-flex items-center gap-2 px-5 py-2.5 rounded-md bg-primary text-on-primary text-xs sm:text-sm font-semibold hover:bg-primary-container transition-colors cursor-pointer"
                   >
                     <Play className="w-4 h-4 fill-current" />
-                    <span>Check &amp; Synthesize</span>
+                    <span>{t('Kiểm tra & Đọc mẫu', 'Check & Synthesize')}</span>
                   </button>
                 </div>
 
@@ -399,8 +427,14 @@ export function InteractiveLessonView() {
                   >
                     <div className="font-bold">
                       {checkState === 'correct'
-                        ? '✓ Verified: Syntactic Alignment & Politeness Register Match'
-                        : '✕ Particle or Tense Mismatch — Inspect red slots above'}
+                        ? t(
+                            '✓ Chính xác: Trật tự cú pháp và sắc thái lịch sự chuẩn',
+                            '✓ Verified: Syntactic Alignment & Politeness Register Match'
+                          )
+                        : t(
+                            '✕ Sai trợ từ hoặc trật tự — Hãy xem lại các ô màu đỏ',
+                            '✕ Particle or Tense Mismatch — Inspect red slots above'
+                          )}
                     </div>
                     <div className="font-serif text-base font-bold text-on-surface">
                       {challenge.fullJapanese}
@@ -415,10 +449,13 @@ export function InteractiveLessonView() {
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <h3 className="font-serif text-lg font-bold text-on-surface">
-                      Acoustic Shadowing &amp; Pitch Contour
+                      {t('Nhại âm & Đường cao độ Pitch', 'Acoustic Shadowing & Pitch Contour')}
                     </h3>
                     <p className="text-xs text-outline">
-                      Listen to native mora rhythm and shadow aloud at normal or slow cadence
+                      {t(
+                        'Nghe nhịp mora bản xứ và đọc đuổi theo ở tốc độ chuẩn hoặc chậm',
+                        'Listen to native mora rhythm and shadow aloud at normal or slow cadence'
+                      )}
                     </p>
                   </div>
 
@@ -443,7 +480,7 @@ export function InteractiveLessonView() {
                       className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container cursor-pointer"
                     >
                       <Volume2 className="w-3.5 h-3.5" />
-                      <span>Play Native</span>
+                      <span>{t('Nghe mẫu', 'Play Native')}</span>
                     </button>
                   </div>
                 </div>
@@ -477,15 +514,18 @@ export function InteractiveLessonView() {
                 </div>
               </div>
 
-              {/* Lesson Practice Drills (Multiple-Choice Check) */}
+              {/* Lesson Practice Drills */}
               {pack && pack.exercises.drills.length > 0 && (
                 <div className="bg-surface-container-lowest rounded-lg border border-on-surface/12 p-6 space-y-4">
                   <div>
                     <span className="text-[10px] font-mono uppercase tracking-widest text-secondary font-bold">
-                      Lesson {meta.lessonNumber} Checkpoint · 練習問題
+                      {t(`Kiểm tra Bài ${meta.lessonNumber}`, `Lesson ${meta.lessonNumber} Checkpoint`)} · 練習問題
                     </span>
                     <h3 className="font-serif text-lg font-bold text-on-surface mt-0.5">
-                      Quick Grammar &amp; Particle Drills ({pack.exercises.drills.length})
+                      {t(
+                        `Bài tập trắc nghiệm Ngữ pháp & Trợ từ (${pack.exercises.drills.length})`,
+                        `Quick Grammar & Particle Drills (${pack.exercises.drills.length})`
+                      )}
                     </h3>
                   </div>
 
@@ -501,7 +541,7 @@ export function InteractiveLessonView() {
                           className="p-4 rounded-md bg-surface-container-low border border-on-surface/10 space-y-3"
                         >
                           <div className="text-xs font-mono text-outline">
-                            Drill {qi + 1} of {pack.exercises.drills.length}
+                            {t(`Câu ${qi + 1} / ${pack.exercises.drills.length}`, `Drill ${qi + 1} of ${pack.exercises.drills.length}`)}
                           </div>
                           <div className="font-serif text-base font-bold text-on-surface">
                             {q.prompt}
@@ -564,7 +604,7 @@ export function InteractiveLessonView() {
               )}
             </div>
 
-            {/* Right 4 Cols: Lesson Summary & Grammar Context */}
+            {/* Right 4 Cols */}
             <aside className="lg:col-span-4 space-y-5">
               <div className="bg-surface-container-lowest rounded-lg border border-on-surface/12 overflow-hidden">
                 <div className="relative h-40 w-full bg-surface-container">
@@ -582,7 +622,7 @@ export function InteractiveLessonView() {
                     {meta.topicTag}
                   </span>
                   <h3 className="font-serif text-lg font-bold text-on-surface">
-                    {meta.titleVi}
+                    {uiLocale === 'vi' ? meta.titleVi : meta.titleEn}
                   </h3>
                   <div className="flex flex-wrap gap-1.5 pt-1">
                     {meta.grammarSummary.map((g, i) => (
@@ -600,18 +640,19 @@ export function InteractiveLessonView() {
               {pack && pack.grammar[0] && (
                 <div className="bg-surface-container-lowest rounded-lg border border-on-surface/12 p-5 space-y-3">
                   <h3 className="font-serif text-base font-bold text-on-surface">
-                    Key Pattern Highlight
+                    {t('Mẫu câu trọng tâm', 'Key Pattern Highlight')}
                   </h3>
                   <div className="p-3 rounded-md bg-primary-fixed/20 border border-primary/20 text-xs space-y-1">
                     <div className="font-semibold text-primary">
                       {pack.grammar[0].patternFormula}
                     </div>
                     <p className="text-on-surface-variant leading-relaxed">
-                      {pack.grammar[0].summaryVi}
+                      {uiLocale === 'vi' ? pack.grammar[0].summaryVi : pack.grammar[0].summaryEn}
                     </p>
                   </div>
                   <div className="p-3 rounded-md bg-surface-container-low border border-on-surface/10 text-xs text-on-surface-variant">
-                    <strong className="text-on-surface">Mnemonic:</strong> {pack.grammar[0].mnemonic}
+                    <strong className="text-on-surface">{t('Mẹo nhớ:', 'Mnemonic:')}</strong>{' '}
+                    {pack.grammar[0].mnemonic}
                   </div>
                 </div>
               )}
@@ -625,14 +666,14 @@ export function InteractiveLessonView() {
                         mastery.mastered ? 'text-tertiary' : 'text-primary'
                       }`}
                     />
-                    <span>Mastery Gate (≥70%)</span>
+                    <span>{t('Ngưỡng Đạt chuẩn (≥70%)', 'Mastery Gate (≥70%)')}</span>
                   </div>
                   <span
                     className={`text-xs font-mono font-bold tabular-nums ${
                       mastery.mastered ? 'text-tertiary' : 'text-primary'
                     }`}
                   >
-                    {mastery.mastered ? '習得済み Mastered' : `${mastery.overallScore}%`}
+                    {mastery.mastered ? t('習得済み Đạt chuẩn', '習得済み Mastered') : `${mastery.overallScore}%`}
                   </span>
                 </div>
 
@@ -647,7 +688,7 @@ export function InteractiveLessonView() {
 
                 <div className="grid grid-cols-2 gap-2 text-[11px] font-mono tabular-nums">
                   <div className="p-2 rounded-sm bg-surface-container-low flex justify-between">
-                    <span className="text-outline">Drills</span>
+                    <span className="text-outline">{t('Bài tập', 'Drills')}</span>
                     <span className="font-bold text-on-surface">{mastery.drillsPct}%</span>
                   </div>
                   <button
@@ -655,7 +696,7 @@ export function InteractiveLessonView() {
                     onClick={() => setRoute('grammar-studio')}
                     className="p-2 rounded-sm bg-surface-container-low hover:bg-surface-container flex justify-between cursor-pointer"
                   >
-                    <span className="text-outline">Grammar</span>
+                    <span className="text-outline">{t('Ngữ pháp', 'Grammar')}</span>
                     <span className="font-bold text-on-surface">{mastery.grammarPct}%</span>
                   </button>
                   <button
@@ -663,7 +704,7 @@ export function InteractiveLessonView() {
                     onClick={() => setRoute('listening-and-shadowing')}
                     className="p-2 rounded-sm bg-surface-container-low hover:bg-surface-container flex justify-between cursor-pointer"
                   >
-                    <span className="text-outline">Listening</span>
+                    <span className="text-outline">{t('Nghe', 'Listening')}</span>
                     <span className="font-bold text-on-surface">{mastery.listeningPct}%</span>
                   </button>
                   <button
@@ -671,7 +712,7 @@ export function InteractiveLessonView() {
                     onClick={() => setRoute('reading-and-library')}
                     className="p-2 rounded-sm bg-surface-container-low hover:bg-surface-container flex justify-between cursor-pointer"
                   >
-                    <span className="text-outline">Reading</span>
+                    <span className="text-outline">{t('Đọc hiểu', 'Reading')}</span>
                     <span className="font-bold text-on-surface">{mastery.readingPct}%</span>
                   </button>
                 </div>
@@ -682,7 +723,12 @@ export function InteractiveLessonView() {
                 onClick={() => setRoute('ai-sensei-tutor')}
                 className="w-full py-2.5 rounded-md bg-secondary text-on-secondary text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer"
               >
-                <span>Practice Lesson {meta.lessonNumber} with AI Sensei</span>
+                <span>
+                  {t(
+                    `Thực hành Bài ${meta.lessonNumber} với AI Sensei`,
+                    `Practice Lesson ${meta.lessonNumber} with AI Sensei`
+                  )}
+                </span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </aside>

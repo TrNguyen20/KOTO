@@ -95,6 +95,8 @@ export function AdminSheetsView() {
     signInWithGoogle,
     setRoute,
     showToast,
+    t: tr,
+    uiLocale,
   } = useKoto();
 
   const [users, setUsers] = useState<AdminUserRow[]>([]);
@@ -136,11 +138,15 @@ export function AdminSheetsView() {
         setSheetUrlInput(config.spreadsheetUrl);
       }
     } catch (err) {
-      setErrorBanner(err instanceof Error ? err.message : 'Unable to load admin console.');
+      setErrorBanner(
+        err instanceof Error
+          ? err.message
+          : tr('Không thể tải bảng quản trị.', 'Unable to load admin console.')
+      );
     } finally {
       setLoadingData(false);
     }
-  }, [isAdmin]);
+  }, [isAdmin, tr]);
 
   useEffect(() => {
     if (!isAdmin) return;
@@ -154,12 +160,15 @@ export function AdminSheetsView() {
     const t = getAccessToken();
     if (!t) {
       setErrorBanner(
-        'Google Drive & Sheets session token is not active in memory. Click "Re-authorize Google Sheets Session" first.'
+        tr(
+          'Token phiên Google Drive & Sheets chưa kích hoạt trong bộ nhớ. Hãy bấm "Cấp lại quyền Google Sheets" trước.',
+          'Google Drive & Sheets session token is not active in memory. Click "Re-authorize Google Sheets Session" first.'
+        )
       );
       return null;
     }
     return t;
-  }, []);
+  }, [tr]);
 
   const filteredUsers = useMemo(() => {
     const q = userSearch.trim().toLowerCase();
@@ -229,7 +238,9 @@ export function AdminSheetsView() {
         setSheetConfig(nextConfig);
         setSheetUrlInput(meta.spreadsheetUrl);
         setShowDrivePicker(false);
-        showToast(`Connected Google Sheet: ${meta.title}`);
+        showToast(
+          tr(`Đã kết nối Google Sheet: ${meta.title}`, `Connected Google Sheet: ${meta.title}`)
+        );
       }
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : 'Failed to inspect Google Sheet.');
@@ -266,7 +277,12 @@ export function AdminSheetsView() {
     try {
       const diffs = await pullUsersFromGoogleSheets(t, sheetConfig.spreadsheetId, users);
       if (diffs.length === 0) {
-        showToast('Users tab in Google Sheets already matches Firestore.');
+        showToast(
+          tr(
+            'Tab Users trên Google Sheets đã khớp hoàn toàn với Firestore.',
+            'Users tab in Google Sheets already matches Firestore.'
+          )
+        );
       } else {
         setConfirmModal({
           type: 'pull-users',
@@ -446,17 +462,20 @@ export function AdminSheetsView() {
       <div className="max-w-lg mx-auto bg-surface-container-lowest rounded-lg border border-on-surface/15 p-8 text-center space-y-4">
         <Shield className="w-8 h-8 text-primary mx-auto" />
         <h1 className="font-serif text-2xl font-bold text-on-surface">
-          Administrator Access Required
+          {tr('Yêu cầu quyền Quản trị viên', 'Administrator Access Required')}
         </h1>
         <p className="text-xs text-on-surface-variant">
-          Only active system administrators can manage registered learners and Google Sheets backend synchronization.
+          {tr(
+            'Chỉ quản trị viên đang hoạt động mới có quyền duyệt học viên và đồng bộ Google Sheets.',
+            'Only active system administrators can manage registered learners and Google Sheets backend synchronization.'
+          )}
         </p>
         <button
           type="button"
           onClick={() => setRoute('dashboard')}
           className="px-4 py-2 rounded-md bg-primary text-on-primary text-xs font-semibold cursor-pointer"
         >
-          Return to Dashboard
+          {tr('Về Tổng quan', 'Return to Dashboard')}
         </button>
       </div>
     );
@@ -468,13 +487,16 @@ export function AdminSheetsView() {
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
           <div className="text-[11px] font-mono uppercase tracking-[0.14em] text-outline">
-            ADMIN &amp; SHEETS BACKEND · 管理者コンソール
+            {tr('QUẢN TRỊ & ĐỒNG BỘ SHEETS · 管理者コンソール', 'ADMIN & SHEETS BACKEND · 管理者コンソール')}
           </div>
           <h1 className="font-serif text-3xl font-bold text-on-surface mt-1">
-            Database &amp; Learner Access Control
+            {tr('Cơ sở dữ liệu & Phân quyền học viên', 'Database & Learner Access Control')}
           </h1>
           <p className="text-xs sm:text-sm text-on-surface-variant mt-1">
-            Manage Google Sign-In approvals in Firestore and synchronize all 8 relational tabs with Google Sheets.
+            {tr(
+              'Phê duyệt tài khoản Google Sign-In trên Firestore và đồng bộ 2 chiều cả 8 bảng với Google Sheets.',
+              'Manage Google Sign-In approvals in Firestore and synchronize all 8 relational tabs with Google Sheets.'
+            )}
           </p>
         </div>
 
@@ -486,7 +508,7 @@ export function AdminSheetsView() {
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md bg-surface-container-lowest border border-on-surface/15 text-xs font-semibold text-on-surface hover:border-primary/40 cursor-pointer disabled:opacity-60"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loadingData ? 'animate-spin' : ''}`} />
-            <span>Refresh Data</span>
+            <span>{tr('Làm mới dữ liệu', 'Refresh Data')}</span>
           </button>
           <button
             type="button"
@@ -499,7 +521,9 @@ export function AdminSheetsView() {
           >
             <KeyRound className="w-3.5 h-3.5" />
             <span>
-              {hasToken ? 'Sheets OAuth Active' : 'Re-authorize Google Sheets Session'}
+              {hasToken
+                ? tr('OAuth Sheets đang hoạt động', 'Sheets OAuth Active')
+                : tr('Cấp lại quyền Google Sheets', 'Re-authorize Google Sheets Session')}
             </span>
           </button>
         </div>
@@ -516,7 +540,7 @@ export function AdminSheetsView() {
             onClick={() => setErrorBanner(null)}
             className="font-mono text-[11px] underline shrink-0 cursor-pointer"
           >
-            Dismiss
+            {tr('Đóng', 'Dismiss')}
           </button>
         </div>
       )}
@@ -528,10 +552,10 @@ export function AdminSheetsView() {
             <Database className="w-5 h-5 text-primary" />
             <div>
               <h2 className="font-serif text-lg font-bold text-on-surface">
-                Google Sheets Backend Connection
+                {tr('Kết nối Backend Google Sheets', 'Google Sheets Backend Connection')}
               </h2>
               <p className="text-xs text-outline">
-                8 tabs: {KOTO_SHEET_TABS.join(' · ')}
+                {tr('8 bảng', '8 tabs')}: {KOTO_SHEET_TABS.join(' · ')}
               </p>
             </div>
           </div>
@@ -549,7 +573,7 @@ export function AdminSheetsView() {
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container cursor-pointer disabled:opacity-50"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>Create Master Google Sheet</span>
+              <span>{tr('Tạo Google Sheet chủ', 'Create Master Google Sheet')}</span>
             </button>
 
             <button
@@ -559,7 +583,7 @@ export function AdminSheetsView() {
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-surface-container-low border border-on-surface/15 text-xs font-semibold text-on-surface hover:border-primary/40 cursor-pointer disabled:opacity-50"
             >
               <FolderOpen className="w-3.5 h-3.5 text-secondary" />
-              <span>Browse Drive Sheets</span>
+              <span>{tr('Chọn từ Google Drive', 'Browse Drive Sheets')}</span>
             </button>
           </div>
         </div>
@@ -572,7 +596,10 @@ export function AdminSheetsView() {
               type="text"
               value={sheetUrlInput}
               onChange={(e) => setSheetUrlInput(e.target.value)}
-              placeholder="Paste existing Google Sheet URL or Spreadsheet ID..."
+              placeholder={tr(
+                'Dán URL Google Sheet hoặc Spreadsheet ID có sẵn...',
+                'Paste existing Google Sheet URL or Spreadsheet ID...'
+              )}
               className="w-full pl-8 pr-3 py-2 rounded-md bg-surface-container-low border border-on-surface/15 text-xs font-mono text-on-surface outline-none focus:border-primary"
             />
           </div>
@@ -582,7 +609,9 @@ export function AdminSheetsView() {
             disabled={!hasToken || !sheetUrlInput.trim() || busyAction !== null}
             className="px-4 py-2 rounded-md bg-secondary text-on-secondary text-xs font-semibold cursor-pointer disabled:opacity-50 shrink-0"
           >
-            {busyAction === 'inspect-sheet' ? 'Inspecting...' : 'Inspect & Connect Sheet'}
+            {busyAction === 'inspect-sheet'
+              ? tr('Đang kiểm tra...', 'Inspecting...')
+              : tr('Kiểm tra & Kết nối', 'Inspect & Connect Sheet')}
           </button>
         </div>
 
@@ -590,17 +619,19 @@ export function AdminSheetsView() {
         {showDrivePicker && (
           <div className="p-4 rounded-md bg-surface-container-low border border-on-surface/15 space-y-2.5">
             <div className="flex items-center justify-between text-xs font-semibold">
-              <span>Your Google Drive Spreadsheets</span>
+              <span>{tr('Google Drive Spreadsheets của bạn', 'Your Google Drive Spreadsheets')}</span>
               <button
                 type="button"
                 onClick={() => setShowDrivePicker(false)}
                 className="text-outline hover:text-on-surface cursor-pointer"
               >
-                Close
+                {tr('Đóng', 'Close')}
               </button>
             </div>
             {driveFiles.length === 0 ? (
-              <div className="text-xs text-outline">No spreadsheets found in your Google Drive.</div>
+              <div className="text-xs text-outline">
+                {tr('Không tìm thấy bảng tính nào trên Google Drive.', 'No spreadsheets found in your Google Drive.')}
+              </div>
             ) : (
               <div className="max-h-48 overflow-y-auto divide-y divide-on-surface/10">
                 {driveFiles.map((f) => (
@@ -617,7 +648,7 @@ export function AdminSheetsView() {
                       onClick={() => void handleInspectAndBindSheet(f.id)}
                       className="px-2.5 py-1 rounded-sm bg-primary text-on-primary text-[11px] font-semibold shrink-0 cursor-pointer"
                     >
-                      Select
+                      {tr('Chọn', 'Select')}
                     </button>
                   </div>
                 ))}
@@ -632,7 +663,7 @@ export function AdminSheetsView() {
             <div className="space-y-1 min-w-0">
               <div className="flex items-center gap-2">
                 <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-xs bg-tertiary-fixed text-tertiary">
-                  BOUND SHEET
+                  {tr('ĐÃ KẾT NỐI', 'BOUND SHEET')}
                 </span>
                 <a
                   href={sheetConfig.spreadsheetUrl}
@@ -645,14 +676,20 @@ export function AdminSheetsView() {
                 </a>
               </div>
               <div className="text-xs text-on-surface-variant">
-                {sheetConfig.lastSyncSummary || 'Connected to Google Sheets.'}
+                {sheetConfig.lastSyncSummary || tr('Đã kết nối với Google Sheets.', 'Connected to Google Sheets.')}
               </div>
               <div className="text-[11px] font-mono text-outline flex flex-wrap gap-4 tabular-nums">
                 <span>
-                  Last Push: {sheetConfig.lastPushAt ? new Date(sheetConfig.lastPushAt).toLocaleString() : 'Never'}
+                  {tr('Đẩy lên gần nhất', 'Last Push')}:{' '}
+                  {sheetConfig.lastPushAt
+                    ? new Date(sheetConfig.lastPushAt).toLocaleString(uiLocale === 'vi' ? 'vi-VN' : 'en-US')
+                    : tr('Chưa có', 'Never')}
                 </span>
                 <span>
-                  Last Pull: {sheetConfig.lastPullAt ? new Date(sheetConfig.lastPullAt).toLocaleString() : 'Never'}
+                  {tr('Kéo về gần nhất', 'Last Pull')}:{' '}
+                  {sheetConfig.lastPullAt
+                    ? new Date(sheetConfig.lastPullAt).toLocaleString(uiLocale === 'vi' ? 'vi-VN' : 'en-US')
+                    : tr('Chưa có', 'Never')}
                 </span>
               </div>
             </div>
@@ -669,7 +706,7 @@ export function AdminSheetsView() {
                 ) : (
                   <UploadCloud className="w-3.5 h-3.5" />
                 )}
-                <span>Push All DB → Sheets</span>
+                <span>{tr('Đẩy toàn bộ DB → Sheets', 'Push All DB → Sheets')}</span>
               </button>
               <button
                 type="button"
@@ -682,13 +719,16 @@ export function AdminSheetsView() {
                 ) : (
                   <DownloadCloud className="w-3.5 h-3.5 text-secondary" />
                 )}
-                <span>Pull Users ← Sheets</span>
+                <span>{tr('Kéo Users ← Sheets', 'Pull Users ← Sheets')}</span>
               </button>
             </div>
           </div>
         ) : (
           <div className="p-4 rounded-md bg-surface-container-low border border-dashed border-on-surface/20 text-xs text-outline">
-            No Google Sheet connected yet. Click <strong>Create Master Google Sheet</strong> or paste an existing Spreadsheet URL above.
+            {tr(
+              'Chưa kết nối Google Sheet nào. Bấm "Tạo Google Sheet chủ" hoặc dán URL bảng tính ở trên.',
+              'No Google Sheet connected yet. Click Create Master Google Sheet or paste an existing Spreadsheet URL above.'
+            )}
           </div>
         )}
       </section>
@@ -698,10 +738,11 @@ export function AdminSheetsView() {
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div>
             <h2 className="font-serif text-lg font-bold text-on-surface">
-              Registered Learners &amp; Access Control
+              {tr('Danh sách học viên & Kiểm soát truy cập', 'Registered Learners & Access Control')}
             </h2>
             <p className="text-xs text-outline tabular-nums">
-              {users.length} total accounts · {pendingCount} pending approval
+              {users.length} {tr('tài khoản', 'total accounts')} · {pendingCount}{' '}
+              {tr('đang chờ duyệt', 'pending approval')}
             </p>
           </div>
 
@@ -718,7 +759,13 @@ export function AdminSheetsView() {
                       : 'text-on-surface-variant hover:text-on-surface'
                   }`}
                 >
-                  {st}
+                  {st === 'all'
+                    ? tr('Tất cả', 'all')
+                    : st === 'pending'
+                      ? tr('Chờ duyệt', 'pending')
+                      : st === 'active'
+                        ? tr('Hoạt động', 'active')
+                        : tr('Tạm khóa', 'suspended')}
                 </button>
               ))}
             </div>
@@ -729,7 +776,7 @@ export function AdminSheetsView() {
                 type="text"
                 value={userSearch}
                 onChange={(e) => setUserSearch(e.target.value)}
-                placeholder="Filter by name or email..."
+                placeholder={tr('Lọc theo tên hoặc email...', 'Filter by name or email...')}
                 className="w-full pl-8 pr-3 py-1.5 rounded-md bg-surface-container-low border border-on-surface/15 text-xs outline-none focus:border-primary"
               />
             </div>
@@ -740,13 +787,13 @@ export function AdminSheetsView() {
           <table className="w-full text-left text-xs border-collapse">
             <thead>
               <tr className="border-b border-on-surface/15 text-[10px] font-mono uppercase tracking-wider text-outline">
-                <th className="py-2.5 pr-3">Learner</th>
-                <th className="py-2.5 pr-3">Role</th>
-                <th className="py-2.5 pr-3">Status</th>
-                <th className="py-2.5 pr-3 text-right">Lessons Done</th>
-                <th className="py-2.5 pr-3 text-right">Active</th>
-                <th className="py-2.5 pr-3 text-right">SRS Mastered</th>
-                <th className="py-2.5 text-right">Governance Actions</th>
+                <th className="py-2.5 pr-3">{tr('Học viên', 'Learner')}</th>
+                <th className="py-2.5 pr-3">{tr('Vai trò', 'Role')}</th>
+                <th className="py-2.5 pr-3">{tr('Trạng thái', 'Status')}</th>
+                <th className="py-2.5 pr-3 text-right">{tr('Bài đã học', 'Lessons Done')}</th>
+                <th className="py-2.5 pr-3 text-right">{tr('Đang học', 'Active')}</th>
+                <th className="py-2.5 pr-3 text-right">{tr('SRS thuộc', 'SRS Mastered')}</th>
+                <th className="py-2.5 text-right">{tr('Thao tác', 'Governance Actions')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-on-surface/8">
@@ -806,7 +853,7 @@ export function AdminSheetsView() {
                             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xs bg-tertiary text-on-tertiary text-[11px] font-semibold cursor-pointer disabled:opacity-50"
                           >
                             <CheckCircle2 className="w-3 h-3" />
-                            <span>Approve</span>
+                            <span>{tr('Phê duyệt', 'Approve')}</span>
                           </button>
                         )}
                         {row.account.status === 'suspended' && (
@@ -819,12 +866,12 @@ export function AdminSheetsView() {
                                 email: row.email,
                                 displayName: row.account.displayName,
                                 updates: { status: 'active' },
-                                actionLabel: 'Reactivate workspace access',
+                                actionLabel: tr('Kích hoạt lại quyền truy cập', 'Reactivate workspace access'),
                               })
                             }
                             className="px-2.5 py-1 rounded-xs bg-tertiary-fixed text-tertiary text-[11px] font-semibold cursor-pointer"
                           >
-                            Reactivate
+                            {tr('Mở lại', 'Reactivate')}
                           </button>
                         )}
                         {row.account.status === 'active' && !isBootstrap && !isSelf && (
@@ -837,13 +884,13 @@ export function AdminSheetsView() {
                                 email: row.email,
                                 displayName: row.account.displayName,
                                 updates: { status: 'suspended' },
-                                actionLabel: 'Suspend workspace access',
+                                actionLabel: tr('Tạm khóa quyền truy cập', 'Suspend workspace access'),
                               })
                             }
                             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xs border border-error/30 text-error text-[11px] font-semibold hover:bg-error-container/30 cursor-pointer"
                           >
                             <Ban className="w-3 h-3" />
-                            <span>Suspend</span>
+                            <span>{tr('Tạm khóa', 'Suspend')}</span>
                           </button>
                         )}
                         {!isBootstrap && !isSelf && (
@@ -860,13 +907,15 @@ export function AdminSheetsView() {
                                 },
                                 actionLabel:
                                   row.account.role === 'admin'
-                                    ? 'Demote role to student'
-                                    : 'Promote role to admin',
+                                    ? tr('Chuyển thành Học viên', 'Demote role to student')
+                                    : tr('Nâng lên Quản trị', 'Promote role to admin'),
                               })
                             }
                             className="px-2.5 py-1 rounded-xs bg-surface-container-low border border-on-surface/15 text-[11px] font-medium text-on-surface hover:border-primary/40 cursor-pointer"
                           >
-                            {row.account.role === 'admin' ? 'Set Student' : 'Make Admin'}
+                            {row.account.role === 'admin'
+                              ? tr('Đặt Student', 'Set Student')
+                              : tr('Cấp Admin', 'Make Admin')}
                           </button>
                         )}
                       </div>
@@ -877,7 +926,7 @@ export function AdminSheetsView() {
               {!loadingData && filteredUsers.length === 0 && (
                 <tr>
                   <td colSpan={7} className="py-6 text-center text-xs text-outline">
-                    No user accounts matched the current filter.
+                    {tr('Không có tài khoản nào khớp với bộ lọc.', 'No user accounts matched the current filter.')}
                   </td>
                 </tr>
               )}
@@ -897,46 +946,52 @@ export function AdminSheetsView() {
             <div className="flex items-center gap-2 text-primary font-serif text-lg font-bold">
               <AlertTriangle className="w-5 h-5 shrink-0" />
               <span>
-                {confirmModal.type === 'create-sheet' && 'Create Master Google Sheet'}
-                {confirmModal.type === 'ensure-tabs' && 'Add Missing KOTO Tabs to Sheet'}
-                {confirmModal.type === 'push-sheets' && 'Confirm Database Push to Google Sheets'}
-                {confirmModal.type === 'pull-users' && 'Confirm Pulling User Changes from Sheets'}
-                {confirmModal.type === 'user-mutation' && 'Confirm Learner Access Change'}
+                {confirmModal.type === 'create-sheet' && tr('Tạo Google Sheet chủ', 'Create Master Google Sheet')}
+                {confirmModal.type === 'ensure-tabs' && tr('Thêm các tab KOTO còn thiếu', 'Add Missing KOTO Tabs to Sheet')}
+                {confirmModal.type === 'push-sheets' && tr('Xác nhận đẩy CSDL lên Google Sheets', 'Confirm Database Push to Google Sheets')}
+                {confirmModal.type === 'pull-users' && tr('Xác nhận kéo thay đổi học viên từ Sheets', 'Confirm Pulling User Changes from Sheets')}
+                {confirmModal.type === 'user-mutation' && tr('Xác nhận thay đổi quyền học viên', 'Confirm Learner Access Change')}
               </span>
             </div>
 
             <div className="text-xs text-on-surface-variant leading-relaxed space-y-2">
               {confirmModal.type === 'create-sheet' && (
                 <p>
-                  This will create a new Google Spreadsheet titled{' '}
-                  <strong className="text-on-surface">{confirmModal.title}</strong> in your Google Drive with 8 structured tabs ({KOTO_SHEET_TABS.join(', ')}).
+                  {tr('Hệ thống sẽ tạo bảng tính Google mới tên', 'This will create a new Google Spreadsheet titled')}{' '}
+                  <strong className="text-on-surface">{confirmModal.title}</strong>{' '}
+                  {tr('trên Google Drive của bạn với 8 tab cấu trúc', 'in your Google Drive with 8 structured tabs')} ({KOTO_SHEET_TABS.join(', ')}).
                 </p>
               )}
               {confirmModal.type === 'ensure-tabs' && (
                 <p>
-                  The spreadsheet <strong className="text-on-surface">{confirmModal.spreadsheetTitle}</strong> is missing {confirmModal.missingTabs.length} required KOTO tabs:{' '}
-                  <strong className="font-mono text-on-surface">{confirmModal.missingTabs.join(', ')}</strong>. Add these tabs now?
+                  {tr('Bảng tính', 'The spreadsheet')} <strong className="text-on-surface">{confirmModal.spreadsheetTitle}</strong>{' '}
+                  {tr('đang thiếu', 'is missing')} {confirmModal.missingTabs.length} {tr('tab KOTO bắt buộc:', 'required KOTO tabs:')}{' '}
+                  <strong className="font-mono text-on-surface">{confirmModal.missingTabs.join(', ')}</strong>.{' '}
+                  {tr('Thêm các tab này ngay?', 'Add these tabs now?')}
                 </p>
               )}
               {confirmModal.type === 'push-sheets' && (
                 <>
                   <p>
-                    This will overwrite tabs in <strong className="text-on-surface">{confirmModal.spreadsheetTitle}</strong> and append an entry to <strong className="font-mono">Sync_Logs</strong>:
+                    {tr('Thao tác này sẽ ghi đè dữ liệu vào', 'This will overwrite tabs in')}{' '}
+                    <strong className="text-on-surface">{confirmModal.spreadsheetTitle}</strong>{' '}
+                    {tr('và ghi nhận lịch sử vào', 'and append an entry to')} <strong className="font-mono">Sync_Logs</strong>:
                   </p>
                   <div className="p-3 rounded-md bg-surface-container-low border border-on-surface/10 font-mono text-[11px] grid grid-cols-2 gap-1.5 tabular-nums">
-                    <span>Users: {confirmModal.counts.users} rows</span>
-                    <span>Curriculum_Index: {confirmModal.counts.curriculum} lessons</span>
-                    <span>Vocab_Bank: {confirmModal.counts.vocab} words</span>
-                    <span>Grammar_Bank: {confirmModal.counts.grammar} patterns</span>
+                    <span>Users: {confirmModal.counts.users} {tr('dòng', 'rows')}</span>
+                    <span>Curriculum_Index: {confirmModal.counts.curriculum} {tr('bài', 'lessons')}</span>
+                    <span>Vocab_Bank: {confirmModal.counts.vocab} {tr('từ', 'words')}</span>
+                    <span>Grammar_Bank: {confirmModal.counts.grammar} {tr('mẫu', 'patterns')}</span>
                     <span>Kanji_Bank: {confirmModal.counts.kanji} kanji</span>
-                    <span>SRS_Snapshot: {confirmModal.counts.srs} cards</span>
+                    <span>SRS_Snapshot: {confirmModal.counts.srs} {tr('thẻ', 'cards')}</span>
                   </div>
                 </>
               )}
               {confirmModal.type === 'pull-users' && (
                 <>
                   <p>
-                    Apply the following {confirmModal.diffs.length} updates from the Google Sheets <strong className="font-mono">Users</strong> tab into Firestore?
+                    {tr('Áp dụng', 'Apply the following')} {confirmModal.diffs.length}{' '}
+                    {tr('cập nhật từ tab Users trên Google Sheets vào Firestore?', 'updates from the Google Sheets Users tab into Firestore?')}
                   </p>
                   <div className="max-h-40 overflow-y-auto p-3 rounded-md bg-surface-container-low border border-on-surface/10 space-y-1.5 font-mono text-[11px]">
                     {confirmModal.diffs.map((d) => (
@@ -952,8 +1007,8 @@ export function AdminSheetsView() {
               )}
               {confirmModal.type === 'user-mutation' && (
                 <p>
-                  Apply action <strong className="text-on-surface">{confirmModal.actionLabel}</strong> for{' '}
-                  <strong className="text-on-surface">{confirmModal.displayName}</strong> ({confirmModal.email})?
+                  {tr('Áp dụng thao tác', 'Apply action')} <strong className="text-on-surface">{confirmModal.actionLabel}</strong>{' '}
+                  {tr('cho tài khoản', 'for')} <strong className="text-on-surface">{confirmModal.displayName}</strong> ({confirmModal.email})?
                 </p>
               )}
             </div>
@@ -965,7 +1020,7 @@ export function AdminSheetsView() {
                 onClick={() => setConfirmModal(null)}
                 className="px-4 py-2 rounded-md border border-on-surface/15 text-xs font-semibold text-on-surface cursor-pointer disabled:opacity-50"
               >
-                Cancel
+                {tr('Hủy', 'Cancel')}
               </button>
               <button
                 type="button"
@@ -974,7 +1029,7 @@ export function AdminSheetsView() {
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container cursor-pointer disabled:opacity-50"
               >
                 {busyAction !== null && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                <span>Confirm &amp; Execute</span>
+                <span>{tr('Xác nhận & Thực thi', 'Confirm & Execute')}</span>
               </button>
             </div>
           </div>

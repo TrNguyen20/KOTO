@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { JlptLevel } from '@/lib/koto-data';
+import { UiLocale } from '@/lib/koto-i18n';
 
 export interface PronunciationEvaluation {
   overallScore: number;
@@ -93,8 +94,9 @@ export function useAudioShadowing(options: {
   targetJapanese: string;
   jlptLevel?: JlptLevel;
   lessonNumber?: number;
+  uiLocale?: UiLocale;
 }) {
-  const { targetJapanese, jlptLevel = 'N5', lessonNumber } = options;
+  const { targetJapanese, jlptLevel = 'N5', lessonNumber, uiLocale = 'vi' } = options;
 
   const [status, setStatus] = useState<'idle' | 'recording' | 'analyzing' | 'ready'>('idle');
   const [liveTranscript, setLiveTranscript] = useState('');
@@ -195,6 +197,7 @@ export function useAudioShadowing(options: {
             audioMimeType,
             jlptLevel,
             lessonNumber,
+            uiLocale,
           }),
         });
 
@@ -208,7 +211,7 @@ export function useAudioShadowing(options: {
           moraAccuracyScore: Number(data.moraAccuracyScore) || 0,
           particleAccuracy: Number(data.particleAccuracy) || 0,
           intonationScore: Number(data.intonationScore) || 0,
-          heardJapanese: data.heardJapanese || capturedTranscript || '(Audio analyzed)',
+          heardJapanese: data.heardJapanese || capturedTranscript || (uiLocale === 'vi' ? '(Đã phân tích âm thanh)' : '(Audio analyzed)'),
           moraFeedback: data.moraFeedback || '',
           particleFeedback: data.particleFeedback || '',
           intonationTip: data.intonationTip || '',
@@ -226,15 +229,26 @@ export function useAudioShadowing(options: {
             particleAccuracy: Math.max(25, Math.min(100, sim - 4)),
             intonationScore: Math.max(30, Math.min(100, sim - 8)),
             heardJapanese: capturedTranscript,
-            moraFeedback: `Web Speech API recognized 「${capturedTranscript}」 (${sim}% match to target script).`,
+            moraFeedback:
+              uiLocale === 'vi'
+                ? `Trình nhận diện giọng nói nghe được 「${capturedTranscript}」 (khớp ${sim}% với câu mẫu).`
+                : `Web Speech API recognized 「${capturedTranscript}」 (${sim}% match to target script).`,
             particleFeedback:
               sim >= 85
-                ? 'Target particles matched browser Japanese speech recognition cleanly.'
-                : 'Enunciate particles (は・が・を・に・で) slightly more distinctly between nouns.',
+                ? uiLocale === 'vi'
+                  ? 'Các trợ từ trọng tâm được phát âm khá rõ ràng.'
+                  : 'Target particles matched browser Japanese speech recognition cleanly.'
+                : uiLocale === 'vi'
+                  ? 'Hãy phát âm rõ hơn các trợ từ (は・が・を・に・で) giữa các danh từ.'
+                  : 'Enunciate particles (は・が・を・に・で) slightly more distinctly between nouns.',
             intonationTip:
-              'Compare your recorded playback below directly against the Tokyo pitch contour curve.',
+              uiLocale === 'vi'
+                ? 'Nghe lại bản thu âm bên dưới để so sánh trực tiếp với đường cao độ Pitch Accent.'
+                : 'Compare your recorded playback below directly against the Tokyo pitch contour curve.',
             modelTip:
-              'Re-record at 1.0× cadence and verify your recording audio beside the native prompt.',
+              uiLocale === 'vi'
+                ? 'Thử ghi âm lại ở tốc độ 1.0× và đối chiếu trực tiếp với giọng mẫu.'
+                : 'Re-record at 1.0× cadence and verify your recording audio beside the native prompt.',
             evaluationSource: 'web-speech-fallback',
           });
           setStatus('ready');
@@ -242,15 +256,19 @@ export function useAudioShadowing(options: {
           const msg =
             err instanceof Error
               ? err.message
-              : 'Could not evaluate audio recording.';
+              : uiLocale === 'vi'
+                ? 'Không thể chấm điểm đoạn thu âm.'
+                : 'Could not evaluate audio recording.';
           setErrorMessage(
-            `${msg} Your recording is still playable below to compare against the native model.`
+            uiLocale === 'vi'
+              ? `${msg} Bạn vẫn có thể phát lại bản thu bên dưới để đối chiếu với giọng mẫu.`
+              : `${msg} Your recording is still playable below to compare against the native model.`
           );
           setStatus('ready');
         }
       }
     },
-    [targetJapanese, jlptLevel, lessonNumber]
+    [targetJapanese, jlptLevel, lessonNumber, uiLocale]
   );
 
   const startRecording = useCallback(async () => {

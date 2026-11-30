@@ -36,6 +36,7 @@ import {
 } from 'lucide-react';
 import { useKoto } from '@/context/KotoContext';
 import { JlptLevel, KotoRoute } from '@/lib/koto-data';
+import { NAV_SECTION_LABELS, ROUTE_LABELS } from '@/lib/koto-i18n';
 import {
   buildN5SearchIndex,
   filterN5SearchIndex,
@@ -44,57 +45,36 @@ import {
 
 interface NavItem {
   id: KotoRoute;
-  label: string;
   jpLabel: string;
   icon: React.ComponentType<{ className?: string }>;
   badge?: string;
-  dotAccent?: 'primary' | 'tertiary';
 }
 
 const ECOSYSTEM_NAV: NavItem[] = [
-  { id: 'dashboard', label: 'Dashboard', jpLabel: 'ホーム', icon: LayoutDashboard },
-  { id: 'learning-path', label: 'Learning Path', jpLabel: 'N5–N1', icon: Map },
-  { id: 'review-center', label: 'Review Center', jpLabel: 'SRS', icon: Layers },
+  { id: 'dashboard', jpLabel: 'ホーム', icon: LayoutDashboard },
+  { id: 'learning-path', jpLabel: 'N5–N1', icon: Map },
+  { id: 'review-center', jpLabel: 'SRS', icon: Layers },
 ];
 
 const PILLARS_NAV: NavItem[] = [
-  { id: 'vocabulary-lab', label: 'Vocabulary Lab', jpLabel: '語彙', icon: BookOpen },
-  { id: 'kanji-studio', label: 'Kanji Studio', jpLabel: '漢字', icon: Grid2x2 },
-  { id: 'grammar-studio', label: 'Grammar Studio', jpLabel: '文法', icon: GitBranch },
-  { id: 'listening-and-shadowing', label: 'Listening & Shadowing', jpLabel: '聴解', icon: Headphones },
-  { id: 'speaking-and-dialogue', label: 'Speaking & Dialogue', jpLabel: '会話', icon: Mic },
-  { id: 'reading-and-library', label: 'Reading & Library', jpLabel: '読解', icon: Library },
-  { id: 'writing-and-composition', label: 'Writing & Composition', jpLabel: '作文', icon: PenTool },
+  { id: 'vocabulary-lab', jpLabel: '語彙', icon: BookOpen },
+  { id: 'kanji-studio', jpLabel: '漢字', icon: Grid2x2 },
+  { id: 'grammar-studio', jpLabel: '文法', icon: GitBranch },
+  { id: 'listening-and-shadowing', jpLabel: '聴解', icon: Headphones },
+  { id: 'speaking-and-dialogue', jpLabel: '会話', icon: Mic },
+  { id: 'reading-and-library', jpLabel: '読解', icon: Library },
+  { id: 'writing-and-composition', jpLabel: '作文', icon: PenTool },
 ];
 
 const MASTERY_NAV: NavItem[] = [
-  { id: 'jlpt-exam-center', label: 'JLPT Exam Center', jpLabel: '模擬試験', icon: Award },
-  { id: 'ai-sensei-tutor', label: 'AI Sensei Tutor', jpLabel: '先生AI', icon: Sparkles, badge: 'AI' },
-  { id: 'culture-and-keigo', label: 'Culture & Keigo', jpLabel: '文化・敬語', icon: Landmark },
+  { id: 'jlpt-exam-center', jpLabel: '模擬試験', icon: Award },
+  { id: 'ai-sensei-tutor', jpLabel: '先生AI', icon: Sparkles, badge: 'AI' },
+  { id: 'culture-and-keigo', jpLabel: '文化・敬語', icon: Landmark },
 ];
 
 const ADMIN_NAV: NavItem[] = [
-  { id: 'admin-database', label: 'Database & Users', jpLabel: '管理', icon: Database },
+  { id: 'admin-database', jpLabel: '管理', icon: Database },
 ];
-
-const ROUTE_BREADCRUMBS: Record<KotoRoute, { realm: string; module: string; jp: string }> = {
-  dashboard: { realm: 'ECOSYSTEM (基盤)', module: 'Command Center', jp: '台' },
-  'learning-path': { realm: 'LEARN (学習)', module: 'Mastery Path', jp: '道' },
-  lesson: { realm: 'LEARN (学習)', module: 'Lesson Workspace', jp: '課' },
-  'review-center': { realm: 'EVALUATE (評価)', module: 'SRS Review Center', jp: '復' },
-  'vocabulary-lab': { realm: 'LANG LABS (言語)', module: 'Vocabulary Lab', jp: '語彙' },
-  'kanji-studio': { realm: 'LANG LABS (言語)', module: 'Kanji Studio', jp: '漢字' },
-  'grammar-studio': { realm: 'LANG LABS (言語)', module: 'Grammar Studio', jp: '文法' },
-  'listening-and-shadowing': { realm: 'LANG LABS (言語)', module: 'Listening Lab', jp: '聴解' },
-  'speaking-and-dialogue': { realm: 'LANG LABS (言語)', module: 'Speaking Studio', jp: '会話' },
-  'reading-and-library': { realm: 'LANG LABS (言語)', module: 'Reading Archive', jp: '読解' },
-  'writing-and-composition': { realm: 'LANG LABS (言語)', module: 'Writing Critique', jp: '作文' },
-  'jlpt-exam-center': { realm: 'EVALUATE (評価)', module: 'JLPT Exam Center', jp: '試験' },
-  'ai-sensei-tutor': { realm: 'LANG LABS (言語)', module: 'AI Sensei Tutor', jp: '先生' },
-  'culture-and-keigo': { realm: 'LANG LABS (言語)', module: 'Culture & Keigo', jp: '敬語' },
-  settings: { realm: 'ECOSYSTEM (基盤)', module: 'Preferences', jp: '設定' },
-  'admin-database': { realm: 'ADMIN (管理)', module: 'Sheets & Users', jp: '管理' },
-};
 
 export function KotoShell({ children }: { children: React.ReactNode }) {
   const {
@@ -110,6 +90,9 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
     lessonStats,
     streakDays,
     weeklyMinutes,
+    uiLocale,
+    setUiLocale,
+    t,
     showFurigana,
     toggleFurigana,
     showRomaji,
@@ -126,14 +109,17 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
     toastMessage,
   } = useKoto();
 
-  const baseBreadcrumb = ROUTE_BREADCRUMBS[route] ?? ROUTE_BREADCRUMBS.dashboard;
-  const breadcrumb =
-    route === 'lesson'
-      ? {
-          ...baseBreadcrumb,
-          module: `Lesson ${String(activeLessonNumber).padStart(2, '0')}`,
-        }
-      : baseBreadcrumb;
+  const routeMeta = ROUTE_LABELS[route] ?? ROUTE_LABELS.dashboard;
+  const breadcrumb = {
+    realm: uiLocale === 'vi' ? routeMeta.realmVi : routeMeta.realmEn,
+    module:
+      route === 'lesson'
+        ? t(`Bài ${String(activeLessonNumber).padStart(2, '0')}`, `Lesson ${String(activeLessonNumber).padStart(2, '0')}`)
+        : uiLocale === 'vi'
+          ? routeMeta.moduleVi
+          : routeMeta.moduleEn,
+    jp: routeMeta.jp,
+  };
 
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [jlptMenuOpen, setJlptMenuOpen] = useState(false);
@@ -184,13 +170,13 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
 
   const jlptLevels = useMemo(
     () => [
-      { level: 'N5' as JlptLevel, label: 'JLPT N5', desc: `Foundation · ${n5Pct}%` },
-      { level: 'N4' as JlptLevel, label: 'JLPT N4', desc: `Elementary · ${n4Pct}%` },
-      { level: 'N3' as JlptLevel, label: 'JLPT N3', desc: 'Intermediate' },
-      { level: 'N2' as JlptLevel, label: 'JLPT N2', desc: 'Advanced' },
-      { level: 'N1' as JlptLevel, label: 'JLPT N1', desc: 'Mastery' },
+      { level: 'N5' as JlptLevel, label: 'JLPT N5', desc: `${uiLocale === 'vi' ? 'Cơ bản' : 'Foundation'} · ${n5Pct}%` },
+      { level: 'N4' as JlptLevel, label: 'JLPT N4', desc: `${uiLocale === 'vi' ? 'Sơ trung' : 'Elementary'} · ${n4Pct}%` },
+      { level: 'N3' as JlptLevel, label: 'JLPT N3', desc: uiLocale === 'vi' ? 'Trung cấp' : 'Intermediate' },
+      { level: 'N2' as JlptLevel, label: 'JLPT N2', desc: uiLocale === 'vi' ? 'Trung cao' : 'Advanced' },
+      { level: 'N1' as JlptLevel, label: 'JLPT N1', desc: uiLocale === 'vi' ? 'Thượng cấp' : 'Mastery' },
     ],
-    [n5Pct, n4Pct]
+    [n5Pct, n4Pct, uiLocale]
   );
 
   const completedMinutes = useMemo(() => {
@@ -198,7 +184,7 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
     return weeklyMinutes[todayIdx] ?? 0;
   }, [weeklyMinutes]);
 
-  const displayName = userAccount?.displayName || 'Learner';
+  const displayName = userAccount?.displayName || t('Học viên', 'Learner');
   const shortName = displayName.split(' ')[0] || displayName;
   const initials = displayName
     .split(/\s+/)
@@ -241,6 +227,7 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
           const isActive =
             route === item.id ||
             (item.id === 'learning-path' && route === 'lesson');
+          const itemLabel = ROUTE_LABELS[item.id]?.[uiLocale] ?? item.id;
           return (
             <button
               key={item.id}
@@ -258,7 +245,7 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
                     isActive ? 'text-primary' : 'text-outline'
                   }`}
                 />
-                <span className="truncate">{item.label}</span>
+                <span className="truncate">{itemLabel}</span>
               </span>
               {item.id === 'review-center' ? (
                 <span className="text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded bg-primary-fixed text-primary tabular-nums">
@@ -305,18 +292,18 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
               <span className="text-sm font-normal text-outline">言登</span>
             </div>
             <div className="text-[9.5px] uppercase tracking-[0.16em] text-outline mt-1 font-semibold">
-              Japanese Mastery
+              {t('Làm chủ Tiếng Nhật', 'Japanese Mastery')}
             </div>
           </div>
         </button>
       </div>
 
       {/* Scrollable Navigation */}
-      <nav className="flex-1 overflow-y-auto py-4" aria-label="Main navigation">
-        {renderNavSection('Ecosystem', ECOSYSTEM_NAV)}
-        {renderNavSection('Core Pillars', PILLARS_NAV)}
-        {renderNavSection('Mastery & Tools', MASTERY_NAV)}
-        {userAccount?.role === 'admin' && renderNavSection('Admin & Sheets', ADMIN_NAV)}
+      <nav className="flex-1 overflow-y-auto py-4" aria-label={t('Điều hướng chính', 'Main navigation')}>
+        {renderNavSection(NAV_SECTION_LABELS.ecosystem[uiLocale], ECOSYSTEM_NAV)}
+        {renderNavSection(NAV_SECTION_LABELS.pillars[uiLocale], PILLARS_NAV)}
+        {renderNavSection(NAV_SECTION_LABELS.mastery[uiLocale], MASTERY_NAV)}
+        {userAccount?.role === 'admin' && renderNavSection(NAV_SECTION_LABELS.admin[uiLocale], ADMIN_NAV)}
       </nav>
 
       {/* Bottom Mastery Card & Footer Links */}
@@ -327,7 +314,9 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
           className="w-full text-left bg-surface-container-lowest rounded-md p-3 border border-on-surface/10 hover:border-primary/40 transition-colors cursor-pointer"
         >
           <div className="flex items-center justify-between text-xs mb-1.5">
-            <span className="font-semibold text-on-surface">{activeJlpt} Mastery</span>
+            <span className="font-semibold text-on-surface">
+              {t(`Tiến độ ${activeJlpt}`, `${activeJlpt} Mastery`)}
+            </span>
             <span className="font-mono font-bold text-primary tabular-nums">
               {activeMasteryPct}%
             </span>
@@ -340,10 +329,10 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
           </div>
           <div className="mt-1.5 flex items-center justify-between text-[11px] text-outline tabular-nums">
             <span>
-              {activeLevelDoneCount}/25 Done
-              {activeJlpt === 'N5' ? ` · ${masteredN5Count} Mastered` : ''}
+              {activeLevelDoneCount}/25 {t('Xong', 'Done')}
+              {activeJlpt === 'N5' ? ` · ${masteredN5Count} ${t('Đạt chuẩn', 'Mastered')}` : ''}
             </span>
-            <span className="text-secondary font-medium">View Path →</span>
+            <span className="text-secondary font-medium">{t('Lộ trình →', 'View Path →')}</span>
           </div>
         </button>
 
@@ -356,14 +345,14 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
             }`}
           >
             <Settings className="w-3.5 h-3.5" />
-            <span>Preferences</span>
+            <span>{t('Cài đặt', 'Preferences')}</span>
           </button>
           <div className="flex items-center gap-2.5">
             <button
               type="button"
               onClick={() => setCommandOpen(true)}
               className="flex items-center gap-1 hover:text-primary transition-colors cursor-pointer font-serif"
-              title="Open Dictionary & Quick Search (⌘K)"
+              title={t('Mở Từ điển & Tìm kiếm nhanh (⌘K)', 'Open Dictionary & Quick Search (⌘K)')}
             >
               <BookOpen className="w-3.5 h-3.5" />
               <span>辞書</span>
@@ -372,7 +361,7 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
               type="button"
               onClick={() => void signOut()}
               className="flex items-center gap-1 hover:text-error transition-colors cursor-pointer"
-              title="Sign Out"
+              title={t('Đăng xuất', 'Sign Out')}
             >
               <LogOut className="w-3.5 h-3.5" />
             </button>
@@ -405,7 +394,7 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
               type="button"
               onClick={() => setMobileNavOpen(false)}
               className="absolute top-4 right-3 p-1.5 rounded-lg bg-surface-container text-on-surface z-20"
-              aria-label="Close navigation"
+              aria-label={t('Đóng thanh điều hướng', 'Close navigation')}
             >
               <X className="w-4 h-4" />
             </button>
@@ -421,12 +410,12 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
             type="button"
             onClick={() => setMobileNavOpen(true)}
             className="lg:hidden p-2 rounded-md bg-surface-container-low border border-on-surface/10 text-on-surface hover:bg-surface-container"
-            aria-label="Open navigation"
+            aria-label={t('Mở thanh điều hướng', 'Open navigation')}
           >
             <Menu className="w-5 h-5" />
           </button>
 
-          {/* Canonical 2-Tier Breadcrumb (Phase 09) */}
+          {/* Canonical 2-Tier Breadcrumb */}
           <div className="hidden xl:flex items-center gap-1.5 pr-2.5 mr-0.5 border-r border-on-surface/10 text-[11px] font-mono shrink-0">
             <span className="text-outline tracking-wider">{breadcrumb.realm}</span>
             <span className="text-outline-variant">/</span>
@@ -483,7 +472,9 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
           >
             <span className="flex items-center gap-2 truncate">
               <Search className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">Search Kanji, Grammar, Vocab...</span>
+              <span className="truncate">
+                {t('Tìm Kanji, Ngữ pháp, Từ vựng...', 'Search Kanji, Grammar, Vocab...')}
+              </span>
             </span>
             <kbd className="font-mono text-[10px] px-1.5 py-0.5 rounded-xs bg-surface-container-lowest border border-on-surface/15 text-on-surface-variant shrink-0">
               ⌘K
@@ -492,14 +483,16 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
         </div>
 
         {/* Right Utility Cluster */}
-        <div className="flex items-center gap-2 md:gap-2.5 shrink-0">
+        <div className="flex items-center gap-1.5 md:gap-2 shrink-0">
           {!isOnline && (
             <div
               className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-secondary-fixed/50 border border-secondary/30 text-[11px] font-mono font-semibold text-secondary"
-              title="Browser is offline — local progress saved in storage"
+              title={t('Đang ngoại tuyến — tiến độ đã lưu cục bộ', 'Browser is offline — local progress saved in storage')}
             >
               <WifiOff className="w-3.5 h-3.5" />
-              <span className="hidden md:inline">Offline Saved (オフライン保存済)</span>
+              <span className="hidden md:inline">
+                {t('Đã lưu Offline (オフライン保存済)', 'Offline Saved (オフライン保存済)')}
+              </span>
               <span className="md:hidden">Offline</span>
             </div>
           )}
@@ -507,10 +500,12 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
           {/* Streak */}
           <div
             className="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-surface-container-low border border-on-surface/10 text-xs font-semibold text-on-surface tabular-nums"
-            title="Active daily study streak"
+            title={t('Chuỗi ngày học liên tiếp', 'Active daily study streak')}
           >
             <Flame className="w-3.5 h-3.5 text-primary" />
-            <span>{streakDays} {streakDays === 1 ? 'day' : 'days'}</span>
+            <span>
+              {streakDays} {t('ngày', streakDays === 1 ? 'day' : 'days')}
+            </span>
           </div>
 
           {/* Due Counter */}
@@ -518,18 +513,50 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
             type="button"
             onClick={() => setRoute('review-center')}
             className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-primary-fixed/60 border border-primary/20 text-primary text-xs font-semibold hover:bg-primary-fixed transition-colors cursor-pointer tabular-nums"
-            title="Open SRS Review Queue"
+            title={t('Mở hàng đợi ôn tập SRS', 'Open SRS Review Queue')}
           >
             <Inbox className="w-3.5 h-3.5" />
-            <span>{dueCount} Due</span>
+            <span>{dueCount} {t('Đến hạn', 'Due')}</span>
           </button>
 
           {/* Daily Goal */}
           <div className="hidden 2xl:flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-surface-container-low border border-on-surface/10 text-xs text-on-surface-variant tabular-nums">
             <Timer className="w-3.5 h-3.5 text-tertiary" />
             <span>
-              <strong className="text-on-surface">{completedMinutes}</strong>/30m
+              <strong className="text-on-surface">{completedMinutes}</strong>/30{t('ph', 'm')}
             </span>
+          </div>
+
+          {/* VI | EN Language Switcher */}
+          <div
+            className="inline-flex rounded-md border border-on-surface/15 bg-surface-container-lowest p-0.5"
+            role="group"
+            aria-label={t('Chuyển ngôn ngữ giao diện', 'Switch UI Language')}
+          >
+            <button
+              type="button"
+              onClick={() => setUiLocale('vi')}
+              className={`px-2 py-1 rounded-xs text-[11px] font-mono font-bold transition-colors cursor-pointer ${
+                uiLocale === 'vi'
+                  ? 'bg-primary text-on-primary'
+                  : 'text-on-surface-variant hover:text-on-surface'
+              }`}
+              title="Tiếng Việt"
+            >
+              VI
+            </button>
+            <button
+              type="button"
+              onClick={() => setUiLocale('en')}
+              className={`px-2 py-1 rounded-xs text-[11px] font-mono font-bold transition-colors cursor-pointer ${
+                uiLocale === 'en'
+                  ? 'bg-primary text-on-primary'
+                  : 'text-on-surface-variant hover:text-on-surface'
+              }`}
+              title="English"
+            >
+              EN
+            </button>
           </div>
 
           {/* Audio Toggle */}
@@ -541,8 +568,8 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
                 ? 'bg-surface-container-lowest border-on-surface/15 text-on-surface hover:border-primary/40'
                 : 'bg-surface-container border-on-surface/10 text-outline'
             }`}
-            title={audioEnabled ? 'Audio Synthesis Enabled' : 'Audio Muted'}
-            aria-label="Toggle Japanese audio"
+            title={audioEnabled ? t('Đang bật phát âm thanh', 'Audio Synthesis Enabled') : t('Đang tắt âm thanh', 'Audio Muted')}
+            aria-label={t('Bật/tắt âm thanh tiếng Nhật', 'Toggle Japanese audio')}
           >
             {audioEnabled ? (
               <Volume2 className="w-4 h-4 text-secondary" />
@@ -560,7 +587,7 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
                 ? 'bg-primary-fixed/40 border-primary/35 text-primary font-semibold'
                 : 'bg-surface-container-lowest border-on-surface/15 text-outline'
             }`}
-            title="Toggle Furigana Readings Globally"
+            title={t('Bật/tắt Furigana toàn ứng dụng', 'Toggle Furigana Readings Globally')}
           >
             <Languages className="w-3.5 h-3.5" />
             <span className="font-serif">振仮名</span>
@@ -571,7 +598,7 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
             type="button"
             onClick={() => setRoute('settings')}
             className="flex items-center gap-2 pl-2 border-l border-on-surface/10 cursor-pointer group"
-            title="Learner Profile & Preferences"
+            title={t('Hồ sơ & Cài đặt học viên', 'Learner Profile & Preferences')}
           >
             <div className="relative w-8 h-8 rounded-sm overflow-hidden border border-on-surface/15 bg-primary-fixed/40 flex items-center justify-center text-xs font-serif font-bold text-primary">
               {userPhotoUrl ? (
@@ -592,7 +619,9 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
                 {shortName}
               </div>
               <div className="text-[10px] text-outline">
-                {userAccount?.role === 'admin' ? 'Admin' : `${activeJlpt} Track`}
+                {userAccount?.role === 'admin'
+                  ? t('Quản trị', 'Admin')
+                  : t(`Lộ trình ${activeJlpt}`, `${activeJlpt} Track`)}
               </div>
             </div>
           </button>
@@ -621,7 +650,10 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
                 autoFocus
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search 750 vocab, 150 kanji, 125 grammar (JP, romaji, EN, VI, L01–L25)..."
+                placeholder={t(
+                  'Tìm 750 từ vựng, 150 Kanji, 125 ngữ pháp (Tiếng Nhật, romaji, Việt, Anh, L01–L25)...',
+                  'Search 750 vocab, 150 kanji, 125 grammar (JP, romaji, EN, VI, L01–L25)...'
+                )}
                 className="w-full text-sm bg-transparent outline-none text-on-surface placeholder:text-outline"
               />
               <button
@@ -638,28 +670,28 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
               <div className="flex items-center gap-1">
                 {(
                   [
-                    { id: 'all', label: `All (${indexCounts.total})` },
-                    { id: 'vocab', label: `Vocab (${indexCounts.vocab})` },
+                    { id: 'all', label: `${t('Tất cả', 'All')} (${indexCounts.total})` },
+                    { id: 'vocab', label: `${t('Từ vựng', 'Vocab')} (${indexCounts.vocab})` },
                     { id: 'kanji', label: `Kanji (${indexCounts.kanji})` },
-                    { id: 'grammar', label: `Grammar (${indexCounts.grammar})` },
+                    { id: 'grammar', label: `${t('Ngữ pháp', 'Grammar')} (${indexCounts.grammar})` },
                   ] as const
-                ).map((t) => (
+                ).map((tab) => (
                   <button
-                    key={t.id}
+                    key={tab.id}
                     type="button"
-                    onClick={() => setSearchKind(t.id)}
+                    onClick={() => setSearchKind(tab.id)}
                     className={`px-2.5 py-1 rounded-xs text-[11px] font-mono font-semibold cursor-pointer tabular-nums whitespace-nowrap ${
-                      searchKind === t.id
+                      searchKind === tab.id
                         ? 'bg-primary text-on-primary'
                         : 'text-on-surface-variant hover:bg-surface-container'
                     }`}
                   >
-                    {t.label}
+                    {tab.label}
                   </button>
                 ))}
               </div>
               <span className="text-[10px] font-mono text-outline">
-                Minna N5 Complete Index · L01–25
+                {t('Kho chỉ mục Minna N5 · Bài 01–25', 'Minna N5 Complete Index · L01–25')}
               </span>
             </div>
 
@@ -667,11 +699,19 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
               {indexLoading && !n5Index ? (
                 <div className="py-10 flex items-center justify-center gap-2 text-xs text-outline">
                   <Loader2 className="w-4 h-4 animate-spin text-primary" />
-                  <span>Indexing 25 Minna N5 lessons (1,025 items)...</span>
+                  <span>
+                    {t(
+                      'Đang lập chỉ mục 25 bài Minna N5 (1.025 mục)...',
+                      'Indexing 25 Minna N5 lessons (1,025 items)...'
+                    )}
+                  </span>
                 </div>
               ) : searchResults.length === 0 ? (
                 <div className="py-8 text-center text-xs text-outline">
-                  No matches in the N5 corpus for「{searchQuery}」. Try Japanese, romaji, English, or Vietnamese.
+                  {t(
+                    `Không tìm thấy kết quả trong kho N5 cho「${searchQuery}」. Hãy thử tiếng Nhật, romaji, tiếng Việt hoặc tiếng Anh.`,
+                    `No matches in the N5 corpus for「${searchQuery}」. Try Japanese, romaji, English, or Vietnamese.`
+                  )}
                 </div>
               ) : (
                 searchResults.map((entry) => {
@@ -725,7 +765,9 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
                             )}
                           </div>
                           <div className="text-xs text-on-surface-variant truncate">
-                            {entry.meaningEn} · {entry.meaningVi}
+                            {uiLocale === 'vi'
+                              ? `${entry.meaningVi} · ${entry.meaningEn}`
+                              : `${entry.meaningEn} · ${entry.meaningVi}`}
                           </div>
                           <div className="text-[10px] font-mono text-outline mt-0.5">
                             {entry.meta}
@@ -739,7 +781,7 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
                             type="button"
                             onClick={() => speakJapanese(entry.title)}
                             className="p-1.5 rounded-sm text-secondary hover:bg-secondary-fixed/40 cursor-pointer"
-                            title="Listen"
+                            title={t('Nghe phát âm', 'Listen')}
                           >
                             <Volume2 className="w-3.5 h-3.5" />
                           </button>
@@ -748,7 +790,7 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
                           type="button"
                           onClick={handleSelect}
                           className="p-1.5 rounded-sm text-outline hover:text-primary cursor-pointer"
-                          title={`Open in Lesson ${entry.lesson}`}
+                          title={t(`Mở trong Bài ${entry.lesson}`, `Open in Lesson ${entry.lesson}`)}
                         >
                           <ArrowRight className="w-3.5 h-3.5" />
                         </button>
