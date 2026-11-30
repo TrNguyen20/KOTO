@@ -140,6 +140,16 @@ export interface MinnaListeningSegment {
   pitchMoras: string[];
 }
 
+export interface MinnaReadingQuestion {
+  id: string;
+  prompt: string;
+  promptVi?: string;
+  options: { id: string; label: string }[];
+  correctId: string;
+  explanation: string;
+  explanationVi?: string;
+}
+
 export interface MinnaReadingPassage {
   lesson: number;
   title: string;
@@ -159,6 +169,7 @@ export interface MinnaReadingPassage {
     correctId: string;
     explanation: string;
   };
+  questions?: MinnaReadingQuestion[];
 }
 
 export interface MinnaDrillQuestion {

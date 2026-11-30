@@ -93,6 +93,9 @@ export interface LessonSkillPatch {
   listeningCorrectKeys?: Record<string, string>;
   listeningTotal?: number;
   readingAnswer?: { choiceId: string; isCorrect: boolean };
+  readingAnswers?: Record<string, string>;
+  readingCorrectKeys?: Record<string, string>;
+  readingTotal?: number;
 }
 
 interface KotoContextValue {
@@ -1457,13 +1460,35 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
           );
         }
 
+        const nextReadingAnswers: Record<string, string> = {
+          ...(curr.readingChoice ? { q1: curr.readingChoice } : {}),
+          ...(curr.readingAnswers ?? {}),
+          ...(patch.readingAnswers ?? {}),
+        };
+        if (patch.readingAnswer) {
+          nextReadingAnswers.q1 = patch.readingAnswer.choiceId;
+        }
+
         let readingChoice = curr.readingChoice;
         let readingCorrect = curr.readingCorrect;
-        let readingTotal = curr.readingTotal;
-        if (patch.readingAnswer) {
+        let readingTotal = patch.readingTotal ?? curr.readingTotal;
+        if (patch.readingCorrectKeys) {
+          readingTotal = Math.max(
+            readingTotal,
+            Object.keys(patch.readingCorrectKeys).length
+          );
+          readingCorrect = Object.entries(patch.readingCorrectKeys).reduce(
+            (acc, [qId, correctId]) =>
+              acc + (nextReadingAnswers[qId] === correctId ? 1 : 0),
+            0
+          );
+          if (nextReadingAnswers.q1) {
+            readingChoice = nextReadingAnswers.q1;
+          }
+        } else if (patch.readingAnswer) {
           readingChoice = patch.readingAnswer.choiceId;
           readingCorrect = patch.readingAnswer.isCorrect ? 1 : 0;
-          readingTotal = 1;
+          readingTotal = Math.max(1, readingTotal);
         }
 
         const draftStat: LessonStatRecord = {
@@ -1482,6 +1507,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
           drillAnswers: nextDrillAnswers,
           grammarAnswers: nextGrammarAnswers,
           listeningAnswers: nextListeningAnswers,
+          readingAnswers: nextReadingAnswers,
           readingChoice,
         };
 

@@ -45,6 +45,7 @@ export interface LessonStatRecord {
   drillAnswers: Record<string, number>;
   grammarAnswers: Record<string, string>;
   listeningAnswers: Record<string, string>;
+  readingAnswers?: Record<string, string>;
   readingChoice: string;
 }
 

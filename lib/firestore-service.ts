@@ -99,6 +99,10 @@ function sanitizeLessonStatsMap(
         v.listeningAnswers && typeof v.listeningAnswers === 'object'
           ? v.listeningAnswers
           : {},
+      readingAnswers:
+        v.readingAnswers && typeof v.readingAnswers === 'object'
+          ? v.readingAnswers
+          : {},
       readingChoice: typeof v.readingChoice === 'string' ? v.readingChoice : '',
     };
   }

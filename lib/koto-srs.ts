@@ -149,6 +149,7 @@ export function createEmptyLessonStat(): LessonStatRecord {
     drillAnswers: {},
     grammarAnswers: {},
     listeningAnswers: {},
+    readingAnswers: {},
     readingChoice: '',
   };
 }

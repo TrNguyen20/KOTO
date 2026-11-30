@@ -35,6 +35,8 @@ import { PitchContourSvg } from '@/components/PitchContourSvg';
 import { useAudioShadowing } from '@/hooks/use-audio-shadowing';
 import { postSenseiApi } from '@/lib/sensei-client';
 import { PWAInstallCard } from '@/components/PwaManager';
+import { getReadingQuestions } from '@/lib/minna/reading-questions';
+import { MinnaReadingQuestion } from '@/lib/minna-types';
 
 /* ============================================================================
  * 1. SRS Review Center View
@@ -909,6 +911,7 @@ const READING_PASSAGES: {
   titleVi: string;
   level: string;
   sentences: { segments: RubySegment[]; plain: string; en: string; vi: string }[];
+  questions: MinnaReadingQuestion[];
 }[] = [
   {
     id: 'cafe-story',
@@ -966,6 +969,47 @@ const READING_PASSAGES: {
         vi: 'Tôi thích đọc sách tiếng Nhật ở chỗ ngồi cạnh cửa sổ.',
       },
     ],
+    questions: [
+      {
+        id: 'cafe-q1',
+        prompt: 'Where is the quiet traditional cafe located?',
+        promptVi: 'Quán cà phê yên tĩnh nằm ở đâu?',
+        options: [
+          { id: 'near_station', label: '駅の近く (Near the station)' },
+          { id: 'inside_park', label: '公園の中 (Inside the park)' },
+          { id: 'near_school', label: '大学の隣 (Next to the university)' },
+        ],
+        correctId: 'near_station',
+        explanation: 'Sentence 1 says: 駅の近くに静かな喫茶店があります。',
+        explanationVi: 'Câu 1 nêu rõ: 駅の近くに静かな喫茶店があります (Gần nhà ga có quán cà phê yên tĩnh).',
+      },
+      {
+        id: 'cafe-q2',
+        prompt: 'What does the writer drink there every morning?',
+        promptVi: 'Mỗi sáng tác giả uống gì ở quán đó?',
+        options: [
+          { id: 'iced_tea', label: '冷たい紅茶 (Iced black tea)' },
+          { id: 'hot_coffee', label: '温かいコーヒー (Hot coffee)' },
+          { id: 'matcha', label: 'おいしい抹茶 (Delicious matcha)' },
+        ],
+        correctId: 'hot_coffee',
+        explanation: 'Sentence 2 says: 私は毎朝、そこで温かいコーヒーを飲みます。',
+        explanationVi: 'Câu 2 cho biết: Mỗi sáng tôi uống cà phê nóng (温かいコーヒー) ở đó.',
+      },
+      {
+        id: 'cafe-q3',
+        prompt: 'Where does the writer like to sit, and what do they like doing there?',
+        promptVi: 'Tác giả thích ngồi ở vị trí nào và làm gì ở đó?',
+        options: [
+          { id: 'window_read', label: '窓際の席で日本語の本を読むこと (Window seat; reading Japanese books)' },
+          { id: 'counter_talk', label: '入口の席で友達と話すこと (Entrance seat; chatting with friends)' },
+          { id: 'window_write', label: '窓際の席で手紙を書くこと (Window seat; writing letters)' },
+        ],
+        correctId: 'window_read',
+        explanation: 'Sentence 3 says: 窓際の席で日本語の本を読むのが好きです。',
+        explanationVi: 'Câu 3: Thích đọc sách tiếng Nhật ở chỗ ngồi cạnh cửa sổ (窓際の席).',
+      },
+    ],
   },
 ];
 
@@ -985,14 +1029,45 @@ export function ReadingLibraryView() {
   const { meta, pack, loading } = useMinnaLesson(activeLessonNumber);
   const [sourceMode, setSourceMode] = useState<'minna' | 'classic'>('minna');
   const [showTranslations, setShowTranslations] = useState(true);
-  const [selectedByLesson, setSelectedByLesson] = useState<Record<number, string>>({});
+  const [selectedByLesson, setSelectedByLesson] = useState<
+    Record<number, Record<string, string>>
+  >({});
+  const [classicAnswers, setClassicAnswers] = useState<Record<string, string>>({});
 
   const passage = READING_PASSAGES[0];
-  const savedReadingChoice = lessonStats[String(activeLessonNumber)]?.readingChoice || null;
-  const selectedOption = selectedByLesson[activeLessonNumber] ?? savedReadingChoice;
+  const readingQuestions = useMemo(
+    () => (pack ? getReadingQuestions(pack.reading) : []),
+    [pack]
+  );
+
+  const savedStat = lessonStats[String(activeLessonNumber)];
+  const activeReadingAnswers = useMemo(() => {
+    const fromSaved: Record<string, string> = {
+      ...(savedStat?.readingChoice ? { q1: savedStat.readingChoice } : {}),
+      ...(savedStat?.readingAnswers ?? {}),
+    };
+    return {
+      ...fromSaved,
+      ...(selectedByLesson[activeLessonNumber] ?? {}),
+    };
+  }, [savedStat, selectedByLesson, activeLessonNumber]);
+
+  const answeredCount = readingQuestions.filter(
+    (q) => Boolean(activeReadingAnswers[q.id])
+  ).length;
+  const correctCount = readingQuestions.filter(
+    (q) => activeReadingAnswers[q.id] === q.correctId
+  ).length;
+
+  const classicAnsweredCount = passage.questions.filter(
+    (q) => Boolean(classicAnswers[q.id])
+  ).length;
+  const classicCorrectCount = passage.questions.filter(
+    (q) => classicAnswers[q.id] === q.correctId
+  ).length;
 
   return (
-    <div className="max-w-4xl space-y-6">
+    <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <div className="text-[11px] font-mono uppercase tracking-[0.14em] text-outline">
@@ -1179,112 +1254,285 @@ export function ReadingLibraryView() {
               </div>
 
               {/* Comprehension Check */}
-              <div className="bg-surface-container-lowest rounded-lg border border-on-surface/12 p-6 space-y-4">
-                <div className="flex items-center justify-between">
-                  <div className="text-[11px] font-mono uppercase tracking-wider text-secondary font-bold">
-                    {t('読解チェック · Kiểm tra Đọc hiểu', '読解チェック · Reading Comprehension')}
+              <div className="bg-surface-container-lowest rounded-lg border border-on-surface/12 p-6 sm:p-8 space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-outline-variant/15 pb-3.5">
+                  <div>
+                    <div className="text-[11px] font-mono uppercase tracking-wider text-secondary font-bold">
+                      {t('読解チェック · Kiểm tra Đọc hiểu', '読解チェック · Reading Comprehension')}
+                    </div>
+                    <p className="text-xs text-on-surface-variant mt-0.5">
+                      {t(
+                        `Hoàn thành ${readingQuestions.length} câu hỏi dựa trên nội dung bài đọc Bài ${String(meta.lessonNumber).padStart(2, '0')}.`,
+                        `Answer all ${readingQuestions.length} comprehension questions based on Lesson ${String(meta.lessonNumber).padStart(2, '0')}.`
+                      )}
+                    </p>
                   </div>
-                  <span className="text-[11px] font-mono text-outline">
-                    {t('Bài', 'Lesson')} {String(meta.lessonNumber).padStart(2, '0')}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="px-2.5 py-1 rounded-sm bg-surface-container-low border border-on-surface/10 text-[11px] font-mono text-on-surface tabular-nums">
+                      {t('Đã làm', 'Answered')} {answeredCount}/{readingQuestions.length}
+                    </span>
+                    <span
+                      className={`px-2.5 py-1 rounded-sm text-[11px] font-mono font-bold tabular-nums ${
+                        answeredCount > 0 && correctCount === readingQuestions.length
+                          ? 'bg-tertiary-fixed text-tertiary'
+                          : 'bg-primary-fixed/50 text-primary'
+                      }`}
+                    >
+                      {t('Đúng', 'Correct')} {correctCount}/{readingQuestions.length}
+                    </span>
+                  </div>
                 </div>
-                <p className="text-sm font-semibold text-on-surface">
-                  {pack.reading.question.prompt}
-                </p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  {pack.reading.question.options.map((opt) => {
-                    const isSelected = selectedOption === opt.id;
-                    const isCorrect = opt.id === pack.reading.question.correctId;
-                    let cls =
-                      'bg-surface-container-low border-on-surface/12 text-on-surface hover:border-primary/40';
-                    if (selectedOption !== null) {
-                      if (isCorrect) {
-                        cls = 'bg-tertiary-fixed/40 border-tertiary text-tertiary font-semibold';
-                      } else if (isSelected) {
-                        cls = 'bg-error-container border-error text-on-error-container';
-                      }
-                    }
+
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                  {readingQuestions.map((q, qIdx) => {
+                    const selectedForQ = activeReadingAnswers[q.id] ?? null;
+                    const isQCorrect = selectedForQ === q.correctId;
+                    const promptText = isVi && q.promptVi ? q.promptVi : q.prompt;
+                    const explanationText =
+                      isVi && q.explanationVi ? q.explanationVi : q.explanation;
+
                     return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => {
-                          setSelectedByLesson((prev) => ({
-                            ...prev,
-                            [activeLessonNumber]: opt.id,
-                          }));
-                          recordLessonSkillProgress(activeLessonNumber, {
-                            readingAnswer: {
-                              choiceId: opt.id,
-                              isCorrect: opt.id === pack.reading.question.correctId,
-                            },
-                          });
-                        }}
-                        className={`p-3 rounded-md border text-left text-xs transition-colors cursor-pointer ${cls}`}
+                      <div
+                        key={q.id}
+                        className="p-4 sm:p-5 rounded-md bg-surface-container-low/70 border border-outline-variant/20 flex flex-col justify-between gap-3.5"
                       >
-                        {opt.label}
-                      </button>
+                        <div className="space-y-3">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-xs bg-surface-container-lowest border border-on-surface/10 text-secondary font-bold">
+                              {t(`Câu ${qIdx + 1}`, `Question ${qIdx + 1}`)}
+                            </span>
+                            {selectedForQ !== null && (
+                              <span
+                                className={`text-[10px] font-mono font-bold ${
+                                  isQCorrect ? 'text-tertiary' : 'text-error'
+                                }`}
+                              >
+                                {isQCorrect
+                                  ? t('正解 · Chính xác', '正解 · Correct')
+                                  : t('要復習 · Chưa đúng', '要復習 · Try again')}
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="space-y-1">
+                            <p className="text-sm font-semibold text-on-surface leading-snug">
+                              {promptText}
+                            </p>
+                            {isVi && q.promptVi && (
+                              <p className="text-[11px] text-outline">{q.prompt}</p>
+                            )}
+                          </div>
+
+                          <div className="space-y-2">
+                            {q.options.map((opt) => {
+                              const isSelected = selectedForQ === opt.id;
+                              const isCorrectOpt = opt.id === q.correctId;
+                              let cls =
+                                'bg-surface-container-lowest border-on-surface/12 text-on-surface hover:border-primary/40';
+                              if (selectedForQ !== null) {
+                                if (isCorrectOpt) {
+                                  cls =
+                                    'bg-tertiary-fixed/40 border-tertiary text-tertiary font-semibold';
+                                } else if (isSelected) {
+                                  cls =
+                                    'bg-error-container border-error text-on-error-container';
+                                }
+                              }
+                              return (
+                                <button
+                                  key={opt.id}
+                                  type="button"
+                                  onClick={() => {
+                                    const nextLessonAnswers = {
+                                      ...activeReadingAnswers,
+                                      [q.id]: opt.id,
+                                    };
+                                    setSelectedByLesson((prev) => ({
+                                      ...prev,
+                                      [activeLessonNumber]: nextLessonAnswers,
+                                    }));
+                                    const readingCorrectKeys = Object.fromEntries(
+                                      readingQuestions.map((rq) => [rq.id, rq.correctId])
+                                    );
+                                    recordLessonSkillProgress(activeLessonNumber, {
+                                      readingAnswers: nextLessonAnswers,
+                                      readingCorrectKeys,
+                                      readingTotal: readingQuestions.length,
+                                    });
+                                  }}
+                                  className={`w-full p-2.5 sm:p-3 rounded-md border text-left text-xs transition-colors cursor-pointer ${cls}`}
+                                >
+                                  {opt.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        {selectedForQ !== null && (
+                          <div
+                            className={`p-3 rounded-md border text-xs leading-relaxed ${
+                              isQCorrect
+                                ? 'bg-tertiary-fixed/25 border-tertiary/30 text-on-surface'
+                                : 'bg-primary-fixed/25 border-primary/30 text-on-surface'
+                            }`}
+                          >
+                            <span className="font-bold mr-1.5">
+                              {isQCorrect
+                                ? t('Giải thích:', 'Explanation:')
+                                : t('Lưu ý:', 'Note:')}
+                            </span>
+                            {explanationText}
+                          </div>
+                        )}
+                      </div>
                     );
                   })}
                 </div>
-                {selectedOption !== null && (
-                  <div
-                    className={`p-3.5 rounded-md border text-xs leading-relaxed ${
-                      selectedOption === pack.reading.question.correctId
-                        ? 'bg-tertiary-fixed/25 border-tertiary/30 text-on-surface'
-                        : 'bg-primary-fixed/25 border-primary/30 text-on-surface'
-                    }`}
-                  >
-                    <span className="font-bold mr-1.5">
-                      {selectedOption === pack.reading.question.correctId
-                        ? t('正解 · Chính xác!', '正解 · Correct!')
-                        : t('確認 · Lưu ý:', '確認 · Note:')}
-                    </span>
-                    {pack.reading.question.explanation}
-                  </div>
-                )}
               </div>
             </div>
           )}
         </div>
       ) : (
-        <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-6 sm:p-8 space-y-5">
-          <div className="flex items-center justify-between border-b border-outline-variant/15 pb-4">
-            <div className="flex items-center gap-2">
-              <BookOpen className="w-4 h-4 text-primary" />
-              <h2 className="font-serif text-xl font-bold text-on-surface">
-                {isVi ? passage.titleVi : passage.titleEn}
-              </h2>
-            </div>
-            <span className="text-xs font-mono px-2 py-0.5 rounded bg-tertiary-fixed text-tertiary font-bold">
-              {passage.level}
-            </span>
-          </div>
-
-          <div className="space-y-4">
-            {passage.sentences.map((s, i) => (
-              <div
-                key={i}
-                className="p-4 rounded-md bg-surface-container-low border border-outline-variant/15 flex items-start justify-between gap-4"
-              >
-                <div className="space-y-1.5">
-                  <div className="font-serif text-xl leading-loose text-on-surface">
-                    <RubyText segments={s.segments} />
-                  </div>
-                  {showTranslations && (
-                    <p className="text-xs text-on-surface-variant">{isVi ? s.vi : s.en}</p>
-                  )}
-                </div>
+        <div className="space-y-5">
+          <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-6 sm:p-8 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-outline-variant/15 pb-4">
+              <div className="flex items-center gap-2">
+                <BookOpen className="w-4 h-4 text-primary" />
+                <h2 className="font-serif text-xl font-bold text-on-surface">
+                  {isVi ? passage.titleVi : passage.titleEn}
+                </h2>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-mono px-2 py-1 rounded bg-tertiary-fixed text-tertiary font-bold">
+                  {passage.level}
+                </span>
                 <button
                   type="button"
-                  onClick={() => speakJapanese(s.plain)}
-                  className="p-2 rounded-lg bg-surface-container-lowest text-secondary hover:text-primary shrink-0 cursor-pointer"
-                  aria-label={t('Nghe câu này', 'Listen to sentence')}
+                  onClick={() =>
+                    speakJapanese(
+                      passage.sentences.map((s) => s.plain).join(' '),
+                      0.95
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-primary-fixed/60 text-primary text-xs font-semibold hover:bg-primary-fixed cursor-pointer whitespace-nowrap"
                 >
-                  <Volume2 className="w-4 h-4" />
+                  <Volume2 className="w-3.5 h-3.5" />
+                  <span>{t('Nghe toàn bài đọc', 'Play Full Passage')}</span>
                 </button>
               </div>
-            ))}
+            </div>
+
+            <div className="space-y-4">
+              {passage.sentences.map((s, i) => (
+                <div
+                  key={i}
+                  className="p-4 rounded-md bg-surface-container-low border border-outline-variant/15 flex items-start justify-between gap-4"
+                >
+                  <div className="space-y-1.5">
+                    <div className="font-serif text-xl leading-loose text-on-surface">
+                      <RubyText segments={s.segments} />
+                    </div>
+                    {showTranslations && (
+                      <p className="text-xs text-on-surface-variant">{isVi ? s.vi : s.en}</p>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => speakJapanese(s.plain)}
+                    className="p-2 rounded-lg bg-surface-container-lowest border border-on-surface/10 text-secondary hover:text-primary shrink-0 cursor-pointer"
+                    aria-label={t('Nghe câu này', 'Listen to sentence')}
+                  >
+                    <Volume2 className="w-4 h-4" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="bg-surface-container-lowest rounded-lg border border-on-surface/12 p-6 sm:p-8 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-outline-variant/15 pb-3.5">
+              <div>
+                <div className="text-[11px] font-mono uppercase tracking-wider text-secondary font-bold">
+                  {t('読解チェック · Kiểm tra Đọc hiểu', '読解チェック · Reading Comprehension')}
+                </div>
+                <p className="text-xs text-on-surface-variant mt-0.5">
+                  {t(
+                    `Trả lời ${passage.questions.length} câu hỏi hiểu nội dung bài đọc Quán cà phê Tokyo.`,
+                    `Answer all ${passage.questions.length} questions on Tokyo’s Little Retro Cafe.`
+                  )}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="px-2.5 py-1 rounded-sm bg-surface-container-low border border-on-surface/10 text-[11px] font-mono text-on-surface tabular-nums">
+                  {t('Đã làm', 'Answered')} {classicAnsweredCount}/{passage.questions.length}
+                </span>
+                <span className="px-2.5 py-1 rounded-sm bg-primary-fixed/50 text-primary text-[11px] font-mono font-bold tabular-nums">
+                  {t('Đúng', 'Correct')} {classicCorrectCount}/{passage.questions.length}
+                </span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+              {passage.questions.map((q, qIdx) => {
+                const selectedForQ = classicAnswers[q.id] ?? null;
+                const isQCorrect = selectedForQ === q.correctId;
+                return (
+                  <div
+                    key={q.id}
+                    className="p-4 rounded-md bg-surface-container-low/70 border border-outline-variant/20 flex flex-col justify-between gap-3"
+                  >
+                    <div className="space-y-2.5">
+                      <span className="inline-block text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-xs bg-surface-container-lowest border border-on-surface/10 text-secondary font-bold">
+                        {t(`Câu ${qIdx + 1}`, `Question ${qIdx + 1}`)}
+                      </span>
+                      <p className="text-sm font-semibold text-on-surface">
+                        {isVi && q.promptVi ? q.promptVi : q.prompt}
+                      </p>
+                      <div className="space-y-2">
+                        {q.options.map((opt) => {
+                          const isSelected = selectedForQ === opt.id;
+                          const isCorrectOpt = opt.id === q.correctId;
+                          let cls =
+                            'bg-surface-container-lowest border-on-surface/12 text-on-surface hover:border-primary/40';
+                          if (selectedForQ !== null) {
+                            if (isCorrectOpt) {
+                              cls =
+                                'bg-tertiary-fixed/40 border-tertiary text-tertiary font-semibold';
+                            } else if (isSelected) {
+                              cls = 'bg-error-container border-error text-on-error-container';
+                            }
+                          }
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() =>
+                                setClassicAnswers((prev) => ({ ...prev, [q.id]: opt.id }))
+                              }
+                              className={`w-full p-2.5 rounded-md border text-left text-xs transition-colors cursor-pointer ${cls}`}
+                            >
+                              {opt.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                    {selectedForQ !== null && (
+                      <div
+                        className={`p-3 rounded-md border text-xs leading-relaxed ${
+                          isQCorrect
+                            ? 'bg-tertiary-fixed/25 border-tertiary/30 text-on-surface'
+                            : 'bg-primary-fixed/25 border-primary/30 text-on-surface'
+                        }`}
+                      >
+                        {isVi && q.explanationVi ? q.explanationVi : q.explanation}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </div>
       )}
