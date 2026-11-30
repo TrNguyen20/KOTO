@@ -13,11 +13,16 @@ import {
   ArrowRight,
   Loader2,
   Lock,
+  Award,
 } from 'lucide-react';
 import { useKoto } from '@/context/KotoContext';
 import { LESSON_CHALLENGES, LessonTile } from '@/lib/koto-data';
 import { useMinnaLesson } from '@/hooks/use-minna-lesson';
 import { LessonSwitcherBar } from '@/components/LessonSwitcherBar';
+import {
+  computeLessonMasteryBreakdown,
+  createEmptyLessonStat,
+} from '@/lib/koto-srs';
 
 export function InteractiveLessonView() {
   const {
@@ -29,6 +34,8 @@ export function InteractiveLessonView() {
     showToast,
     lessonDraft,
     updateLessonDraft,
+    lessonStats,
+    recordLessonSkillProgress,
   } = useKoto();
 
   const { meta, pack, loading } = useMinnaLesson(activeLessonNumber);
@@ -37,6 +44,13 @@ export function InteractiveLessonView() {
   const [checkState, setCheckState] = useState<'idle' | 'correct' | 'incorrect'>('idle');
   const [shadowSpeed, setShadowSpeed] = useState<number>(1.0);
   const [drillAnswers, setDrillAnswers] = useState<Record<string, number>>({});
+
+  const savedStat = lessonStats[String(activeLessonNumber)] ?? createEmptyLessonStat();
+  const effectiveDrillAnswers = {
+    ...(savedStat.drillAnswers ?? {}),
+    ...drillAnswers,
+  };
+  const mastery = computeLessonMasteryBreakdown(savedStat);
 
   const challenges = pack?.exercises.challenges ?? LESSON_CHALLENGES;
   const safeIdx = Math.min(challengeIdx, Math.max(0, challenges.length - 1));
@@ -96,6 +110,11 @@ export function InteractiveLessonView() {
     commitPlaced(solution);
     setCheckState('correct');
     speakJapanese(challenge.fullJapanese, shadowSpeed);
+    recordLessonSkillProgress(activeLessonNumber, {
+      solvedChallengeId: challenge.id,
+      challengesTotal: challenges.length,
+      drillsTotal: pack?.exercises.drills.length ?? 0,
+    });
     showToast('Syntactic alignment verified and synthesized.');
   };
 
@@ -111,6 +130,11 @@ export function InteractiveLessonView() {
     setCheckState(isMatch ? 'correct' : 'incorrect');
     if (isMatch) {
       speakJapanese(challenge.fullJapanese, shadowSpeed);
+      recordLessonSkillProgress(activeLessonNumber, {
+        solvedChallengeId: challenge.id,
+        challengesTotal: challenges.length,
+        drillsTotal: pack?.exercises.drills.length ?? 0,
+      });
       showToast('Exact syntactic assembly! +25 XP');
     } else {
       showToast('Review particle order or tense inflection and try again.');
@@ -467,7 +491,7 @@ export function InteractiveLessonView() {
 
                   <div className="space-y-4">
                     {pack.exercises.drills.map((q, qi) => {
-                      const picked = drillAnswers[q.id];
+                      const picked = effectiveDrillAnswers[q.id];
                       const answered = typeof picked === 'number';
                       const isRight = picked === q.correctIdx;
 
@@ -490,9 +514,19 @@ export function InteractiveLessonView() {
                                 <button
                                   key={oi}
                                   type="button"
-                                  onClick={() =>
-                                    setDrillAnswers((prev) => ({ ...prev, [q.id]: oi }))
-                                  }
+                                  onClick={() => {
+                                    setDrillAnswers((prev) => ({ ...prev, [q.id]: oi }));
+                                    const drillCorrectKeys: Record<string, number> = {};
+                                    for (const item of pack.exercises.drills) {
+                                      drillCorrectKeys[item.id] = item.correctIdx;
+                                    }
+                                    recordLessonSkillProgress(activeLessonNumber, {
+                                      drillAnswers: { [q.id]: oi },
+                                      drillCorrectKeys,
+                                      drillsTotal: pack.exercises.drills.length,
+                                      challengesTotal: challenges.length,
+                                    });
+                                  }}
                                   className={`p-2.5 rounded-md border text-left text-xs font-serif font-semibold cursor-pointer transition-colors ${
                                     isPicked
                                       ? oi === q.correctIdx
@@ -581,6 +615,67 @@ export function InteractiveLessonView() {
                   </div>
                 </div>
               )}
+
+              {/* 4-Pillar Mastery Gate Card */}
+              <div className="bg-surface-container-lowest rounded-lg border border-on-surface/12 p-5 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-on-surface">
+                    <Award
+                      className={`w-4 h-4 ${
+                        mastery.mastered ? 'text-tertiary' : 'text-primary'
+                      }`}
+                    />
+                    <span>Mastery Gate (≥70%)</span>
+                  </div>
+                  <span
+                    className={`text-xs font-mono font-bold tabular-nums ${
+                      mastery.mastered ? 'text-tertiary' : 'text-primary'
+                    }`}
+                  >
+                    {mastery.mastered ? '習得済み Mastered' : `${mastery.overallScore}%`}
+                  </span>
+                </div>
+
+                <div className="w-full h-1.5 rounded-full bg-surface-container overflow-hidden">
+                  <div
+                    className={`h-full transition-all ${
+                      mastery.mastered ? 'bg-tertiary' : 'bg-primary'
+                    }`}
+                    style={{ width: `${mastery.overallScore}%` }}
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 text-[11px] font-mono tabular-nums">
+                  <div className="p-2 rounded-sm bg-surface-container-low flex justify-between">
+                    <span className="text-outline">Drills</span>
+                    <span className="font-bold text-on-surface">{mastery.drillsPct}%</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setRoute('grammar-studio')}
+                    className="p-2 rounded-sm bg-surface-container-low hover:bg-surface-container flex justify-between cursor-pointer"
+                  >
+                    <span className="text-outline">Grammar</span>
+                    <span className="font-bold text-on-surface">{mastery.grammarPct}%</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRoute('listening-and-shadowing')}
+                    className="p-2 rounded-sm bg-surface-container-low hover:bg-surface-container flex justify-between cursor-pointer"
+                  >
+                    <span className="text-outline">Listening</span>
+                    <span className="font-bold text-on-surface">{mastery.listeningPct}%</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRoute('reading-and-library')}
+                    className="p-2 rounded-sm bg-surface-container-low hover:bg-surface-container flex justify-between cursor-pointer"
+                  >
+                    <span className="text-outline">Reading</span>
+                    <span className="font-bold text-on-surface">{mastery.readingPct}%</span>
+                  </button>
+                </div>
+              </div>
 
               <button
                 type="button"

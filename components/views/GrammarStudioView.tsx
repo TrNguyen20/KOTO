@@ -29,12 +29,19 @@ export function GrammarStudioView() {
     selectedGrammarId,
     openGrammar,
     speakJapanese,
+    lessonStats,
+    recordLessonSkillProgress,
   } = useKoto();
 
   const { meta, pack, loading } = useMinnaLesson(activeLessonNumber);
 
-  const [scope, setScope] = useState<GrammarScope>('minna');
-  const [minnaGrammarIdx, setMinnaGrammarIdx] = useState(0);
+  const [userScope, setUserScope] = useState<GrammarScope>('minna');
+  const [overriddenCoreForId, setOverriddenCoreForId] = useState<string | null>(null);
+  const [manualMinnaIdx, setManualMinnaIdx] = useState<{
+    lesson: number;
+    selectedId: string;
+    idx: number;
+  } | null>(null);
   const [search, setSearch] = useState('');
   const [sideBySide, setSideBySide] = useState(true);
   const [selectedAnswers, setSelectedAnswers] = useState<Record<string, string>>({});
@@ -44,8 +51,28 @@ export function GrammarStudioView() {
   const [tutorLoading, setTutorLoading] = useState(false);
 
   const minnaPatterns = pack?.grammar ?? [];
-  const safeMinnaIdx = Math.min(minnaGrammarIdx, Math.max(0, minnaPatterns.length - 1));
+  const deepLinkedIdx = minnaPatterns.findIndex((g) => g.id === selectedGrammarId);
+  const scope: GrammarScope =
+    deepLinkedIdx !== -1 && overriddenCoreForId !== selectedGrammarId
+      ? 'minna'
+      : userScope;
+
+  const rawMinnaIdx =
+    manualMinnaIdx &&
+    manualMinnaIdx.lesson === activeLessonNumber &&
+    manualMinnaIdx.selectedId === selectedGrammarId
+      ? manualMinnaIdx.idx
+      : deepLinkedIdx !== -1
+        ? deepLinkedIdx
+        : 0;
+  const safeMinnaIdx = Math.min(rawMinnaIdx, Math.max(0, minnaPatterns.length - 1));
   const minnaPattern = minnaPatterns[safeMinnaIdx] ?? null;
+
+  const savedGrammarAnswers = lessonStats[String(activeLessonNumber)]?.grammarAnswers ?? {};
+  const effectiveGrammarAnswers = {
+    ...savedGrammarAnswers,
+    ...selectedAnswers,
+  };
 
   const filteredPatterns = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -114,7 +141,10 @@ export function GrammarStudioView() {
           <div className="flex gap-1 p-1 rounded-md bg-surface-container border border-on-surface/10">
             <button
               type="button"
-              onClick={() => setScope('minna')}
+              onClick={() => {
+                setUserScope('minna');
+                setOverriddenCoreForId(null);
+              }}
               className={`px-3 py-1.5 rounded-sm text-xs font-semibold cursor-pointer border whitespace-nowrap ${
                 scope === 'minna'
                   ? 'bg-primary text-on-primary border-primary'
@@ -125,7 +155,10 @@ export function GrammarStudioView() {
             </button>
             <button
               type="button"
-              onClick={() => setScope('core')}
+              onClick={() => {
+                setUserScope('core');
+                setOverriddenCoreForId(selectedGrammarId);
+              }}
               className={`px-3 py-1.5 rounded-sm text-xs font-semibold cursor-pointer border whitespace-nowrap ${
                 scope === 'core'
                   ? 'bg-primary text-on-primary border-primary'
@@ -191,7 +224,11 @@ export function GrammarStudioView() {
                     key={mp.id}
                     type="button"
                     onClick={() => {
-                      setMinnaGrammarIdx(idx);
+                      setManualMinnaIdx({
+                        lesson: activeLessonNumber,
+                        selectedId: selectedGrammarId,
+                        idx,
+                      });
                       setTutorResponse(null);
                       setTutorError(null);
                     }}
@@ -309,7 +346,7 @@ export function GrammarStudioView() {
                         Pattern Check
                       </span>
                       {minnaPattern.quiz.map((q) => {
-                        const chosen = selectedAnswers[q.id];
+                        const chosen = effectiveGrammarAnswers[q.id];
                         const isCorrect = chosen === q.correctKey;
                         return (
                           <div
@@ -328,12 +365,23 @@ export function GrammarStudioView() {
                                   <button
                                     key={opt.key}
                                     type="button"
-                                    onClick={() =>
+                                    onClick={() => {
                                       setSelectedAnswers((prev) => ({
                                         ...prev,
                                         [q.id]: opt.key,
-                                      }))
-                                    }
+                                      }));
+                                      const grammarCorrectKeys: Record<string, string> = {};
+                                      for (const pat of minnaPatterns) {
+                                        for (const quizItem of pat.quiz) {
+                                          grammarCorrectKeys[quizItem.id] = quizItem.correctKey;
+                                        }
+                                      }
+                                      recordLessonSkillProgress(activeLessonNumber, {
+                                        grammarAnswers: { [q.id]: opt.key },
+                                        grammarCorrectKeys,
+                                        grammarTotal: Object.keys(grammarCorrectKeys).length,
+                                      });
+                                    }}
                                     className={`p-2.5 rounded-md border text-left transition-colors cursor-pointer ${
                                       isPicked
                                         ? opt.key === q.correctKey

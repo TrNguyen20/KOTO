@@ -198,13 +198,17 @@ export async function buildFullSheetPayload(
     ],
     ...users.map((u) => {
       const p = u.progress;
+      const srsTotal = u.srsCards?.length ?? p?.srsQueue?.length ?? 0;
+      const srsDue = u.srsCards
+        ? u.srsCards.filter((c) => c.dueAt <= Date.now()).length
+        : (p?.srsQueue?.length ?? 0);
       return [
         u.account.uid,
         u.email,
         p?.activeJlpt ?? 'N5',
         p?.activeLessonNumber ?? u.account.activeLessonNumber,
         (p?.completedLessons ?? []).join(','),
-        p?.srsQueue?.length ?? 0,
+        srsDue || srsTotal,
         p?.srsReviewedCount ?? 0,
         p?.srsMasteredCount ?? 0,
         p?.streakDays ?? 0,
@@ -296,11 +300,31 @@ export async function buildFullSheetPayload(
   }
 
   const srsRows: (string | number | boolean)[][] = [
-    ['uid', 'email', 'cardId', 'front', 'reading', 'meaning', 'jlpt', 'context'],
+    ['uid', 'email', 'cardId', 'front', 'reading', 'meaning', 'jlpt', 'reps', 'intervalDays', 'easeFactor', 'lapses', 'dueAt', 'context'],
   ];
   for (const u of users) {
-    for (const c of u.progress?.srsQueue ?? []) {
-      srsRows.push([u.account.uid, u.email, c.id, c.front, c.reading, c.meaning, c.jlpt, c.context ?? '']);
+    if (u.srsCards && u.srsCards.length > 0) {
+      for (const c of u.srsCards) {
+        srsRows.push([
+          u.account.uid,
+          u.email,
+          c.id,
+          c.front,
+          c.reading,
+          c.meaning,
+          c.jlpt,
+          c.reps,
+          c.intervalDays,
+          c.easeFactor,
+          c.lapses,
+          c.dueAt ? new Date(c.dueAt).toISOString() : '',
+          c.context ?? '',
+        ]);
+      }
+    } else {
+      for (const c of u.progress?.srsQueue ?? []) {
+        srsRows.push([u.account.uid, u.email, c.id, c.front, c.reading, c.meaning, c.jlpt, 0, 0, 2.5, 0, '', c.context ?? '']);
+      }
     }
   }
 

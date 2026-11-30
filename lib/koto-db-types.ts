@@ -5,6 +5,65 @@ export type UserAccessStatus = 'pending' | 'active' | 'suspended';
 
 export const BOOTSTRAP_ADMIN_EMAIL = 'trung.persie96@gmail.com';
 
+export type SrsGrade = 'again' | 'hard' | 'good' | 'easy';
+export type SrsCardKind = 'vocab' | 'kanji' | 'grammar' | 'custom';
+
+export interface SrsCardRecord {
+  id: string;
+  uid: string;
+  front: string;
+  reading: string;
+  meaning: string;
+  jlpt: JlptLevel;
+  context: string;
+  lesson: number;
+  kind: SrsCardKind;
+  reps: number;
+  intervalDays: number;
+  easeFactor: number;
+  lapses: number;
+  dueAt: number;
+  relearnDueAt: number;
+  lastReviewedAt: number;
+  updatedAt?: unknown;
+}
+
+export interface LessonStatRecord {
+  drillsCorrect: number;
+  drillsTotal: number;
+  challengesSolved: number;
+  challengesTotal: number;
+  grammarCorrect: number;
+  grammarTotal: number;
+  listeningCorrect: number;
+  listeningTotal: number;
+  readingCorrect: number;
+  readingTotal: number;
+  overallScore: number;
+  mastered: boolean;
+  drillAnswers: Record<string, number>;
+  grammarAnswers: Record<string, string>;
+  listeningAnswers: Record<string, string>;
+  readingChoice: string;
+}
+
+export interface ExamAttemptRecord {
+  id: string;
+  uid: string;
+  jlpt: JlptLevel;
+  mode: 'mock' | 'sprint';
+  scope: 'all-n5' | 'studied-only';
+  correctCount: number;
+  totalQuestions: number;
+  percentage: number;
+  scaledScore: number;
+  durationSec: number;
+  topicStats: Record<string, { correct: number; total: number }>;
+  missedQuestionIds: string[];
+  createdAt?: unknown;
+  createdAtMs?: number;
+}
+
 export interface StudyTaskItem {
   id: string;
   title: string;
@@ -51,7 +110,9 @@ export interface UserProgressPayload {
   studyTasks: StudyTaskItem[];
   bookmarkedKanji: string[];
   lessonDraft: Record<string, (string | null)[]>;
+  lessonStats: Record<string, LessonStatRecord>;
   weeklyMinutes: number[];
+  weeklyWeekKey: string;
   streakDays: number;
   lastStudyDate: string;
   examBestScore: number;
@@ -78,6 +139,7 @@ export interface AdminUserRow {
   email: string;
   photoURL: string;
   progress?: UserProgressPayload;
+  srsCards?: SrsCardRecord[];
 }
 
 export function createZeroStudyTasks(): StudyTaskItem[] {
@@ -115,7 +177,10 @@ export function createZeroStudyTasks(): StudyTaskItem[] {
   ];
 }
 
-export function createZeroProgressPayload(uid: string): Omit<UserProgressPayload, 'updatedAt'> {
+export function createZeroProgressPayload(
+  uid: string,
+  weeklyWeekKey = ''
+): Omit<UserProgressPayload, 'updatedAt'> {
   return {
     uid,
     activeJlpt: 'N5',
@@ -127,7 +192,9 @@ export function createZeroProgressPayload(uid: string): Omit<UserProgressPayload
     studyTasks: createZeroStudyTasks(),
     bookmarkedKanji: [],
     lessonDraft: {},
+    lessonStats: {},
     weeklyMinutes: [0, 0, 0, 0, 0, 0, 0],
+    weeklyWeekKey,
     streakDays: 0,
     lastStudyDate: '',
     examBestScore: 0,

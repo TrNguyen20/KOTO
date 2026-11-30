@@ -80,7 +80,7 @@
     },
     "UserLearningProgress": {
       "title": "UserLearningProgress",
-      "description": "Per-user KOTO study progress initialized at zero for every new user.",
+      "description": "Per-user KOTO study progress initialized at zero for every new user, including ISO week tracking and 4-pillar lesson mastery stats.",
       "type": "object",
       "properties": {
         "uid": {
@@ -117,8 +117,15 @@
         "lessonDraft": {
           "type": "object"
         },
+        "lessonStats": {
+          "type": "object"
+        },
         "weeklyMinutes": {
           "type": "array"
+        },
+        "weeklyWeekKey": {
+          "type": "string",
+          "maxLength": 16
         },
         "streakDays": {
           "type": "number"
@@ -166,6 +173,166 @@
         "audioEnabled",
         "speechRate",
         "updatedAt"
+      ]
+    },
+    "SrsCard": {
+      "title": "SrsCard",
+      "description": "Individual SM-2 spaced repetition flashcard stored in subcollection to scale beyond 500 items.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "front": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "reading": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "meaning": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "jlpt": {
+          "type": "string",
+          "enum": ["N5", "N4", "N3", "N2", "N1"]
+        },
+        "context": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "lesson": {
+          "type": "number"
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["vocab", "kanji", "grammar", "custom"]
+        },
+        "reps": {
+          "type": "number"
+        },
+        "intervalDays": {
+          "type": "number"
+        },
+        "easeFactor": {
+          "type": "number"
+        },
+        "lapses": {
+          "type": "number"
+        },
+        "dueAt": {
+          "type": "number"
+        },
+        "relearnDueAt": {
+          "type": "number"
+        },
+        "lastReviewedAt": {
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "uid",
+        "front",
+        "reading",
+        "meaning",
+        "jlpt",
+        "context",
+        "lesson",
+        "kind",
+        "reps",
+        "intervalDays",
+        "easeFactor",
+        "lapses",
+        "dueAt",
+        "relearnDueAt",
+        "lastReviewedAt",
+        "updatedAt"
+      ]
+    },
+    "ExamAttempt": {
+      "title": "ExamAttempt",
+      "description": "Recorded dynamic JLPT N5 mock exam or 5-minute sprint attempt with topic breakdown and missed question IDs.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "jlpt": {
+          "type": "string",
+          "enum": ["N5", "N4", "N3", "N2", "N1"]
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["mock", "sprint"]
+        },
+        "scope": {
+          "type": "string",
+          "enum": ["all-n5", "studied-only"]
+        },
+        "correctCount": {
+          "type": "number"
+        },
+        "totalQuestions": {
+          "type": "number"
+        },
+        "percentage": {
+          "type": "number"
+        },
+        "scaledScore": {
+          "type": "number"
+        },
+        "durationSec": {
+          "type": "number"
+        },
+        "topicStats": {
+          "type": "object"
+        },
+        "missedQuestionIds": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "uid",
+        "jlpt",
+        "mode",
+        "scope",
+        "correctCount",
+        "totalQuestions",
+        "percentage",
+        "scaledScore",
+        "durationSec",
+        "topicStats",
+        "missedQuestionIds",
+        "createdAt"
       ]
     },
     "WorkspaceSheetConfig": {
@@ -231,6 +398,14 @@
     "/users/{userId}/progress/{docId}": {
       "schema": { "$ref": "#/entities/UserLearningProgress" },
       "description": "Per-user study state initialized at zero."
+    },
+    "/users/{userId}/srsCards/{cardId}": {
+      "schema": { "$ref": "#/entities/SrsCard" },
+      "description": "Individual SM-2 spaced repetition cards scoped to the learner."
+    },
+    "/users/{userId}/examAttempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/ExamAttempt" },
+      "description": "Recorded dynamic JLPT exam and sprint attempts for analytics and weakness tracking."
     },
     "/adminConfig/{docId}": {
       "schema": { "$ref": "#/entities/WorkspaceSheetConfig" },

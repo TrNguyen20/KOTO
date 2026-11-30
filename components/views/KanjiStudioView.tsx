@@ -44,8 +44,13 @@ export function KanjiStudioView() {
 
   const { meta, pack, loading } = useMinnaLesson(activeLessonNumber);
 
-  const [activeTab, setActiveTab] = useState<KanjiTab>('minna');
-  const [selectedMinnaChar, setSelectedMinnaChar] = useState<string>('');
+  const [userTab, setUserTab] = useState<KanjiTab>('minna');
+  const [overriddenTabForChar, setOverriddenTabForChar] = useState<string | null>(null);
+  const [manualMinnaSelection, setManualMinnaSelection] = useState<{
+    lesson: number;
+    contextChar: string;
+    char: string;
+  } | null>(null);
   const [strokeState, setStrokeState] = useState<{
     char: string;
     step: number | null;
@@ -58,6 +63,22 @@ export function KanjiStudioView() {
   const isDrawingRef = useRef(false);
 
   const minnaKanjiList = pack?.kanji ?? [];
+  const hasDeepLinkedMinnaKanji = minnaKanjiList.some(
+    (k) => k.char === selectedKanjiChar
+  );
+  const activeTab: KanjiTab =
+    hasDeepLinkedMinnaKanji && overriddenTabForChar !== selectedKanjiChar
+      ? 'minna'
+      : userTab;
+  const selectedMinnaChar =
+    manualMinnaSelection &&
+    manualMinnaSelection.lesson === activeLessonNumber &&
+    manualMinnaSelection.contextChar === selectedKanjiChar
+      ? manualMinnaSelection.char
+      : hasDeepLinkedMinnaKanji
+        ? selectedKanjiChar
+        : '';
+
   const activeMinnaKanji =
     minnaKanjiList.find((k) => k.char === selectedMinnaChar) ??
     minnaKanjiList[0] ??
@@ -168,7 +189,10 @@ export function KanjiStudioView() {
             <button
               key={tab.id}
               type="button"
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => {
+                setUserTab(tab.id);
+                setOverriddenTabForChar(tab.id === 'minna' ? null : selectedKanjiChar);
+              }}
               className={`px-3 py-1.5 rounded-sm text-xs font-semibold transition-colors cursor-pointer border whitespace-nowrap ${
                 activeTab === tab.id
                   ? 'bg-surface-container-lowest text-primary border-on-surface/15'
@@ -215,7 +239,13 @@ export function KanjiStudioView() {
                         <button
                           key={k.char}
                           type="button"
-                          onClick={() => setSelectedMinnaChar(k.char)}
+                          onClick={() =>
+                            setManualMinnaSelection({
+                              lesson: activeLessonNumber,
+                              contextChar: selectedKanjiChar,
+                              char: k.char,
+                            })
+                          }
                           className={`w-full p-3 rounded-md border flex items-center gap-3 text-left transition-all cursor-pointer ${
                             selected
                               ? 'bg-primary-fixed/30 border-primary text-on-surface'
@@ -306,11 +336,14 @@ export function KanjiStudioView() {
                         type="button"
                         onClick={() =>
                           addSrsCard({
+                            sourceId: `kanji_l${meta.lessonNumber}_${activeMinnaKanji.char}`,
                             front: activeMinnaKanji.char,
                             reading: `${activeMinnaKanji.onyomi} / ${activeMinnaKanji.kunyomi}`,
                             meaning: `${activeMinnaKanji.meaning} · ${activeMinnaKanji.meaningVi}`,
                             jlpt: activeMinnaKanji.jlpt,
                             context: activeMinnaKanji.mnemonic,
+                            lesson: meta.lessonNumber,
+                            kind: 'kanji',
                           })
                         }
                         className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md bg-primary text-on-primary text-xs font-semibold cursor-pointer"
@@ -422,7 +455,8 @@ export function KanjiStudioView() {
                   type="button"
                   onClick={() => {
                     openKanji(k.char);
-                    setActiveTab('dissection');
+                    setUserTab('dissection');
+                    setOverriddenTabForChar(k.char);
                   }}
                   className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-5 text-left hover:border-primary/45 transition-colors cursor-pointer flex items-center gap-4"
                 >
@@ -525,11 +559,14 @@ export function KanjiStudioView() {
                     type="button"
                     onClick={() =>
                       addSrsCard({
+                        sourceId: `kanji_core_${kanji.char}`,
                         front: kanji.char,
                         reading: `${kanji.onyomi.kana} / ${kanji.kunyomi.kana}`,
                         meaning: kanji.meaning,
                         jlpt: kanji.jlpt,
                         context: kanji.mnemonicHeadline,
+                        lesson: 0,
+                        kind: 'kanji',
                       })
                     }
                     className="w-full py-2 rounded-md bg-surface-container-low hover:bg-surface-container text-xs font-semibold text-on-surface flex items-center justify-center gap-1.5 cursor-pointer"

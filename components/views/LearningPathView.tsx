@@ -26,6 +26,7 @@ export function LearningPathView() {
     activeLessonNumber,
     openMinnaLesson,
     completedLessons,
+    lessonStats,
     toggleLessonComplete,
     setRoute,
     showToast,
@@ -37,6 +38,14 @@ export function LearningPathView() {
   const completedN5Count = useMemo(
     () => completedLessons.filter((n) => n >= 1 && n <= 25).length,
     [completedLessons]
+  );
+  const masteredN5Count = useMemo(
+    () =>
+      Object.entries(lessonStats).filter(([k, s]) => {
+        const num = Number(k);
+        return num >= 1 && num <= 25 && s.mastered;
+      }).length,
+    [lessonStats]
   );
   const completedN4Count = useMemo(
     () => completedLessons.filter((n) => n >= 26 && n <= 50).length,
@@ -107,7 +116,7 @@ export function LearningPathView() {
                   : lvl.modulesDone;
             const remainingText =
               lvl.id === 'N5'
-                ? `${25 - completedN5Count} remaining`
+                ? `${masteredN5Count} mastered (≥70%)`
                 : lvl.id === 'N4'
                   ? 'Milestone 2 Packs'
                   : lvl.remaining;
@@ -295,6 +304,9 @@ export function LearningPathView() {
                 const unitDone = lessons.filter((l) =>
                   completedLessons.includes(l.lessonNumber)
                 ).length;
+                const unitMastered = lessons.filter((l) =>
+                  Boolean(lessonStats[String(l.lessonNumber)]?.mastered)
+                ).length;
 
                 return (
                   <div
@@ -320,11 +332,11 @@ export function LearningPathView() {
                       <div className="text-right">
                         <div className="text-xs font-mono font-semibold text-on-surface tabular-nums">
                           {unit.jlpt === 'N5'
-                            ? `${unitDone} / ${lessons.length} Done`
+                            ? `${unitDone}/${lessons.length} Done · ${unitMastered} Mastered`
                             : `L${unit.lessonRange[0]}–${unit.lessonRange[1]}`}
                         </div>
                         <div className="text-[11px] text-outline">
-                          {unit.jlpt === 'N5' ? '6 Skills Active' : 'Syllabus Mapped'}
+                          {unit.jlpt === 'N5' ? 'Mastered = ≥70% across 4 pillars' : 'Syllabus Mapped'}
                         </div>
                       </div>
                     </div>
@@ -336,6 +348,9 @@ export function LearningPathView() {
                     <div className="space-y-3">
                       {lessons.map((lesson) => {
                         const isDone = completedLessons.includes(lesson.lessonNumber);
+                        const stat = lessonStats[String(lesson.lessonNumber)];
+                        const isMastered = Boolean(stat?.mastered);
+                        const scorePct = stat?.overallScore ?? 0;
                         const isCurrent = activeLessonNumber === lesson.lessonNumber;
                         const isAvailable = lesson.status === 'available';
 
@@ -379,6 +394,20 @@ export function LearningPathView() {
                                     <span className="text-xs font-semibold text-on-surface">
                                       {lesson.titleEn}
                                     </span>
+                                    {isAvailable && (isMastered || scorePct > 0) && (
+                                      <span
+                                        className={`inline-flex items-center gap-1 text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-xs border tabular-nums ${
+                                          isMastered
+                                            ? 'bg-primary-fixed/40 text-primary border-primary/30'
+                                            : 'bg-surface-container text-outline border-on-surface/10'
+                                        }`}
+                                      >
+                                        <Award className="w-3 h-3" />
+                                        {isMastered
+                                          ? `習得済み ${scorePct}%`
+                                          : `${scorePct}% / 70%`}
+                                      </span>
+                                    )}
                                   </div>
                                   <div className="text-xs text-on-surface-variant mt-0.5">
                                     {lesson.titleVi}

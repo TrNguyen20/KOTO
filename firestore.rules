@@ -125,7 +125,9 @@ service cloud.firestore {
         'studyTasks',
         'bookmarkedKanji',
         'lessonDraft',
+        'lessonStats',
         'weeklyMinutes',
+        'weeklyWeekKey',
         'streakDays',
         'lastStudyDate',
         'examBestScore',
@@ -147,8 +149,10 @@ service cloud.firestore {
       data.bookmarkedKanji is list && data.bookmarkedKanji.size() <= 500 &&
       (data.bookmarkedKanji.size() == 0 || data.bookmarkedKanji[0] is string) &&
       data.lessonDraft is map &&
+      (!('lessonStats' in data) || (data.lessonStats is map && data.lessonStats.keys().size() <= 50)) &&
       data.weeklyMinutes is list && data.weeklyMinutes.size() == 7 &&
       data.weeklyMinutes[0] is number &&
+      (!('weeklyWeekKey' in data) || (data.weeklyWeekKey is string && data.weeklyWeekKey.size() <= 16)) &&
       data.streakDays is number && data.streakDays >= 0 && data.streakDays <= 36500 &&
       data.lastStudyDate is string && data.lastStudyDate.size() <= 32 &&
       data.examBestScore is number && data.examBestScore >= 0 && data.examBestScore <= 180 &&
@@ -157,6 +161,111 @@ service cloud.firestore {
       data.audioEnabled is bool &&
       data.speechRate is number && data.speechRate >= 0.5 && data.speechRate <= 2.0 &&
       data.updatedAt is timestamp;
+    }
+
+    function isValidSrsCard(data, userId, cardId) {
+      return data.keys().hasAll([
+        'id',
+        'uid',
+        'front',
+        'reading',
+        'meaning',
+        'jlpt',
+        'context',
+        'lesson',
+        'kind',
+        'reps',
+        'intervalDays',
+        'easeFactor',
+        'lapses',
+        'dueAt',
+        'relearnDueAt',
+        'lastReviewedAt',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id',
+        'uid',
+        'front',
+        'reading',
+        'meaning',
+        'jlpt',
+        'context',
+        'lesson',
+        'kind',
+        'reps',
+        'intervalDays',
+        'easeFactor',
+        'lapses',
+        'dueAt',
+        'relearnDueAt',
+        'lastReviewedAt',
+        'updatedAt'
+      ]) &&
+      data.id == cardId &&
+      data.uid == userId &&
+      data.front is string && data.front.size() >= 1 && data.front.size() <= 240 &&
+      data.reading is string && data.reading.size() <= 300 &&
+      data.meaning is string && data.meaning.size() <= 500 &&
+      data.jlpt in ['N5', 'N4', 'N3', 'N2', 'N1'] &&
+      data.context is string && data.context.size() <= 500 &&
+      data.lesson is number && data.lesson >= 0 && data.lesson <= 50 &&
+      data.kind in ['vocab', 'kanji', 'grammar', 'custom'] &&
+      data.reps is number && data.reps >= 0 && data.reps <= 10000 &&
+      data.intervalDays is number && data.intervalDays >= 0 && data.intervalDays <= 36500 &&
+      data.easeFactor is number && data.easeFactor >= 1.3 && data.easeFactor <= 3.0 &&
+      data.lapses is number && data.lapses >= 0 && data.lapses <= 10000 &&
+      data.dueAt is number && data.dueAt >= 0 &&
+      data.relearnDueAt is number && data.relearnDueAt >= 0 &&
+      data.lastReviewedAt is number && data.lastReviewedAt >= 0 &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidExamAttempt(data, userId, attemptId) {
+      return data.keys().hasAll([
+        'id',
+        'uid',
+        'jlpt',
+        'mode',
+        'scope',
+        'correctCount',
+        'totalQuestions',
+        'percentage',
+        'scaledScore',
+        'durationSec',
+        'topicStats',
+        'missedQuestionIds',
+        'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id',
+        'uid',
+        'jlpt',
+        'mode',
+        'scope',
+        'correctCount',
+        'totalQuestions',
+        'percentage',
+        'scaledScore',
+        'durationSec',
+        'topicStats',
+        'missedQuestionIds',
+        'createdAt'
+      ]) &&
+      data.id == attemptId &&
+      data.uid == userId &&
+      data.jlpt in ['N5', 'N4', 'N3', 'N2', 'N1'] &&
+      data.mode in ['mock', 'sprint'] &&
+      data.scope in ['all-n5', 'studied-only'] &&
+      data.correctCount is number && data.correctCount >= 0 && data.correctCount <= 200 &&
+      data.totalQuestions is number && data.totalQuestions >= 1 && data.totalQuestions <= 200 &&
+      data.percentage is number && data.percentage >= 0 && data.percentage <= 100 &&
+      data.scaledScore is number && data.scaledScore >= 0 && data.scaledScore <= 180 &&
+      data.durationSec is number && data.durationSec >= 0 && data.durationSec <= 14400 &&
+      data.topicStats is map && data.topicStats.keys().size() <= 10 &&
+      data.missedQuestionIds is list && data.missedQuestionIds.size() <= 100 &&
+      (data.missedQuestionIds.size() == 0 || data.missedQuestionIds[0] is string) &&
+      data.createdAt is timestamp;
     }
 
     function isValidSheetConfig(data) {
@@ -292,6 +401,44 @@ service cloud.firestore {
         isValidProgress(incoming(), userId) &&
         incoming().uid == existing().uid &&
         incoming().updatedAt == request.time;
+    }
+
+    match /users/{userId}/srsCards/{cardId} {
+      allow get: if isValidId(userId) && isValidId(cardId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+
+      allow create: if isValidId(userId) &&
+        isValidId(cardId) &&
+        (isActiveOwner(userId) || isAdmin()) &&
+        isValidSrsCard(incoming(), userId, cardId) &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId) &&
+        isValidId(cardId) &&
+        (isActiveOwner(userId) || isAdmin()) &&
+        isValidSrsCard(incoming(), userId, cardId) &&
+        incoming().uid == existing().uid &&
+        incoming().id == existing().id &&
+        incoming().updatedAt == request.time;
+
+      allow delete: if isValidId(userId) &&
+        isValidId(cardId) &&
+        (isActiveOwner(userId) || isAdmin());
+    }
+
+    match /users/{userId}/examAttempts/{attemptId} {
+      allow get: if isValidId(userId) && isValidId(attemptId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+
+      allow create: if isValidId(userId) &&
+        isValidId(attemptId) &&
+        (isActiveOwner(userId) || isAdmin()) &&
+        isValidExamAttempt(incoming(), userId, attemptId) &&
+        incoming().createdAt == request.time;
+
+      allow delete: if isValidId(userId) &&
+        isValidId(attemptId) &&
+        (isActiveOwner(userId) || isAdmin());
     }
 
     match /adminConfig/{docId} {

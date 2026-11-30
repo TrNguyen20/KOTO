@@ -11,6 +11,7 @@ import {
   Headphones,
   FileText,
   Sparkles,
+  Award,
 } from 'lucide-react';
 import { useKoto } from '@/context/KotoContext';
 import { MINNA_LESSONS_META, getLessonMeta } from '@/lib/minna-index';
@@ -29,12 +30,16 @@ export function LessonSwitcherBar({
     setActiveLessonNumber,
     completedLessons,
     toggleLessonComplete,
+    lessonStats,
     route,
     setRoute,
   } = useKoto();
 
   const meta = getLessonMeta(activeLessonNumber);
   const isCompleted = completedLessons.includes(activeLessonNumber);
+  const activeStat = lessonStats[String(activeLessonNumber)];
+  const isMastered = Boolean(activeStat?.mastered);
+  const masteryScore = activeStat?.overallScore ?? 0;
   const levelLessons = MINNA_LESSONS_META.filter((l) => l.jlpt === meta.jlpt);
 
   return (
@@ -115,6 +120,20 @@ export function LessonSwitcherBar({
             Minna {meta.jlpt === 'N5' ? 'I' : 'II'} · Unit {String(meta.unitNumber).padStart(2, '0')} ·{' '}
             <span className="text-on-surface font-semibold">{completedLessons.length}/25 N5</span>
           </div>
+
+          {meta.status === 'available' && (
+            <span
+              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-[11px] font-mono font-bold border whitespace-nowrap tabular-nums ${
+                isMastered
+                  ? 'bg-primary-fixed/40 text-primary border-primary/30'
+                  : 'bg-surface-container-low text-outline border-on-surface/10'
+              }`}
+              title="Average across Drills, Grammar, Listening & Reading (≥70% for Mastered)"
+            >
+              <Award className="w-3.5 h-3.5" />
+              <span>{isMastered ? `習得済み ${masteryScore}%` : `${masteryScore}% / 70%`}</span>
+            </span>
+          )}
 
           {showCompleteToggle && meta.status === 'available' && (
             <button

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Image from 'next/image';
 import {
   LayoutDashboard,
@@ -32,15 +32,15 @@ import {
   WifiOff,
   Database,
   LogOut,
+  Loader2,
 } from 'lucide-react';
 import { useKoto } from '@/context/KotoContext';
+import { JlptLevel, KotoRoute } from '@/lib/koto-data';
 import {
-  GRAMMAR_PATTERNS,
-  JlptLevel,
-  KANJI_ITEMS,
-  KotoRoute,
-  VOCAB_ITEMS,
-} from '@/lib/koto-data';
+  buildN5SearchIndex,
+  filterN5SearchIndex,
+  N5SearchEntry,
+} from '@/lib/minna/n5-engine';
 
 interface NavItem {
   id: KotoRoute;
@@ -107,6 +107,7 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
     setActiveJlpt,
     activeLessonNumber,
     completedLessons,
+    lessonStats,
     streakDays,
     weeklyMinutes,
     showFurigana,
@@ -137,10 +138,40 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [jlptMenuOpen, setJlptMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [searchKind, setSearchKind] = useState<'all' | 'vocab' | 'kanji' | 'grammar'>('all');
+  const [n5Index, setN5Index] = useState<N5SearchEntry[] | null>(null);
+  const indexLoading = commandOpen && n5Index === null;
+
+  useEffect(() => {
+    if (!commandOpen || n5Index !== null) return;
+    let cancelled = false;
+    void buildN5SearchIndex()
+      .then((entries) => {
+        if (!cancelled) {
+          setN5Index(entries);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setN5Index([]);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [commandOpen, n5Index]);
 
   const completedN5Count = useMemo(
     () => completedLessons.filter((n) => n >= 1 && n <= 25).length,
     [completedLessons]
+  );
+  const masteredN5Count = useMemo(
+    () =>
+      Object.entries(lessonStats).filter(([k, s]) => {
+        const num = Number(k);
+        return num >= 1 && num <= 25 && s.mastered;
+      }).length,
+    [lessonStats]
   );
   const completedN4Count = useMemo(
     () => completedLessons.filter((n) => n >= 26 && n <= 50).length,
@@ -177,32 +208,22 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
     .join('') || 'K';
 
   const searchResults = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    const vocabMatches = VOCAB_ITEMS.filter(
-      (v) =>
-        !q ||
-        v.word.toLowerCase().includes(q) ||
-        v.reading.toLowerCase().includes(q) ||
-        v.romaji.toLowerCase().includes(q) ||
-        v.meaningEn.toLowerCase().includes(q)
-    ).slice(0, 4);
-    const kanjiMatches = KANJI_ITEMS.filter(
-      (k) =>
-        !q ||
-        k.char.includes(q) ||
-        k.meaning.toLowerCase().includes(q) ||
-        k.onyomi.kana.includes(q) ||
-        k.kunyomi.kana.includes(q)
-    ).slice(0, 4);
-    const grammarMatches = GRAMMAR_PATTERNS.filter(
-      (g) =>
-        !q ||
-        g.title.toLowerCase().includes(q) ||
-        g.shortLabel.toLowerCase().includes(q) ||
-        g.thesis.toLowerCase().includes(q)
-    ).slice(0, 3);
-    return { vocabMatches, kanjiMatches, grammarMatches };
-  }, [searchQuery]);
+    if (!n5Index) return [];
+    return filterN5SearchIndex(n5Index, searchQuery, searchKind, 36);
+  }, [n5Index, searchQuery, searchKind]);
+
+  const indexCounts = useMemo(() => {
+    if (!n5Index) return { total: 0, vocab: 0, kanji: 0, grammar: 0 };
+    let vocab = 0;
+    let kanji = 0;
+    let grammar = 0;
+    for (const e of n5Index) {
+      if (e.kind === 'vocab') vocab++;
+      else if (e.kind === 'kanji') kanji++;
+      else grammar++;
+    }
+    return { total: n5Index.length, vocab, kanji, grammar };
+  }, [n5Index]);
 
   const handleNavClick = (id: KotoRoute) => {
     setRoute(id);
@@ -318,7 +339,10 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
             />
           </div>
           <div className="mt-1.5 flex items-center justify-between text-[11px] text-outline tabular-nums">
-            <span>{activeLevelDoneCount} / 25 Lessons</span>
+            <span>
+              {activeLevelDoneCount}/25 Done
+              {activeJlpt === 'N5' ? ` · ${masteredN5Count} Mastered` : ''}
+            </span>
             <span className="text-secondary font-medium">View Path →</span>
           </div>
         </button>
@@ -582,9 +606,9 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
         </div>
       </main>
 
-      {/* ⌘K Global Dictionary & Command Modal */}
+      {/* ⌘K Global Dictionary & N5 Corpus Search Modal */}
       {commandOpen && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center pt-16 px-4">
+        <div className="fixed inset-0 z-50 flex items-start justify-center pt-14 px-4">
           <div
             className="fixed inset-0 bg-on-surface/40 backdrop-blur-xs"
             onClick={() => setCommandOpen(false)}
@@ -597,7 +621,7 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
                 autoFocus
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search Japanese vocabulary (e.g. kissaten, 駅), Kanji (時, 食), or grammar (に vs で)..."
+                placeholder="Search 750 vocab, 150 kanji, 125 grammar (JP, romaji, EN, VI, L01–L25)..."
                 className="w-full text-sm bg-transparent outline-none text-on-surface placeholder:text-outline"
               />
               <button
@@ -609,110 +633,130 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
               </button>
             </div>
 
-            <div className="max-h-[62vh] overflow-y-auto p-4 space-y-5">
-              {/* Vocab matches */}
-              <div>
-                <div className="text-[10px] font-bold uppercase tracking-widest text-outline mb-2">
-                  Vocabulary Lexicon
-                </div>
-                <div className="space-y-1">
-                  {searchResults.vocabMatches.map((v) => (
-                    <div
-                      key={v.id}
-                      className="flex items-center justify-between px-3 py-2 rounded-md hover:bg-surface-container-low transition-colors"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => {
-                          openVocab(v.id);
-                          setCommandOpen(false);
-                        }}
-                        className="flex items-center gap-3 text-left flex-1 cursor-pointer"
-                      >
-                        <span className="font-serif text-base font-bold text-on-surface">
-                          {v.word}
-                        </span>
-                        <span className="text-xs text-outline">{v.reading}</span>
-                        <span className="text-xs text-on-surface-variant truncate max-w-[260px]">
-                          {v.meaningEn}
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => speakJapanese(v.word)}
-                        className="p-1.5 rounded-sm text-secondary hover:bg-secondary-fixed/40 cursor-pointer"
-                        title="Listen"
-                      >
-                        <Volume2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  ))}
-                  {searchResults.vocabMatches.length === 0 && (
-                    <div className="text-xs text-outline px-3 py-1">No matching vocabulary.</div>
-                  )}
-                </div>
+            {/* Category Filter Tabs */}
+            <div className="px-4 py-2 bg-surface-container-low border-b border-on-surface/10 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1">
+                {(
+                  [
+                    { id: 'all', label: `All (${indexCounts.total})` },
+                    { id: 'vocab', label: `Vocab (${indexCounts.vocab})` },
+                    { id: 'kanji', label: `Kanji (${indexCounts.kanji})` },
+                    { id: 'grammar', label: `Grammar (${indexCounts.grammar})` },
+                  ] as const
+                ).map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setSearchKind(t.id)}
+                    className={`px-2.5 py-1 rounded-xs text-[11px] font-mono font-semibold cursor-pointer tabular-nums whitespace-nowrap ${
+                      searchKind === t.id
+                        ? 'bg-primary text-on-primary'
+                        : 'text-on-surface-variant hover:bg-surface-container'
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                ))}
               </div>
+              <span className="text-[10px] font-mono text-outline">
+                Minna N5 Complete Index · L01–25
+              </span>
+            </div>
 
-              {/* Kanji matches */}
-              <div>
-                <div className="text-[10px] font-bold uppercase tracking-widest text-outline mb-2">
-                  Kanji Characters
+            <div className="max-h-[60vh] overflow-y-auto p-3 sm:p-4 space-y-1.5">
+              {indexLoading && !n5Index ? (
+                <div className="py-10 flex items-center justify-center gap-2 text-xs text-outline">
+                  <Loader2 className="w-4 h-4 animate-spin text-primary" />
+                  <span>Indexing 25 Minna N5 lessons (1,025 items)...</span>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {searchResults.kanjiMatches.map((k) => (
-                    <button
-                      key={k.char}
-                      type="button"
-                      onClick={() => {
-                        openKanji(k.char);
-                        setCommandOpen(false);
-                      }}
-                      className="flex items-center justify-between p-2.5 rounded-md bg-surface-container-low hover:bg-primary-fixed/30 border border-on-surface/10 transition-colors text-left cursor-pointer"
+              ) : searchResults.length === 0 ? (
+                <div className="py-8 text-center text-xs text-outline">
+                  No matches in the N5 corpus for「{searchQuery}」. Try Japanese, romaji, English, or Vietnamese.
+                </div>
+              ) : (
+                searchResults.map((entry) => {
+                  const kindTag =
+                    entry.kind === 'vocab'
+                      ? { label: '語彙', cls: 'bg-secondary-fixed text-secondary' }
+                      : entry.kind === 'kanji'
+                        ? { label: '漢字', cls: 'bg-primary-fixed text-primary' }
+                        : { label: '文法', cls: 'bg-tertiary-fixed text-tertiary' };
+
+                  const handleSelect = () => {
+                    if (entry.kind === 'vocab') {
+                      openVocab(entry.sourceId, entry.lesson);
+                    } else if (entry.kind === 'kanji') {
+                      openKanji(entry.sourceId, entry.lesson);
+                    } else {
+                      openGrammar(entry.sourceId, entry.lesson);
+                    }
+                    setCommandOpen(false);
+                  };
+
+                  return (
+                    <div
+                      key={entry.key}
+                      className="flex items-center justify-between gap-2 px-3 py-2 rounded-md hover:bg-surface-container-low border border-transparent hover:border-on-surface/10 transition-colors"
                     >
-                      <div className="flex items-center gap-3">
-                        <span className="font-serif text-2xl font-bold text-primary w-9 text-center">
-                          {k.char}
+                      <button
+                        type="button"
+                        onClick={handleSelect}
+                        className="flex items-center gap-3 text-left flex-1 min-w-0 cursor-pointer"
+                      >
+                        <span
+                          className={`text-[10px] font-serif font-bold px-1.5 py-0.5 rounded-xs shrink-0 ${kindTag.cls}`}
+                        >
+                          {kindTag.label}
                         </span>
-                        <div>
-                          <div className="text-xs font-semibold text-on-surface">{k.meaning}</div>
-                          <div className="text-[11px] text-outline">
-                            {k.onyomi.kana} · {k.kunyomi.kana}
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-baseline gap-2">
+                            <span className="font-serif text-base font-bold text-on-surface">
+                              {entry.title}
+                            </span>
+                            {entry.reading && (
+                              <span className="text-xs text-outline truncate">
+                                {entry.reading}
+                              </span>
+                            )}
+                            {entry.romaji && (
+                              <span className="text-[11px] font-mono text-outline/80 romaji-sub">
+                                /{entry.romaji}/
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-xs text-on-surface-variant truncate">
+                            {entry.meaningEn} · {entry.meaningVi}
+                          </div>
+                          <div className="text-[10px] font-mono text-outline mt-0.5">
+                            {entry.meta}
                           </div>
                         </div>
-                      </div>
-                      <ArrowRight className="w-3.5 h-3.5 text-outline" />
-                    </button>
-                  ))}
-                </div>
-              </div>
+                      </button>
 
-              {/* Grammar matches */}
-              <div>
-                <div className="text-[10px] font-bold uppercase tracking-widest text-outline mb-2">
-                  Grammar Patterns
-                </div>
-                <div className="space-y-1">
-                  {searchResults.grammarMatches.map((g) => (
-                    <button
-                      key={g.id}
-                      type="button"
-                      onClick={() => {
-                        openGrammar(g.id);
-                        setCommandOpen(false);
-                      }}
-                      className="w-full flex items-center justify-between px-3 py-2 rounded-md hover:bg-surface-container-low text-left transition-colors cursor-pointer"
-                    >
-                      <div>
-                        <span className="font-serif text-sm font-bold text-on-surface mr-2">
-                          {g.title}
-                        </span>
-                        <span className="text-xs text-outline">{g.category}</span>
+                      <div className="flex items-center gap-1 shrink-0">
+                        {entry.kind !== 'grammar' && (
+                          <button
+                            type="button"
+                            onClick={() => speakJapanese(entry.title)}
+                            className="p-1.5 rounded-sm text-secondary hover:bg-secondary-fixed/40 cursor-pointer"
+                            title="Listen"
+                          >
+                            <Volume2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={handleSelect}
+                          className="p-1.5 rounded-sm text-outline hover:text-primary cursor-pointer"
+                          title={`Open in Lesson ${entry.lesson}`}
+                        >
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </button>
                       </div>
-                      <span className="text-[11px] font-mono text-secondary">{g.jlpt}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
+                    </div>
+                  );
+                })
+              )}
             </div>
           </div>
         </div>

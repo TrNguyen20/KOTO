@@ -22,7 +22,13 @@ type ListeningSource = 'minna' | 'flagship';
 type ListeningMode = 'listen' | 'shadowing' | 'dictation' | 'syntax';
 
 export function ListeningLabView() {
-  const { activeLessonNumber, speakJapanese, showToast } = useKoto();
+  const {
+    activeLessonNumber,
+    speakJapanese,
+    showToast,
+    lessonStats,
+    recordLessonSkillProgress,
+  } = useKoto();
   const { meta, pack, loading } = useMinnaLesson(activeLessonNumber);
 
   const [source, setSource] = useState<ListeningSource>('minna');
@@ -32,11 +38,13 @@ export function ListeningLabView() {
   const [showEn, setShowEn] = useState(true);
   const [speed, setSpeed] = useState(1.0);
   const [compChoice, setCompChoice] = useState<string | null>(null);
+  const [compChoiceBySeg, setCompChoiceBySeg] = useState<Record<string, string>>({});
   const [dictationInput, setDictationInput] = useState('');
   const [dictationChecked, setDictationChecked] = useState<boolean | null>(null);
   const [isRecording, setIsRecording] = useState(false);
   const [silentModeNotice, setSilentModeNotice] = useState<string | null>(null);
 
+  const savedListeningAnswers = lessonStats[String(activeLessonNumber)]?.listeningAnswers ?? {};
   const minnaSegments = pack?.listening ?? [];
   const safeMinnaIdx = Math.min(segmentIdx, Math.max(0, minnaSegments.length - 1));
   const minnaSegment = minnaSegments[safeMinnaIdx] ?? null;
@@ -495,13 +503,31 @@ export function ListeningLabView() {
                       </h3>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                         {minnaSegment.comprehension.options.map((opt) => {
-                          const picked = compChoice === opt.id;
+                          const currentPick =
+                            compChoiceBySeg[minnaSegment.id] ??
+                            savedListeningAnswers[minnaSegment.id] ??
+                            null;
+                          const picked = currentPick === opt.id;
                           const right = opt.id === minnaSegment.comprehension.correctId;
                           return (
                             <button
                               key={opt.id}
                               type="button"
-                              onClick={() => setCompChoice(opt.id)}
+                              onClick={() => {
+                                setCompChoiceBySeg((prev) => ({
+                                  ...prev,
+                                  [minnaSegment.id]: opt.id,
+                                }));
+                                const listeningCorrectKeys: Record<string, string> = {};
+                                for (const seg of minnaSegments) {
+                                  listeningCorrectKeys[seg.id] = seg.comprehension.correctId;
+                                }
+                                recordLessonSkillProgress(activeLessonNumber, {
+                                  listeningAnswers: { [minnaSegment.id]: opt.id },
+                                  listeningCorrectKeys,
+                                  listeningTotal: minnaSegments.length,
+                                });
+                              }}
                               className={`p-3 rounded-md border text-left text-xs font-semibold cursor-pointer ${
                                 picked
                                   ? right

@@ -23,19 +23,53 @@ import {
   signOutUser,
 } from '@/lib/firebase';
 import {
+  clearUserSubcollectionsForReset,
   ensureUserProvisioned,
+  fetchUserExamAttempts,
+  fetchUserSrsCards,
+  migrateLegacySrsQueueToSubcollection,
   refreshUserAccount,
+  saveUserExamAttempt,
   saveUserProgressToFirestore,
+  upsertUserSrsCard,
 } from '@/lib/firestore-service';
 import {
   createZeroProgressPayload,
   createZeroStudyTasks,
+  ExamAttemptRecord,
+  LessonStatRecord,
+  SrsCardKind,
+  SrsCardRecord,
+  SrsGrade,
   StudyTaskItem,
   UserAccountRecord,
   UserProgressPayload,
 } from '@/lib/koto-db-types';
+import {
+  buildDeterministicSrsId,
+  computeLessonMasteryBreakdown,
+  computeSm2Next,
+  createEmptyLessonStat,
+  getIsoWeekKey,
+  isSrsCardMastered,
+} from '@/lib/koto-srs';
 
 export type StudyTask = StudyTaskItem;
+
+export interface LessonSkillPatch {
+  drillAnswers?: Record<string, number>;
+  drillCorrectKeys?: Record<string, number>;
+  drillsTotal?: number;
+  solvedChallengeId?: string;
+  challengesTotal?: number;
+  grammarAnswers?: Record<string, string>;
+  grammarCorrectKeys?: Record<string, string>;
+  grammarTotal?: number;
+  listeningAnswers?: Record<string, string>;
+  listeningCorrectKeys?: Record<string, string>;
+  listeningTotal?: number;
+  readingAnswer?: { choiceId: string; isCorrect: boolean };
+}
 
 interface KotoContextValue {
   // Auth & User Access Control
@@ -78,26 +112,34 @@ interface KotoContextValue {
 
   // Selected Entity Deep Links
   selectedVocabId: string;
-  openVocab: (id: string) => void;
+  openVocab: (id: string, lessonNumber?: number) => void;
   selectedKanjiChar: string;
-  openKanji: (char: string) => void;
+  openKanji: (char: string, lessonNumber?: number) => void;
   selectedGrammarId: string;
-  openGrammar: (id: string) => void;
+  openGrammar: (id: string, lessonNumber?: number) => void;
 
-  // Progress & Telemetry (Zero-Initialized per User)
+  // SM-2 SRS & Subcollection State
+  srsCards: SrsCardRecord[];
+  dueSrsCards: SrsCardRecord[];
+  relearningSrsCards: SrsCardRecord[];
   srsQueue: typeof SRS_REVIEW_CARDS;
   srsReviewedCount: number;
   srsMasteredCount: number;
-  completeSrsCard: (id: string, grade: 'again' | 'hard' | 'good' | 'easy') => void;
+  completeSrsCard: (id: string, grade: SrsGrade) => void;
   addSrsCard: (card: {
+    sourceId?: string;
     front: string;
     reading: string;
     meaning: string;
     jlpt?: JlptLevel;
     context?: string;
+    lesson?: number;
+    kind?: SrsCardKind;
   }) => void;
   queueLessonVocabToSrs: (lessonNumber: number, vocabItems: MinnaVocabEntry[]) => void;
   dueCount: number;
+
+  // Progress, Lesson Mastery & Exam History
   studyTasks: StudyTask[];
   toggleStudyTask: (id: string) => void;
   commandOpen: boolean;
@@ -106,11 +148,18 @@ interface KotoContextValue {
   toggleBookmarkKanji: (char: string) => void;
   lessonDraft: Record<string, (string | null)[]>;
   updateLessonDraft: (challengeId: string, tileIds: (string | null)[]) => void;
+  lessonStats: Record<string, LessonStatRecord>;
+  recordLessonSkillProgress: (lessonNumber: number, patch: LessonSkillPatch) => void;
   weeklyMinutes: number[];
+  weeklyWeekKey: string;
   streakDays: number;
   lastStudyDate: string;
   examBestScore: number;
+  examAttempts: ExamAttemptRecord[];
   recordExamScore: (scoreOutOf180: number) => void;
+  recordExamAttempt: (
+    attempt: Omit<ExamAttemptRecord, 'id' | 'uid' | 'createdAt' | 'createdAtMs'>
+  ) => void;
 
   // Offline & Sync
   isOnline: boolean;
@@ -185,16 +234,19 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
   const [speakingText, setSpeakingText] = useState<string | null>(null);
   const [lastAudioText, setLastAudioText] = useState('喫茶店');
 
-  const [srsQueue, setSrsQueue] = useState<typeof SRS_REVIEW_CARDS>([]);
+  const [srsCards, setSrsCards] = useState<SrsCardRecord[]>([]);
+  const [srsNowMs, setSrsNowMs] = useState<number>(() => Date.now());
   const [srsReviewedCount, setSrsReviewedCount] = useState(0);
-  const [srsMasteredCount, setSrsMasteredCount] = useState(0);
   const [studyTasks, setStudyTasks] = useState<StudyTask[]>(() => createZeroStudyTasks());
   const [bookmarkedKanji, setBookmarkedKanji] = useState<string[]>([]);
   const [lessonDraft, setLessonDraft] = useState<Record<string, (string | null)[]>>({});
+  const [lessonStats, setLessonStats] = useState<Record<string, LessonStatRecord>>({});
   const [weeklyMinutes, setWeeklyMinutes] = useState<number[]>([0, 0, 0, 0, 0, 0, 0]);
+  const [weeklyWeekKey, setWeeklyWeekKey] = useState<string>(() => getIsoWeekKey());
   const [streakDays, setStreakDays] = useState(0);
   const [lastStudyDate, setLastStudyDate] = useState('');
   const [examBestScore, setExamBestScore] = useState(0);
+  const [examAttempts, setExamAttempts] = useState<ExamAttemptRecord[]>([]);
 
   const isOnline = useSyncExternalStore(
     subscribeOnlineStatus,
@@ -204,9 +256,21 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
 
   const hydratedUidRef = useRef<string | null>(null);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const srsSeqRef = useRef(1);
+  const srsCardsRef = useRef<SrsCardRecord[]>([]);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const lastAudioUrlRef = useRef<string | undefined>(undefined);
+
+  useEffect(() => {
+    srsCardsRef.current = srsCards;
+  }, [srsCards]);
+
+  // Periodically refresh srsNowMs so 10-minute relearn cards become due automatically
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setSrsNowMs(Date.now());
+    }, 15_000);
+    return () => clearInterval(timer);
+  }, []);
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -214,16 +278,18 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
 
   const applyProgressState = useCallback(
     (progress: Omit<UserProgressPayload, 'updatedAt'>) => {
+      const currentWeekKey = getIsoWeekKey();
+      const sameWeek = progress.weeklyWeekKey === currentWeekKey;
       setActiveJlpt(progress.activeJlpt);
       setActiveLessonNumberState(progress.activeLessonNumber);
       setCompletedLessons(progress.completedLessons);
-      setSrsQueue(progress.srsQueue);
       setSrsReviewedCount(progress.srsReviewedCount);
-      setSrsMasteredCount(progress.srsMasteredCount);
       setStudyTasks(progress.studyTasks);
       setBookmarkedKanji(progress.bookmarkedKanji);
       setLessonDraft(progress.lessonDraft);
-      setWeeklyMinutes(progress.weeklyMinutes);
+      setLessonStats(progress.lessonStats ?? {});
+      setWeeklyMinutes(sameWeek ? progress.weeklyMinutes : [0, 0, 0, 0, 0, 0, 0]);
+      setWeeklyWeekKey(currentWeekKey);
       setStreakDays(progress.streakDays);
       setLastStudyDate(progress.lastStudyDate);
       setExamBestScore(progress.examBestScore);
@@ -239,12 +305,30 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
     async (user: User, accessToken: string | null) => {
       setAuthError(null);
       try {
-        const { account, privateProfile, progress } = await ensureUserProvisioned(user);
+        const [{ account, privateProfile, progress }, fetchedCards, fetchedAttempts] =
+          await Promise.all([
+            ensureUserProvisioned(user),
+            fetchUserSrsCards(user.uid),
+            fetchUserExamAttempts(user.uid),
+          ]);
+
+        let finalSrsCards = fetchedCards;
+        if (progress.srsQueue && progress.srsQueue.length > 0) {
+          finalSrsCards = await migrateLegacySrsQueueToSubcollection(
+            user.uid,
+            progress.srsQueue,
+            fetchedCards
+          );
+        }
+
         setFirebaseUser(user);
         setUserAccount(account);
         setUserEmail(privateProfile.email);
         setUserPhotoUrl(privateProfile.photoURL);
         setHasOAuthToken(Boolean(accessToken || getAccessToken()));
+        setSrsCards(finalSrsCards);
+        setSrsNowMs(Date.now());
+        setExamAttempts(fetchedAttempts);
         applyProgressState(progress);
         hydratedUidRef.current = user.uid;
       } catch (err) {
@@ -275,7 +359,9 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         setUserPhotoUrl('');
         setHasOAuthToken(false);
         setRoute('dashboard');
-        applyProgressState(createZeroProgressPayload(''));
+        setSrsCards([]);
+        setExamAttempts([]);
+        applyProgressState(createZeroProgressPayload('', getIsoWeekKey()));
         setAuthLoading(false);
       }
     );
@@ -332,6 +418,8 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
     }
   }, [firebaseUser, showToast]);
 
+  const srsMasteredCount = srsCards.filter(isSrsCardMastered).length;
+
   // Debounced per-user persistence to localStorage cache + Firestore
   useEffect(() => {
     const uid = firebaseUser?.uid;
@@ -342,13 +430,15 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
       activeJlpt,
       activeLessonNumber,
       completedLessons,
-      srsQueue,
+      srsQueue: [],
       srsReviewedCount,
       srsMasteredCount,
       studyTasks,
       bookmarkedKanji,
       lessonDraft,
+      lessonStats,
       weeklyMinutes,
+      weeklyWeekKey,
       streakDays,
       lastStudyDate,
       examBestScore,
@@ -396,13 +486,14 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
     activeJlpt,
     activeLessonNumber,
     completedLessons,
-    srsQueue,
     srsReviewedCount,
     srsMasteredCount,
     studyTasks,
     bookmarkedKanji,
     lessonDraft,
+    lessonStats,
     weeklyMinutes,
+    weeklyWeekKey,
     streakDays,
     lastStudyDate,
     examBestScore,
@@ -422,13 +513,20 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
     (minutesToAdd: number) => {
       const todayKey = getLocalDateKey();
       const yesterdayKey = getYesterdayKey();
+      const currentWeekKey = getIsoWeekKey();
       const dayIdx = getMonBasedDayIndex();
 
       setWeeklyMinutes((prev) => {
-        const next = prev.length === 7 ? [...prev] : [0, 0, 0, 0, 0, 0, 0];
-        next[dayIdx] = Math.min(600, (next[dayIdx] || 0) + minutesToAdd);
-        return next;
+        const base =
+          weeklyWeekKey === currentWeekKey && prev.length === 7
+            ? [...prev]
+            : [0, 0, 0, 0, 0, 0, 0];
+        base[dayIdx] = Math.min(600, (base[dayIdx] || 0) + minutesToAdd);
+        return base;
       });
+      if (weeklyWeekKey !== currentWeekKey) {
+        setWeeklyWeekKey(currentWeekKey);
+      }
 
       setStreakDays((prev) => {
         if (lastStudyDate === todayKey) return Math.max(1, prev);
@@ -437,7 +535,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
       });
       setLastStudyDate(todayKey);
     },
-    [lastStudyDate]
+    [lastStudyDate, weeklyWeekKey]
   );
 
   const speakWithWebSpeech = useCallback((text: string, rate: number) => {
@@ -559,78 +657,127 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [commandOpen, route, lastAudioText, speakJapanese, userAccount?.status]);
 
-  const openVocab = useCallback((id: string) => {
-    setSelectedVocabId(id);
-    setRoute('vocabulary-lab');
-  }, []);
-
-  const openKanji = useCallback((char: string) => {
-    setSelectedKanjiChar(char);
-    setRoute('kanji-studio');
-  }, []);
-
-  const openGrammar = useCallback((id: string) => {
-    setSelectedGrammarId(id);
-    setRoute('grammar-studio');
-  }, []);
-
-  const completeSrsCard = useCallback(
-    (id: string, grade: 'again' | 'hard' | 'good' | 'easy') => {
-      setSrsReviewedCount((c) => c + 1);
-      recordStudyActivity(1);
-      if (grade === 'again') {
-        setSrsQueue((prev) => {
-          const item = prev.find((c) => c.id === id);
-          if (!item) return prev;
-          return [...prev.filter((c) => c.id !== id), item];
-        });
-        showToast('Re-queued card for immediate reinforcement.');
-      } else {
-        setSrsMasteredCount((c) => c + 1);
-        setSrsQueue((prev) => prev.filter((c) => c.id !== id));
-        showToast(
-          grade === 'easy'
-            ? 'Interval extended +14 days (Hanko Verified).'
-            : 'Memory stability updated in Ebbinghaus schedule.'
-        );
-      }
-    },
-    [recordStudyActivity, showToast]
-  );
-
-  const addSrsCard = useCallback(
-    (card: {
-      front: string;
-      reading: string;
-      meaning: string;
-      jlpt?: JlptLevel;
-      context?: string;
-    }) => {
-      const seq = srsSeqRef.current++;
-      setSrsQueue((prev) => {
-        if (prev.some((c) => c.front === card.front)) return prev;
-        return [
-          {
-            id: `srs-custom-${seq}`,
-            front: card.front,
-            reading: card.reading,
-            meaning: card.meaning,
-            jlpt: card.jlpt ?? 'N5',
-            context: card.context ?? '',
-          },
-          ...prev,
-        ];
-      });
-      showToast(`Added「${card.front}」to SRS Review Queue.`);
-    },
-    [showToast]
-  );
-
   const setActiveLessonNumber = useCallback((lessonNumber: number) => {
     const clamped = Math.max(1, Math.min(50, lessonNumber));
     setActiveLessonNumberState(clamped);
     setActiveJlpt(clamped <= 25 ? 'N5' : 'N4');
   }, []);
+
+  const openVocab = useCallback(
+    (id: string, lessonNumber?: number) => {
+      if (typeof lessonNumber === 'number' && lessonNumber >= 1 && lessonNumber <= 50) {
+        setActiveLessonNumber(lessonNumber);
+      }
+      setSelectedVocabId(id);
+      setRoute('vocabulary-lab');
+    },
+    [setActiveLessonNumber]
+  );
+
+  const openKanji = useCallback(
+    (char: string, lessonNumber?: number) => {
+      if (typeof lessonNumber === 'number' && lessonNumber >= 1 && lessonNumber <= 50) {
+        setActiveLessonNumber(lessonNumber);
+      }
+      setSelectedKanjiChar(char);
+      setRoute('kanji-studio');
+    },
+    [setActiveLessonNumber]
+  );
+
+  const openGrammar = useCallback(
+    (id: string, lessonNumber?: number) => {
+      if (typeof lessonNumber === 'number' && lessonNumber >= 1 && lessonNumber <= 50) {
+        setActiveLessonNumber(lessonNumber);
+      }
+      setSelectedGrammarId(id);
+      setRoute('grammar-studio');
+    },
+    [setActiveLessonNumber]
+  );
+
+  const completeSrsCard = useCallback(
+    (id: string, grade: SrsGrade) => {
+      const existing = srsCardsRef.current.find((c) => c.id === id);
+      if (!existing) return;
+
+      const now = Date.now();
+      const nextCard = computeSm2Next(existing, grade, now);
+
+      setSrsCards((prev) => prev.map((c) => (c.id === id ? nextCard : c)));
+      setSrsNowMs(now);
+      setSrsReviewedCount((c) => c + 1);
+      recordStudyActivity(1);
+
+      const uid = firebaseUser?.uid;
+      if (uid && isOnline && userAccount?.status === 'active') {
+        void upsertUserSrsCard(uid, nextCard).catch((err) => {
+          console.error('Failed to persist SM-2 SRS card:', err);
+        });
+      }
+
+      if (grade === 'again') {
+        showToast(`Re-queued「${nextCard.front}」for 10m relearn (1d base cycle).`);
+      } else {
+        showToast(
+          `Scheduled「${nextCard.front}」in ${nextCard.intervalDays}d (${grade.toUpperCase()} · ease ${nextCard.easeFactor}).`
+        );
+      }
+    },
+    [firebaseUser?.uid, isOnline, userAccount?.status, recordStudyActivity, showToast]
+  );
+
+  const addSrsCard = useCallback(
+    (card: {
+      sourceId?: string;
+      front: string;
+      reading: string;
+      meaning: string;
+      jlpt?: JlptLevel;
+      context?: string;
+      lesson?: number;
+      kind?: SrsCardKind;
+    }) => {
+      const uid = firebaseUser?.uid || '';
+      const cardId = buildDeterministicSrsId(card.sourceId || card.front, card.front);
+      const existing = srsCardsRef.current;
+      if (existing.some((c) => c.id === cardId || c.front === card.front)) {
+        showToast(`「${card.front}」is already in your SRS deck.`);
+        return;
+      }
+
+      const now = Date.now();
+      const newCard: SrsCardRecord = {
+        id: cardId,
+        uid,
+        front: card.front,
+        reading: card.reading,
+        meaning: card.meaning,
+        jlpt: card.jlpt ?? 'N5',
+        context: card.context ?? '',
+        lesson: card.lesson ?? 0,
+        kind: card.kind ?? 'vocab',
+        reps: 0,
+        intervalDays: 0,
+        easeFactor: 2.5,
+        lapses: 0,
+        dueAt: now,
+        relearnDueAt: 0,
+        lastReviewedAt: 0,
+      };
+
+      setSrsCards((prev) => [newCard, ...prev]);
+      setSrsNowMs(now);
+
+      if (uid && isOnline && userAccount?.status === 'active') {
+        void upsertUserSrsCard(uid, newCard).catch((err) => {
+          console.error('Failed to save SRS card:', err);
+        });
+      }
+      showToast(`Added「${card.front}」to SM-2 SRS Deck.`);
+    },
+    [firebaseUser?.uid, isOnline, userAccount?.status, showToast]
+  );
 
   const openMinnaLesson = useCallback(
     (lessonNumber: number, targetRoute: KotoRoute = 'lesson') => {
@@ -650,7 +797,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         showToast(
           exists
             ? `Unmarked Lesson ${lessonNumber} completion.`
-            : `Lesson ${lessonNumber} marked complete (Hanko Verified).`
+            : `Lesson ${lessonNumber} marked complete (reach ≥70% across 4 pillars for Mastered).`
         );
         return exists
           ? prev.filter((n) => n !== lessonNumber)
@@ -674,32 +821,54 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
 
   const queueLessonVocabToSrs = useCallback(
     (lessonNumber: number, vocabItems: MinnaVocabEntry[]) => {
-      let addedCount = 0;
-      setSrsQueue((prev) => {
-        const existingFronts = new Set(prev.map((c) => c.front));
-        const additions = vocabItems
-          .filter((v) => !existingFronts.has(v.word))
-          .map((v) => {
-            const seq = srsSeqRef.current++;
-            addedCount += 1;
-            return {
-              id: `srs-l${lessonNumber}-${seq}`,
-              front: v.word,
-              reading: v.reading,
-              meaning: `${v.meaningEn} · ${v.meaningVi}`,
-              jlpt: (lessonNumber <= 25 ? 'N5' : 'N4') as JlptLevel,
-              context: v.example.romaji,
-            };
-          });
-        return additions.length > 0 ? [...additions, ...prev] : prev;
-      });
-      if (addedCount > 0) {
-        showToast(`Queued ${addedCount} words from Lesson ${lessonNumber} into SRS.`);
-      } else {
-        showToast(`All Lesson ${lessonNumber} words are already in your SRS queue.`);
+      const uid = firebaseUser?.uid || '';
+      const now = Date.now();
+      const current = srsCardsRef.current;
+      const existingIds = new Set(current.map((c) => c.id));
+      const existingFronts = new Set(current.map((c) => c.front));
+
+      const additions: SrsCardRecord[] = [];
+      for (const v of vocabItems) {
+        const cardId = buildDeterministicSrsId(v.id, v.word);
+        if (existingIds.has(cardId) || existingFronts.has(v.word)) continue;
+        existingIds.add(cardId);
+        existingFronts.add(v.word);
+        additions.push({
+          id: cardId,
+          uid,
+          front: v.word,
+          reading: v.reading,
+          meaning: `${v.meaningEn} · ${v.meaningVi}`,
+          jlpt: (lessonNumber <= 25 ? 'N5' : 'N4') as JlptLevel,
+          context: v.example.romaji,
+          lesson: lessonNumber,
+          kind: 'vocab',
+          reps: 0,
+          intervalDays: 0,
+          easeFactor: 2.5,
+          lapses: 0,
+          dueAt: now,
+          relearnDueAt: 0,
+          lastReviewedAt: 0,
+        });
       }
+
+      if (additions.length === 0) {
+        showToast(`All Lesson ${lessonNumber} words are already in your SRS deck.`);
+        return;
+      }
+
+      setSrsCards((prev) => [...additions, ...prev]);
+      setSrsNowMs(now);
+
+      if (uid && isOnline && userAccount?.status === 'active') {
+        void Promise.all(additions.map((card) => upsertUserSrsCard(uid, card))).catch(
+          (err) => console.error('Failed to batch queue lesson vocab to SRS:', err)
+        );
+      }
+      showToast(`Queued ${additions.length} words from Lesson ${lessonNumber} into SRS.`);
     },
-    [showToast]
+    [firebaseUser?.uid, isOnline, userAccount?.status, showToast]
   );
 
   const toggleStudyTask = useCallback(
@@ -736,6 +905,126 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
     }));
   }, []);
 
+  const recordLessonSkillProgress = useCallback(
+    (lessonNumber: number, patch: LessonSkillPatch) => {
+      const key = String(lessonNumber);
+      let achievedMasteryToast: number | null = null;
+
+      setLessonStats((prev) => {
+        const curr = prev[key] ?? createEmptyLessonStat();
+        const wasMastered = curr.mastered;
+
+        const nextDrillAnswers = {
+          ...(curr.drillAnswers ?? {}),
+          ...(patch.drillAnswers ?? {}),
+        };
+        if (patch.solvedChallengeId) {
+          nextDrillAnswers[`__ch_${patch.solvedChallengeId}`] = 1;
+        }
+
+        const nextGrammarAnswers = {
+          ...(curr.grammarAnswers ?? {}),
+          ...(patch.grammarAnswers ?? {}),
+        };
+        const nextListeningAnswers = {
+          ...(curr.listeningAnswers ?? {}),
+          ...(patch.listeningAnswers ?? {}),
+        };
+
+        let drillsCorrect = curr.drillsCorrect;
+        let drillsTotal = patch.drillsTotal ?? curr.drillsTotal;
+        if (patch.drillCorrectKeys) {
+          drillsTotal = Math.max(drillsTotal, Object.keys(patch.drillCorrectKeys).length);
+          drillsCorrect = Object.entries(patch.drillCorrectKeys).reduce(
+            (acc, [qId, correctIdx]) =>
+              acc + (nextDrillAnswers[qId] === correctIdx ? 1 : 0),
+            0
+          );
+        }
+
+        const challengesSolved = Object.entries(nextDrillAnswers).filter(
+          ([k, val]) => k.startsWith('__ch_') && val === 1
+        ).length;
+        const challengesTotal = patch.challengesTotal ?? curr.challengesTotal;
+
+        let grammarCorrect = curr.grammarCorrect;
+        let grammarTotal = patch.grammarTotal ?? curr.grammarTotal;
+        if (patch.grammarCorrectKeys) {
+          grammarTotal = Math.max(grammarTotal, Object.keys(patch.grammarCorrectKeys).length);
+          grammarCorrect = Object.entries(patch.grammarCorrectKeys).reduce(
+            (acc, [qId, correctKey]) =>
+              acc + (nextGrammarAnswers[qId] === correctKey ? 1 : 0),
+            0
+          );
+        }
+
+        let listeningCorrect = curr.listeningCorrect;
+        let listeningTotal = patch.listeningTotal ?? curr.listeningTotal;
+        if (patch.listeningCorrectKeys) {
+          listeningTotal = Math.max(
+            listeningTotal,
+            Object.keys(patch.listeningCorrectKeys).length
+          );
+          listeningCorrect = Object.entries(patch.listeningCorrectKeys).reduce(
+            (acc, [segId, correctId]) =>
+              acc + (nextListeningAnswers[segId] === correctId ? 1 : 0),
+            0
+          );
+        }
+
+        let readingChoice = curr.readingChoice;
+        let readingCorrect = curr.readingCorrect;
+        let readingTotal = curr.readingTotal;
+        if (patch.readingAnswer) {
+          readingChoice = patch.readingAnswer.choiceId;
+          readingCorrect = patch.readingAnswer.isCorrect ? 1 : 0;
+          readingTotal = 1;
+        }
+
+        const draftStat: LessonStatRecord = {
+          drillsCorrect,
+          drillsTotal,
+          challengesSolved,
+          challengesTotal,
+          grammarCorrect,
+          grammarTotal,
+          listeningCorrect,
+          listeningTotal,
+          readingCorrect,
+          readingTotal,
+          overallScore: 0,
+          mastered: false,
+          drillAnswers: nextDrillAnswers,
+          grammarAnswers: nextGrammarAnswers,
+          listeningAnswers: nextListeningAnswers,
+          readingChoice,
+        };
+
+        const breakdown = computeLessonMasteryBreakdown(draftStat);
+        draftStat.overallScore = breakdown.overallScore;
+        draftStat.mastered = breakdown.mastered;
+
+        if (draftStat.mastered && !wasMastered) {
+          achievedMasteryToast = draftStat.overallScore;
+        }
+
+        return {
+          ...prev,
+          [key]: draftStat,
+        };
+      });
+
+      recordStudyActivity(2);
+
+      if (achievedMasteryToast !== null) {
+        showToast(
+          `Lesson ${String(lessonNumber).padStart(2, '0')} reached ${achievedMasteryToast}% — Mastered (習得済み)!`
+        );
+      }
+    },
+    [recordStudyActivity, showToast]
+  );
+
   const recordExamScore = useCallback(
     (scoreOutOf180: number) => {
       const clamped = Math.max(0, Math.min(180, Math.round(scoreOutOf180)));
@@ -745,9 +1034,34 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
     [recordStudyActivity]
   );
 
+  const recordExamAttempt = useCallback(
+    (attempt: Omit<ExamAttemptRecord, 'id' | 'uid' | 'createdAt' | 'createdAtMs'>) => {
+      const uid = firebaseUser?.uid || '';
+      const now = Date.now();
+      const record: ExamAttemptRecord = {
+        ...attempt,
+        id: `exam_${now}`,
+        uid,
+        createdAtMs: now,
+      };
+      setExamAttempts((prev) => [record, ...prev]);
+      setExamBestScore((prev) => Math.max(prev, attempt.scaledScore));
+      recordStudyActivity(Math.max(3, Math.round(attempt.durationSec / 60)));
+
+      if (uid && isOnline && userAccount?.status === 'active') {
+        void saveUserExamAttempt(uid, record).catch((err) => {
+          console.error('Failed to persist exam attempt:', err);
+        });
+      }
+    },
+    [firebaseUser?.uid, isOnline, userAccount?.status, recordStudyActivity]
+  );
+
   const resetLocalProgress = useCallback(() => {
     const uid = firebaseUser?.uid || '';
-    const zero = createZeroProgressPayload(uid);
+    const zero = createZeroProgressPayload(uid, getIsoWeekKey());
+    setSrsCards([]);
+    setExamAttempts([]);
     applyProgressState(zero);
     if (typeof window !== 'undefined' && uid) {
       try {
@@ -757,16 +1071,36 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
       }
     }
     if (uid && isOnline && userAccount?.status === 'active') {
-      void saveUserProgressToFirestore(
-        uid,
-        zero,
-        userAccount.displayName || firebaseUser?.displayName || 'KOTO Learner'
-      ).catch((err) => console.error('Reset cloud sync error:', err));
+      void Promise.all([
+        saveUserProgressToFirestore(
+          uid,
+          zero,
+          userAccount.displayName || firebaseUser?.displayName || 'KOTO Learner'
+        ),
+        clearUserSubcollectionsForReset(uid),
+      ]).catch((err) => console.error('Reset cloud sync error:', err));
     }
     showToast('All study progress reset to 0%.');
   }, [firebaseUser, userAccount, isOnline, applyProgressState, showToast]);
 
-  const dueCount = srsQueue.length;
+  const dueSrsCards = srsCards
+    .filter((c) => c.dueAt <= srsNowMs)
+    .sort((a, b) => a.dueAt - b.dueAt);
+
+  const relearningSrsCards = srsCards
+    .filter((c) => c.dueAt > srsNowMs && c.relearnDueAt > srsNowMs)
+    .sort((a, b) => a.relearnDueAt - b.relearnDueAt);
+
+  const dueCount = dueSrsCards.length + relearningSrsCards.length;
+
+  const srsQueue: typeof SRS_REVIEW_CARDS = dueSrsCards.map((c) => ({
+    id: c.id,
+    front: c.front,
+    reading: c.reading,
+    meaning: c.meaning,
+    jlpt: c.jlpt,
+    context: c.context,
+  }));
 
   return (
     <KotoContext.Provider
@@ -809,6 +1143,9 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         openKanji,
         selectedGrammarId,
         openGrammar,
+        srsCards,
+        dueSrsCards,
+        relearningSrsCards,
         srsQueue,
         srsReviewedCount,
         srsMasteredCount,
@@ -824,11 +1161,16 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         toggleBookmarkKanji,
         lessonDraft,
         updateLessonDraft,
+        lessonStats,
+        recordLessonSkillProgress,
         weeklyMinutes,
+        weeklyWeekKey,
         streakDays,
         lastStudyDate,
         examBestScore,
+        examAttempts,
         recordExamScore,
+        recordExamAttempt,
         isOnline,
         resetLocalProgress,
         toastMessage,

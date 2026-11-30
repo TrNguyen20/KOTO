@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { useKoto } from '@/context/KotoContext';
 import { getLessonMeta } from '@/lib/minna-index';
+import { isSrsCardMastered } from '@/lib/koto-srs';
 
 type CadenceMode = 'sprint' | 'standard' | 'deep';
 
@@ -36,7 +37,8 @@ export function DashboardView() {
     setRoute,
     activeJlpt,
     dueCount,
-    srsQueue,
+    srsCards,
+    relearningSrsCards,
     srsReviewedCount,
     srsMasteredCount,
     bookmarkedKanji,
@@ -50,6 +52,7 @@ export function DashboardView() {
     openKanji,
     openGrammar,
     lessonDraft,
+    lessonStats,
     activeLessonNumber,
     completedLessons,
     openMinnaLesson,
@@ -62,14 +65,27 @@ export function DashboardView() {
   const activeMeta = getLessonMeta(activeLessonNumber);
   const lessonCode = String(activeLessonNumber).padStart(2, '0');
   const completedN5Count = completedLessons.filter((n) => n >= 1 && n <= 25).length;
+  const masteredN5Count = Object.entries(lessonStats).filter(([k, s]) => {
+    const num = Number(k);
+    return num >= 1 && num <= 25 && s.mastered;
+  }).length;
   const n5MasteryPct = Math.round((completedN5Count / 25) * 100);
   const doneCount = studyTasks.filter((t) => t.done).length;
   const hasSavedLessonDraft = Object.values(lessonDraft).some((arr) =>
     arr.some((tileId) => tileId !== null)
   );
+  const reviewedDeckCards = srsCards.filter((c) => c.lastReviewedAt > 0);
   const recallPct =
-    srsReviewedCount > 0 ? Math.round((srsMasteredCount / srsReviewedCount) * 100) : 0;
-  const learningCount = Math.max(0, srsReviewedCount - srsMasteredCount);
+    reviewedDeckCards.length > 0
+      ? Math.round(
+          (reviewedDeckCards.filter((c) => c.reps > 0 && c.lapses === 0).length /
+            reviewedDeckCards.length) *
+            100
+        )
+      : 0;
+  const learningCount =
+    srsCards.filter((c) => !isSrsCardMastered(c) && (c.reps > 0 || c.lapses > 0)).length +
+    relearningSrsCards.length;
   const totalWeeklyMins = weeklyMinutes.reduce((acc, m) => acc + m, 0);
   const maxWeeklyMin = Math.max(30, ...weeklyMinutes);
   const todayMonIdx = (new Date().getDay() + 6) % 7;
@@ -179,7 +195,7 @@ export function DashboardView() {
                   {n5MasteryPct}%
                 </div>
                 <div className="text-xs text-tertiary font-medium mt-1 tabular-nums">
-                  {completedN5Count} of 25 N5 lessons done
+                  {completedN5Count}/25 done · {masteredN5Count} mastered
                 </div>
               </div>
               <div className="w-16 h-16 rounded-xs border-2 border-primary/80 flex flex-col items-center justify-center text-primary font-serif rotate-[-4deg] bg-surface-container-lowest shrink-0">
@@ -337,7 +353,7 @@ export function DashboardView() {
             <div className="grid grid-cols-3 gap-2 text-center">
               <div className="p-2.5 rounded-md bg-surface-container-low">
                 <div className="font-mono text-base font-bold text-primary tabular-nums">
-                  {srsQueue.length}
+                  {dueCount}
                 </div>
                 <div className="text-[10px] text-outline uppercase">Due Now</div>
               </div>

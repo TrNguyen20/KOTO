@@ -37,13 +37,35 @@ export function VocabularyLabView() {
 
   const { meta, pack, loading } = useMinnaLesson(activeLessonNumber);
 
-  const [scope, setScope] = useState<VocabScope>('minna');
-  const [selectedMinnaVocabId, setSelectedMinnaVocabId] = useState<string>('');
+  const [userScope, setUserScope] = useState<VocabScope>('minna');
+  const [overriddenCoreForId, setOverriddenCoreForId] = useState<string | null>(null);
+  const [manualMinnaVocab, setManualMinnaVocab] = useState<{
+    lesson: number;
+    contextId: string;
+    id: string;
+  } | null>(null);
   const [jlptFilter, setJlptFilter] = useState<'ALL' | JlptLevel>('ALL');
   const [topicFilter, setTopicFilter] = useState<(typeof TOPICS)[number]>('All Topics');
   const [search, setSearch] = useState('');
   const [mode, setMode] = useState<VocabMode>('inspector');
   const [audioQuizAnswer, setAudioQuizAnswer] = useState<string | null>(null);
+
+  const hasDeepLinkedMinnaVocab = Boolean(
+    pack?.vocab.some((v) => v.id === selectedVocabId)
+  );
+  const scope: VocabScope =
+    hasDeepLinkedMinnaVocab && overriddenCoreForId !== selectedVocabId
+      ? 'minna'
+      : userScope;
+
+  const selectedMinnaVocabId =
+    manualMinnaVocab &&
+    manualMinnaVocab.lesson === activeLessonNumber &&
+    manualMinnaVocab.contextId === selectedVocabId
+      ? manualMinnaVocab.id
+      : hasDeepLinkedMinnaVocab
+        ? selectedVocabId
+        : '';
 
   const filteredMinnaVocab = useMemo(() => {
     const list = pack?.vocab ?? [];
@@ -102,7 +124,10 @@ export function VocabularyLabView() {
           <div className="flex gap-1 p-1 rounded-md bg-surface-container border border-on-surface/10">
             <button
               type="button"
-              onClick={() => setScope('minna')}
+              onClick={() => {
+                setUserScope('minna');
+                setOverriddenCoreForId(null);
+              }}
               className={`px-3 py-1.5 rounded-sm text-xs font-semibold cursor-pointer border whitespace-nowrap ${
                 scope === 'minna'
                   ? 'bg-primary text-on-primary border-primary'
@@ -113,7 +138,10 @@ export function VocabularyLabView() {
             </button>
             <button
               type="button"
-              onClick={() => setScope('core')}
+              onClick={() => {
+                setUserScope('core');
+                setOverriddenCoreForId(selectedVocabId);
+              }}
               className={`px-3 py-1.5 rounded-sm text-xs font-semibold cursor-pointer border whitespace-nowrap ${
                 scope === 'core'
                   ? 'bg-primary text-on-primary border-primary'
@@ -209,7 +237,13 @@ export function VocabularyLabView() {
                       <button
                         key={v.id}
                         type="button"
-                        onClick={() => setSelectedMinnaVocabId(v.id)}
+                        onClick={() =>
+                          setManualMinnaVocab({
+                            lesson: activeLessonNumber,
+                            contextId: selectedVocabId,
+                            id: v.id,
+                          })
+                        }
                         className={`w-full p-3 rounded-md border text-left transition-all cursor-pointer ${
                           selected
                             ? 'bg-primary-fixed/25 border-primary/50'
@@ -304,11 +338,14 @@ export function VocabularyLabView() {
                         type="button"
                         onClick={() =>
                           addSrsCard({
+                            sourceId: activeMinnaWord.id,
                             front: activeMinnaWord.word,
                             reading: activeMinnaWord.reading,
                             meaning: `${activeMinnaWord.meaningEn} · ${activeMinnaWord.meaningVi}`,
                             jlpt: meta.jlpt,
                             context: activeMinnaWord.example.romaji,
+                            lesson: meta.lessonNumber,
+                            kind: 'vocab',
                           })
                         }
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-surface-container-lowest border border-on-surface/15 text-xs font-semibold text-on-surface hover:border-primary/40 cursor-pointer"
@@ -699,11 +736,14 @@ export function VocabularyLabView() {
                       type="button"
                       onClick={() =>
                         addSrsCard({
+                          sourceId: activeItem.id,
                           front: activeItem.word,
                           reading: activeItem.reading,
                           meaning: activeItem.meaningEn.split(';')[0],
                           jlpt: activeItem.jlpt,
                           context: activeItem.examples[0]?.romaji,
+                          lesson: 0,
+                          kind: 'vocab',
                         })
                       }
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-surface-container-lowest border border-outline-variant/30 text-xs font-semibold text-on-surface hover:border-primary/40 cursor-pointer"

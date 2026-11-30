@@ -17,20 +17,25 @@ import {
   RotateCcw,
   LogOut,
   UserCheck,
+  Clock,
 } from 'lucide-react';
 import { useKoto } from '@/context/KotoContext';
 import { RubySegment } from '@/lib/koto-data';
 import { RubyText } from '@/components/RubyText';
 import { useMinnaLesson } from '@/hooks/use-minna-lesson';
 import { LessonSwitcherBar } from '@/components/LessonSwitcherBar';
+import { formatSrsIntervalPreview } from '@/lib/koto-srs';
 
 /* ============================================================================
  * 1. SRS Review Center View
  * ========================================================================== */
 export function ReviewCenterView() {
   const {
-    srsQueue,
+    srsCards,
+    dueSrsCards,
+    relearningSrsCards,
     srsReviewedCount,
+    srsMasteredCount,
     completeSrsCard,
     dueCount,
     speakJapanese,
@@ -39,8 +44,16 @@ export function ReviewCenterView() {
     activeLessonNumber,
   } = useKoto();
   const [revealed, setRevealed] = useState(false);
+  const [allowEarlyRelearn, setAllowEarlyRelearn] = useState(false);
+  const [nowTick, setNowTick] = useState(() => Date.now());
 
-  const card = srsQueue[0];
+  useEffect(() => {
+    if (relearningSrsCards.length === 0) return;
+    const t = setInterval(() => setNowTick(Date.now()), 10_000);
+    return () => clearInterval(t);
+  }, [relearningSrsCards.length]);
+
+  const card = dueSrsCards[0] ?? (allowEarlyRelearn ? relearningSrsCards[0] : undefined);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -79,6 +92,7 @@ export function ReviewCenterView() {
         e.preventDefault();
         completeSrsCard(card.id, grade);
         setRevealed(false);
+        setAllowEarlyRelearn(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -86,16 +100,62 @@ export function ReviewCenterView() {
   }, [commandOpen, card, revealed, speakJapanese, completeSrsCard]);
 
   if (!card) {
-    const isFreshDeck = srsReviewedCount === 0;
+    if (relearningSrsCards.length > 0) {
+      const nextRelearn = relearningSrsCards[0];
+      const minsLeft = Math.max(1, Math.ceil((nextRelearn.relearnDueAt - nowTick) / 60_000));
+      return (
+        <div className="max-w-xl mx-auto bg-surface-container-lowest rounded-lg border border-secondary/30 p-8 sm:p-10 text-center space-y-5">
+          <div className="w-16 h-16 mx-auto rounded-full bg-secondary-fixed/40 border border-secondary/35 flex items-center justify-center text-secondary">
+            <Clock className="w-7 h-7" />
+          </div>
+          <div className="space-y-1.5">
+            <div className="text-[11px] font-mono uppercase tracking-[0.16em] text-secondary font-semibold tabular-nums">
+              SM-2 Relearning Step · {relearningSrsCards.length}{' '}
+              {relearningSrsCards.length === 1 ? 'Card' : 'Cards'} in 10m Cooldown
+            </div>
+            <h1 className="font-serif text-2xl sm:text-3xl font-bold text-on-surface">
+              Short Consolidation Window (~{minsLeft}m)
+            </h1>
+          </div>
+          <p className="text-sm text-on-surface-variant leading-relaxed">
+            Cards graded <strong>Again</strong> return after 10 minutes with a 1-day base cycle so recall stabilizes before tomorrow. You can review them early now or continue your lesson.
+          </p>
+          <div className="flex flex-wrap justify-center gap-3 pt-2">
+            <button
+              type="button"
+              onClick={() => {
+                setAllowEarlyRelearn(true);
+                setRevealed(false);
+              }}
+              className="px-5 py-2.5 rounded-md bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container cursor-pointer whitespace-nowrap"
+            >
+              Review {relearningSrsCards.length} Relearn{' '}
+              {relearningSrsCards.length === 1 ? 'Card' : 'Cards'} Early
+            </button>
+            <button
+              type="button"
+              onClick={() => setRoute('lesson')}
+              className="px-4 py-2.5 rounded-md bg-transparent border border-on-surface/15 text-on-surface text-xs font-semibold hover:bg-surface-container-low cursor-pointer whitespace-nowrap"
+            >
+              Continue Lesson {String(activeLessonNumber).padStart(2, '0')}
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    const isFreshDeck = srsCards.length === 0 && srsReviewedCount === 0;
     return (
       <div className="max-w-xl mx-auto bg-surface-container-lowest rounded-lg border border-on-surface/12 p-8 sm:p-10 text-center space-y-5">
         <div className="w-20 h-20 mx-auto rounded-xs border-2 border-tertiary/80 text-tertiary font-serif flex flex-col items-center justify-center rotate-[-3deg] bg-tertiary-fixed/15">
           <span className="text-lg font-bold leading-none">{isFreshDeck ? '準備' : '復習'}</span>
-          <span className="text-lg font-bold leading-none mt-0.5">{isFreshDeck ? '完了' : '完了'}</span>
+          <span className="text-lg font-bold leading-none mt-0.5">完了</span>
         </div>
         <div className="space-y-1.5">
-          <div className="text-[11px] font-mono uppercase tracking-[0.16em] text-tertiary font-semibold">
-            {isFreshDeck ? '0 Cards Queued Yet' : 'Editorial Washi Clear State · 0 Items Due'}
+          <div className="text-[11px] font-mono uppercase tracking-[0.16em] text-tertiary font-semibold tabular-nums">
+            {isFreshDeck
+              ? '0 Cards Queued Yet'
+              : `SM-2 Deck Clear · ${srsCards.length} Cards · ${srsMasteredCount} Mastered`}
           </div>
           <h1 className="font-serif text-2xl sm:text-3xl font-bold text-on-surface">
             {isFreshDeck
@@ -106,7 +166,7 @@ export function ReviewCenterView() {
         <p className="text-sm text-on-surface-variant leading-relaxed">
           {isFreshDeck
             ? `Open Vocabulary Lab or Lesson ${String(activeLessonNumber).padStart(2, '0')} and click "Queue to SRS" to add your first flashcards.`
-            : `All immediate Ebbinghaus recall items are consolidated for today. Continue advancing in Lesson ${String(activeLessonNumber).padStart(2, '0')} or read graded stories in the Library.`}
+            : `All due SM-2 items are consolidated for today. Continue advancing in Lesson ${String(activeLessonNumber).padStart(2, '0')} or read graded stories in the Library.`}
         </p>
         <div className="flex flex-wrap justify-center gap-3 pt-2">
           <button
@@ -130,25 +190,42 @@ export function ReviewCenterView() {
     );
   }
 
+  const nextIntervals = {
+    again: formatSrsIntervalPreview(card, 'again'),
+    hard: formatSrsIntervalPreview(card, 'hard'),
+    good: formatSrsIntervalPreview(card, 'good'),
+    easy: formatSrsIntervalPreview(card, 'easy'),
+  };
+
   return (
     <div className="max-w-2xl mx-auto space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-3">
         <div>
           <div className="text-[11px] font-mono uppercase tracking-[0.14em] text-outline">
-            SRS 復習センター · Spaced Repetition Queue
+            SRS 復習センター · SM-2 Spaced Repetition
           </div>
           <h1 className="font-serif text-3xl font-bold text-on-surface mt-1">
             Daily Memory Review
           </h1>
         </div>
-        <span className="px-3 py-1 rounded-md bg-primary-fixed border border-primary/20 text-primary font-mono text-xs font-bold tabular-nums">
-          {dueCount} Due Remaining
-        </span>
+        <div className="text-right space-y-0.5">
+          <span className="inline-block px-3 py-1 rounded-md bg-primary-fixed border border-primary/20 text-primary font-mono text-xs font-bold tabular-nums">
+            {dueCount} Due Remaining
+          </span>
+          <div className="text-[10px] font-mono text-outline tabular-nums">
+            {srsCards.length} total · {srsMasteredCount} mastered
+          </div>
+        </div>
       </div>
 
       <div className="bg-surface-container-lowest rounded-lg border border-on-surface/15 p-8 text-center space-y-6">
-        <div className="flex items-center justify-between text-xs font-mono text-outline">
-          <span>JLPT {card.jlpt}</span>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-outline">
+          <span className="tabular-nums">
+            JLPT {card.jlpt}
+            {card.lesson > 0 ? ` · L${String(card.lesson).padStart(2, '0')}` : ''} · Reps{' '}
+            {card.reps} · Int {card.intervalDays}d · Ease {card.easeFactor.toFixed(2)}
+            {card.lapses > 0 ? ` · Lapses ${card.lapses}` : ''}
+          </span>
           <button
             type="button"
             onClick={() => speakJapanese(card.front)}
@@ -195,10 +272,34 @@ export function ReviewCenterView() {
             <div className="grid grid-cols-4 gap-2.5">
               {(
                 [
-                  { key: 'again' as const, num: '1', label: 'Again', sub: '1m', cls: 'bg-error-container border-error/30 text-on-error-container' },
-                  { key: 'hard' as const, num: '2', label: 'Hard', sub: '12h', cls: 'bg-surface-container border-on-surface/15 text-on-surface' },
-                  { key: 'good' as const, num: '3', label: 'Good', sub: '3d', cls: 'bg-secondary-fixed border-secondary/30 text-secondary' },
-                  { key: 'easy' as const, num: '4', label: 'Easy', sub: '14d', cls: 'bg-tertiary-fixed border-tertiary/30 text-tertiary' },
+                  {
+                    key: 'again' as const,
+                    num: '1',
+                    label: 'Again',
+                    sub: nextIntervals.again,
+                    cls: 'bg-error-container border-error/30 text-on-error-container',
+                  },
+                  {
+                    key: 'hard' as const,
+                    num: '2',
+                    label: 'Hard',
+                    sub: nextIntervals.hard,
+                    cls: 'bg-surface-container border-on-surface/15 text-on-surface',
+                  },
+                  {
+                    key: 'good' as const,
+                    num: '3',
+                    label: 'Good',
+                    sub: nextIntervals.good,
+                    cls: 'bg-secondary-fixed border-secondary/30 text-secondary',
+                  },
+                  {
+                    key: 'easy' as const,
+                    num: '4',
+                    label: 'Easy',
+                    sub: nextIntervals.easy,
+                    cls: 'bg-tertiary-fixed border-tertiary/30 text-tertiary',
+                  },
                 ] as const
               ).map((btn) => (
                 <button
@@ -207,6 +308,7 @@ export function ReviewCenterView() {
                   onClick={() => {
                     completeSrsCard(card.id, btn.key);
                     setRevealed(false);
+                    setAllowEarlyRelearn(false);
                   }}
                   className={`py-2.5 px-2 rounded-md border text-xs font-bold cursor-pointer hover:opacity-90 ${btn.cls}`}
                 >
@@ -214,12 +316,12 @@ export function ReviewCenterView() {
                     <kbd className="font-mono text-[10px] opacity-70">[{btn.num}]</kbd>
                     <span>{btn.label}</span>
                   </div>
-                  <div className="text-[10px] font-mono opacity-80">{btn.sub}</div>
+                  <div className="text-[10px] font-mono opacity-80 tabular-nums">{btn.sub}</div>
                 </button>
               ))}
             </div>
             <div className="text-[11px] font-mono text-outline">
-              Press Space to replay Japanese audio · Keys 1–4 to grade
+              Press Space to replay Japanese audio · Keys 1–4 to grade SM-2 schedule
             </div>
           </div>
         )}
@@ -433,6 +535,8 @@ export function ReadingLibraryView() {
     speakJapanese,
     showFurigana,
     toggleFurigana,
+    lessonStats,
+    recordLessonSkillProgress,
   } = useKoto();
   const { meta, pack, loading } = useMinnaLesson(activeLessonNumber);
   const [sourceMode, setSourceMode] = useState<'minna' | 'classic'>('minna');
@@ -440,7 +544,8 @@ export function ReadingLibraryView() {
   const [selectedByLesson, setSelectedByLesson] = useState<Record<number, string>>({});
 
   const passage = READING_PASSAGES[0];
-  const selectedOption = selectedByLesson[activeLessonNumber] ?? null;
+  const savedReadingChoice = lessonStats[String(activeLessonNumber)]?.readingChoice || null;
+  const selectedOption = selectedByLesson[activeLessonNumber] ?? savedReadingChoice;
 
   return (
     <div className="max-w-4xl space-y-6">
@@ -590,7 +695,7 @@ export function ReadingLibraryView() {
                       </div>
                       <button
                         type="button"
-                        onClick={() => speakJapanese(s.plain, 1.0, pack.reading.audioUrl)}
+                        onClick={() => speakJapanese(s.plain, 1.0)}
                         className="p-2 rounded-md bg-surface-container-lowest border border-on-surface/10 text-secondary hover:text-primary shrink-0 cursor-pointer"
                         aria-label="Listen to sentence"
                       >
@@ -631,12 +736,18 @@ export function ReadingLibraryView() {
                       <button
                         key={opt.id}
                         type="button"
-                        onClick={() =>
+                        onClick={() => {
                           setSelectedByLesson((prev) => ({
                             ...prev,
                             [activeLessonNumber]: opt.id,
-                          }))
-                        }
+                          }));
+                          recordLessonSkillProgress(activeLessonNumber, {
+                            readingAnswer: {
+                              choiceId: opt.id,
+                              isCorrect: opt.id === pack.reading.question.correctId,
+                            },
+                          });
+                        }}
                         className={`p-3 rounded-md border text-left text-xs transition-colors cursor-pointer ${cls}`}
                       >
                         {opt.label}

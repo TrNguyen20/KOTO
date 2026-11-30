@@ -4,9 +4,12 @@ import {
   doc,
   getDoc,
   getDocs,
+  query,
   serverTimestamp,
   setDoc,
   updateDoc,
+  where,
+  writeBatch,
 } from 'firebase/firestore';
 import {
   db,
@@ -18,6 +21,10 @@ import {
   AdminUserRow,
   BOOTSTRAP_ADMIN_EMAIL,
   createZeroProgressPayload,
+  ExamAttemptRecord,
+  LessonStatRecord,
+  SrsCardKind,
+  SrsCardRecord,
   UserAccessStatus,
   UserAccountRecord,
   UserPrivateRecord,
@@ -25,6 +32,8 @@ import {
   UserRole,
   WorkspaceSheetConfigRecord,
 } from '@/lib/koto-db-types';
+import { buildDeterministicSrsId, getIsoWeekKey } from '@/lib/koto-srs';
+import { JlptLevel, SRS_REVIEW_CARDS } from '@/lib/koto-data';
 
 export interface ProvisionedSessionData {
   account: UserAccountRecord;
@@ -45,6 +54,74 @@ function sanitizePhotoUrl(user: User): string {
   return (user.photoURL || '').trim().slice(0, 500);
 }
 
+function sanitizeLessonStatsMap(
+  raw: unknown
+): Record<string, LessonStatRecord> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const entries = Object.entries(raw as Record<string, unknown>).slice(0, 50);
+  const out: Record<string, LessonStatRecord> = {};
+  for (const [key, val] of entries) {
+    if (!val || typeof val !== 'object') continue;
+    const v = val as Partial<LessonStatRecord>;
+    out[key.slice(0, 8)] = {
+      drillsCorrect: typeof v.drillsCorrect === 'number' ? Math.max(0, v.drillsCorrect) : 0,
+      drillsTotal: typeof v.drillsTotal === 'number' ? Math.max(0, v.drillsTotal) : 0,
+      challengesSolved:
+        typeof v.challengesSolved === 'number' ? Math.max(0, v.challengesSolved) : 0,
+      challengesTotal:
+        typeof v.challengesTotal === 'number' ? Math.max(0, v.challengesTotal) : 0,
+      grammarCorrect:
+        typeof v.grammarCorrect === 'number' ? Math.max(0, v.grammarCorrect) : 0,
+      grammarTotal: typeof v.grammarTotal === 'number' ? Math.max(0, v.grammarTotal) : 0,
+      listeningCorrect:
+        typeof v.listeningCorrect === 'number' ? Math.max(0, v.listeningCorrect) : 0,
+      listeningTotal:
+        typeof v.listeningTotal === 'number' ? Math.max(0, v.listeningTotal) : 0,
+      readingCorrect:
+        typeof v.readingCorrect === 'number' ? Math.max(0, v.readingCorrect) : 0,
+      readingTotal: typeof v.readingTotal === 'number' ? Math.max(0, v.readingTotal) : 0,
+      overallScore:
+        typeof v.overallScore === 'number'
+          ? Math.max(0, Math.min(100, v.overallScore))
+          : 0,
+      mastered: Boolean(v.mastered),
+      drillAnswers:
+        v.drillAnswers && typeof v.drillAnswers === 'object' ? v.drillAnswers : {},
+      grammarAnswers:
+        v.grammarAnswers && typeof v.grammarAnswers === 'object' ? v.grammarAnswers : {},
+      listeningAnswers:
+        v.listeningAnswers && typeof v.listeningAnswers === 'object'
+          ? v.listeningAnswers
+          : {},
+      readingChoice: typeof v.readingChoice === 'string' ? v.readingChoice : '',
+    };
+  }
+  return out;
+}
+
+function sanitizeSrsCardForFirestore(uid: string, card: SrsCardRecord): Omit<SrsCardRecord, 'updatedAt'> {
+  const validJlpt: JlptLevel[] = ['N5', 'N4', 'N3', 'N2', 'N1'];
+  const validKinds: SrsCardKind[] = ['vocab', 'kanji', 'grammar', 'custom'];
+  return {
+    id: card.id.slice(0, 128),
+    uid,
+    front: (card.front || '語').slice(0, 240),
+    reading: (card.reading || '').slice(0, 300),
+    meaning: (card.meaning || '').slice(0, 500),
+    jlpt: validJlpt.includes(card.jlpt) ? card.jlpt : 'N5',
+    context: (card.context || '').slice(0, 500),
+    lesson: Math.max(0, Math.min(50, Math.round(card.lesson || 0))),
+    kind: validKinds.includes(card.kind) ? card.kind : 'vocab',
+    reps: Math.max(0, Math.min(10000, Math.round(card.reps || 0))),
+    intervalDays: Math.max(0, Math.min(36500, Math.round(card.intervalDays || 0))),
+    easeFactor: Math.max(1.3, Math.min(3.0, Number(card.easeFactor || 2.5))),
+    lapses: Math.max(0, Math.min(10000, Math.round(card.lapses || 0))),
+    dueAt: Math.max(0, Math.round(card.dueAt || 0)),
+    relearnDueAt: Math.max(0, Math.round(card.relearnDueAt || 0)),
+    lastReviewedAt: Math.max(0, Math.round(card.lastReviewedAt || 0)),
+  };
+}
+
 export async function ensureUserProvisioned(user: User): Promise<ProvisionedSessionData> {
   await testFirestoreConnection();
 
@@ -53,6 +130,7 @@ export async function ensureUserProvisioned(user: User): Promise<ProvisionedSess
   const displayName = sanitizeDisplayName(user);
   const photoURL = sanitizePhotoUrl(user);
   const isBootstrapAdmin = email.toLowerCase() === BOOTSTRAP_ADMIN_EMAIL.toLowerCase();
+  const currentWeekKey = getIsoWeekKey();
 
   const userRef = doc(db, 'users', uid);
   const privateRef = doc(db, 'users', uid, 'private', 'info');
@@ -159,7 +237,7 @@ export async function ensureUserProvisioned(user: User): Promise<ProvisionedSess
 
   let progress: Omit<UserProgressPayload, 'updatedAt'>;
   if (!progressSnap.exists()) {
-    progress = createZeroProgressPayload(uid);
+    progress = createZeroProgressPayload(uid, currentWeekKey);
     try {
       await setDoc(progressRef, {
         ...progress,
@@ -170,15 +248,17 @@ export async function ensureUserProvisioned(user: User): Promise<ProvisionedSess
     }
   } else {
     const raw = progressSnap.data() as Partial<UserProgressPayload>;
-    const zero = createZeroProgressPayload(uid);
+    const zero = createZeroProgressPayload(uid, currentWeekKey);
+    const sameIsoWeek = raw.weeklyWeekKey === currentWeekKey;
     progress = {
       ...zero,
       ...raw,
       uid,
+      weeklyWeekKey: currentWeekKey,
       weeklyMinutes:
-        Array.isArray(raw.weeklyMinutes) && raw.weeklyMinutes.length === 7
+        sameIsoWeek && Array.isArray(raw.weeklyMinutes) && raw.weeklyMinutes.length === 7
           ? raw.weeklyMinutes
-          : zero.weeklyMinutes,
+          : [0, 0, 0, 0, 0, 0, 0],
       completedLessons: Array.isArray(raw.completedLessons) ? raw.completedLessons : [],
       srsQueue: Array.isArray(raw.srsQueue) ? raw.srsQueue : [],
       studyTasks:
@@ -188,6 +268,7 @@ export async function ensureUserProvisioned(user: User): Promise<ProvisionedSess
       bookmarkedKanji: Array.isArray(raw.bookmarkedKanji) ? raw.bookmarkedKanji : [],
       lessonDraft:
         raw.lessonDraft && typeof raw.lessonDraft === 'object' ? raw.lessonDraft : {},
+      lessonStats: sanitizeLessonStatsMap(raw.lessonStats),
     };
   }
 
@@ -212,8 +293,10 @@ export async function saveUserProgressToFirestore(
   const progressRef = doc(db, 'users', uid, 'progress', 'main');
   const userRef = doc(db, 'users', uid);
 
+  const currentWeekKey = getIsoWeekKey();
+  const isSameWeek = progress.weeklyWeekKey === currentWeekKey;
   const sanitizedWeekly =
-    Array.isArray(progress.weeklyMinutes) && progress.weeklyMinutes.length === 7
+    isSameWeek && Array.isArray(progress.weeklyMinutes) && progress.weeklyMinutes.length === 7
       ? progress.weeklyMinutes.map((m) => (typeof m === 'number' && m >= 0 ? m : 0))
       : [0, 0, 0, 0, 0, 0, 0];
 
@@ -228,7 +311,9 @@ export async function saveUserProgressToFirestore(
     studyTasks: progress.studyTasks.slice(0, 20),
     bookmarkedKanji: progress.bookmarkedKanji.slice(0, 500),
     lessonDraft: progress.lessonDraft ?? {},
+    lessonStats: sanitizeLessonStatsMap(progress.lessonStats),
     weeklyMinutes: sanitizedWeekly,
+    weeklyWeekKey: currentWeekKey,
     streakDays: Math.max(0, Math.min(36500, progress.streakDays)),
     lastStudyDate: (progress.lastStudyDate || '').slice(0, 32),
     examBestScore: Math.max(0, Math.min(180, progress.examBestScore)),
@@ -257,6 +342,177 @@ export async function saveUserProgressToFirestore(
     });
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, `users/${uid}`);
+  }
+}
+
+/* ============================================================================
+ * SRS Cards Subcollection (users/{uid}/srsCards/{cardId})
+ * ========================================================================== */
+export async function fetchUserSrsCards(uid: string): Promise<SrsCardRecord[]> {
+  try {
+    const q = query(
+      collection(db, 'users', uid, 'srsCards'),
+      where('uid', '==', uid)
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => d.data() as SrsCardRecord);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, `users/${uid}/srsCards`);
+  }
+}
+
+export async function upsertUserSrsCard(
+  uid: string,
+  card: SrsCardRecord
+): Promise<void> {
+  const payload = sanitizeSrsCardForFirestore(uid, card);
+  try {
+    await setDoc(doc(db, 'users', uid, 'srsCards', payload.id), {
+      ...payload,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `users/${uid}/srsCards/${payload.id}`);
+  }
+}
+
+export async function migrateLegacySrsQueueToSubcollection(
+  uid: string,
+  legacyQueue: typeof SRS_REVIEW_CARDS,
+  existingCards: SrsCardRecord[]
+): Promise<SrsCardRecord[]> {
+  if (!legacyQueue || legacyQueue.length === 0) return existingCards;
+
+  const existingIds = new Set(existingCards.map((c) => c.id));
+  const now = Date.now();
+  const created: SrsCardRecord[] = [];
+  const batch = writeBatch(db);
+  let writeCount = 0;
+
+  for (const item of legacyQueue) {
+    const cardId = buildDeterministicSrsId(item.id || item.front, item.front);
+    if (existingIds.has(cardId)) continue;
+    existingIds.add(cardId);
+    const card: SrsCardRecord = {
+      id: cardId,
+      uid,
+      front: item.front,
+      reading: item.reading,
+      meaning: item.meaning,
+      jlpt: item.jlpt,
+      context: item.context ?? '',
+      lesson: 0,
+      kind: 'vocab',
+      reps: 0,
+      intervalDays: 0,
+      easeFactor: 2.5,
+      lapses: 0,
+      dueAt: now,
+      relearnDueAt: 0,
+      lastReviewedAt: 0,
+    };
+    const sanitized = sanitizeSrsCardForFirestore(uid, card);
+    batch.set(doc(db, 'users', uid, 'srsCards', cardId), {
+      ...sanitized,
+      updatedAt: serverTimestamp(),
+    });
+    created.push(sanitized);
+    writeCount += 1;
+    if (writeCount >= 400) break;
+  }
+
+  if (writeCount > 0) {
+    try {
+      await batch.commit();
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, `users/${uid}/srsCards`);
+    }
+  }
+
+  try {
+    await updateDoc(doc(db, 'users', uid, 'progress', 'main'), {
+      srsQueue: [],
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `users/${uid}/progress/main`);
+  }
+
+  return [...existingCards, ...created];
+}
+
+/* ============================================================================
+ * Exam Attempts Subcollection (users/{uid}/examAttempts/{attemptId})
+ * ========================================================================== */
+export async function fetchUserExamAttempts(uid: string): Promise<ExamAttemptRecord[]> {
+  try {
+    const q = query(
+      collection(db, 'users', uid, 'examAttempts'),
+      where('uid', '==', uid)
+    );
+    const snap = await getDocs(q);
+    const list = snap.docs.map((d) => {
+      const data = d.data() as ExamAttemptRecord;
+      let createdAtMs = data.createdAtMs ?? 0;
+      const ts = data.createdAt as { toMillis?: () => number } | undefined;
+      if (!createdAtMs && ts && typeof ts.toMillis === 'function') {
+        createdAtMs = ts.toMillis();
+      }
+      return { ...data, createdAtMs };
+    });
+    return list.sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, `users/${uid}/examAttempts`);
+  }
+}
+
+export async function saveUserExamAttempt(
+  uid: string,
+  attempt: Omit<ExamAttemptRecord, 'createdAt' | 'createdAtMs'>
+): Promise<void> {
+  const safeAttempt = {
+    id: attempt.id.slice(0, 128),
+    uid,
+    jlpt: attempt.jlpt,
+    mode: attempt.mode,
+    scope: attempt.scope,
+    correctCount: Math.max(0, Math.min(200, Math.round(attempt.correctCount))),
+    totalQuestions: Math.max(1, Math.min(200, Math.round(attempt.totalQuestions))),
+    percentage: Math.max(0, Math.min(100, Math.round(attempt.percentage))),
+    scaledScore: Math.max(0, Math.min(180, Math.round(attempt.scaledScore))),
+    durationSec: Math.max(0, Math.min(14400, Math.round(attempt.durationSec))),
+    topicStats: attempt.topicStats ?? {},
+    missedQuestionIds: (attempt.missedQuestionIds ?? []).slice(0, 100),
+    createdAt: serverTimestamp(),
+  };
+
+  try {
+    await setDoc(doc(db, 'users', uid, 'examAttempts', safeAttempt.id), safeAttempt);
+  } catch (err) {
+    handleFirestoreError(
+      err,
+      OperationType.CREATE,
+      `users/${uid}/examAttempts/${safeAttempt.id}`
+    );
+  }
+}
+
+export async function clearUserSubcollectionsForReset(uid: string): Promise<void> {
+  try {
+    const [srsSnap, examSnap] = await Promise.all([
+      getDocs(query(collection(db, 'users', uid, 'srsCards'), where('uid', '==', uid))),
+      getDocs(query(collection(db, 'users', uid, 'examAttempts'), where('uid', '==', uid))),
+    ]);
+    const refs = [...srsSnap.docs.map((d) => d.ref), ...examSnap.docs.map((d) => d.ref)];
+    for (let i = 0; i < refs.length; i += 400) {
+      const batch = writeBatch(db);
+      for (const ref of refs.slice(i, i + 400)) {
+        batch.delete(ref);
+      }
+      await batch.commit();
+    }
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `users/${uid}/srsCards`);
   }
 }
 
@@ -296,11 +552,20 @@ export async function fetchAllUsersForAdmin(): Promise<AdminUserRow[]> {
         handleFirestoreError(err, OperationType.GET, `users/${uid}/progress/main`);
       }
 
+      let srsCards: SrsCardRecord[] = [];
+      try {
+        const srsSnap = await getDocs(collection(db, 'users', uid, 'srsCards'));
+        srsCards = srsSnap.docs.map((d) => d.data() as SrsCardRecord);
+      } catch {
+        // Admin fallback if collection empty
+      }
+
       return {
         account: { ...account, uid },
         email,
         photoURL,
         progress,
+        srsCards,
       } satisfies AdminUserRow;
     })
   );
