@@ -22,6 +22,9 @@ import {
   AdminUserRow,
   BOOTSTRAP_ADMIN_EMAIL,
   createZeroProgressPayload,
+  CurriculumOverridesRecord,
+  CustomDrillOverride,
+  CustomVocabOverride,
   ExamAttemptRecord,
   LessonStatRecord,
   SenseiSessionRecord,
@@ -703,12 +706,30 @@ export async function fetchAllUsersForAdmin(): Promise<AdminUserRow[]> {
         // Admin fallback if collection empty
       }
 
+      let examAttempts: ExamAttemptRecord[] = [];
+      try {
+        const examSnap = await getDocs(collection(db, 'users', uid, 'examAttempts'));
+        examAttempts = examSnap.docs.map((d) => d.data() as ExamAttemptRecord);
+      } catch {
+        // Admin fallback if collection empty
+      }
+
+      let senseiSessions: SenseiSessionRecord[] = [];
+      try {
+        const senseiSnap = await getDocs(collection(db, 'users', uid, 'senseiSessions'));
+        senseiSessions = senseiSnap.docs.map((d) => d.data() as SenseiSessionRecord);
+      } catch {
+        // Admin fallback if collection empty
+      }
+
       return {
         account: { ...account, uid },
         email,
         photoURL,
         progress,
         srsCards,
+        examAttempts,
+        senseiSessions,
       } satisfies AdminUserRow;
     })
   );
@@ -769,5 +790,75 @@ export async function saveAdminSheetConfig(
     await setDoc(ref, payload);
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, 'adminConfig/sheets');
+  }
+}
+
+function sanitizeCustomVocabList(list: CustomVocabOverride[]): CustomVocabOverride[] {
+  return (list ?? []).slice(0, 300).map((item) => ({
+    id: String(item.id || 'custom-v').slice(0, 80),
+    lesson: Math.max(1, Math.min(25, Math.round(Number(item.lesson) || 1))),
+    word: String(item.word || '').slice(0, 120),
+    reading: String(item.reading || '').slice(0, 160),
+    romaji: String(item.romaji || '').slice(0, 160),
+    pos: String(item.pos || 'Noun').slice(0, 40),
+    meaningEn: String(item.meaningEn || '').slice(0, 240),
+    meaningVi: String(item.meaningVi || '').slice(0, 240),
+    pitchType: String(item.pitchType || 'Heiban [0]').slice(0, 40),
+    audioUrl: String(item.audioUrl || '').slice(0, 300),
+  }));
+}
+
+function sanitizeCustomDrillList(list: CustomDrillOverride[]): CustomDrillOverride[] {
+  return (list ?? []).slice(0, 300).map((item) => {
+    const options = Array.isArray(item.options)
+      ? item.options.slice(0, 6).map((o) => String(o).slice(0, 180))
+      : ['Option 1', 'Option 2', 'Option 3', 'Option 4'];
+    const safeIdx = Math.max(0, Math.min(Math.max(0, options.length - 1), Math.round(Number(item.correctIdx) || 0)));
+    return {
+      id: String(item.id || 'custom-d').slice(0, 80),
+      lesson: Math.max(1, Math.min(25, Math.round(Number(item.lesson) || 1))),
+      prompt: String(item.prompt || '').slice(0, 320),
+      en: String(item.en || '').slice(0, 320),
+      options,
+      correctIdx: safeIdx,
+      explanation: String(item.explanation || '').slice(0, 400),
+    };
+  });
+}
+
+export async function fetchCurriculumOverrides(): Promise<CurriculumOverridesRecord | null> {
+  try {
+    const snap = await getDoc(doc(db, 'curriculumOverrides', 'n5_custom'));
+    if (!snap.exists()) return null;
+    return snap.data() as CurriculumOverridesRecord;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.GET, 'curriculumOverrides/n5_custom');
+  }
+}
+
+export async function saveCurriculumOverrides(
+  updatedByUid: string,
+  customVocab: CustomVocabOverride[],
+  customDrills: CustomDrillOverride[]
+): Promise<CurriculumOverridesRecord> {
+  const ref = doc(db, 'curriculumOverrides', 'n5_custom');
+  const payload = {
+    id: 'n5_custom',
+    customVocab: sanitizeCustomVocabList(customVocab),
+    customDrills: sanitizeCustomDrillList(customDrills),
+    updatedByUid: updatedByUid.slice(0, 128),
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    await setDoc(ref, payload);
+    return {
+      id: 'n5_custom',
+      customVocab: payload.customVocab,
+      customDrills: payload.customDrills,
+      updatedByUid: payload.updatedByUid,
+    };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, 'curriculumOverrides/n5_custom');
   }
 }

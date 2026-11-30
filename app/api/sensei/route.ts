@@ -1,8 +1,16 @@
 export const runtime = 'edge';
 import { GoogleGenAI, Type } from '@google/genai';
 import { NextRequest, NextResponse } from 'next/server';
+import { checkUidRateLimit, verifyFirebaseBearerToken } from '@/lib/sensei-auth';
 
 const MODEL_NAME = 'gemini-4-hydrogen';
+const ALLOWED_ACTIONS = new Set([
+  'roleplay',
+  'tutor',
+  'grammar_ask',
+  'writing_evaluate',
+  'pronunciation_evaluate',
+]);
 
 function getAiClient() {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -21,6 +29,34 @@ function getAiClient() {
 
 export async function POST(req: NextRequest) {
   try {
+    const caller = await verifyFirebaseBearerToken(req.headers.get('Authorization'));
+    if (!caller) {
+      return NextResponse.json(
+        {
+          error:
+            'Phiên đăng nhập không hợp lệ hoặc đã hết hạn. Vui lòng đăng nhập lại. / Unauthorized: valid Firebase ID token required.',
+        },
+        { status: 401 }
+      );
+    }
+
+    const rateDecision = checkUidRateLimit(caller.uid);
+    if (!rateDecision.allowed) {
+      return NextResponse.json(
+        {
+          error: `Bạn đã vượt giới hạn lượt gọi AI Sensei cho tài khoản (${rateDecision.retryAfterSec}s). Vui lòng thử lại sau giây lát. / Rate limit exceeded for UID.`,
+        },
+        {
+          status: 429,
+          headers: {
+            'Retry-After': String(rateDecision.retryAfterSec),
+            'X-RateLimit-Remaining-Minute': String(rateDecision.remainingMinute),
+            'X-RateLimit-Remaining-Day': String(rateDecision.remainingDay),
+          },
+        }
+      );
+    }
+
     const ai = getAiClient();
     if (!ai) {
       return NextResponse.json(
@@ -34,7 +70,7 @@ export async function POST(req: NextRequest) {
 
     const body = await req.json();
     const {
-      action,
+      action = 'roleplay',
       message,
       scenario,
       jlptLevel = 'N5',
@@ -51,11 +87,15 @@ export async function POST(req: NextRequest) {
       goals = [],
     } = body;
 
+    if (typeof action !== 'string' || !ALLOWED_ACTIONS.has(action)) {
+      return NextResponse.json({ error: 'Unsupported Sensei action.' }, { status: 400 });
+    }
+
     const isVi = uiLocale === 'vi';
     const explanationLang = isVi ? 'Vietnamese (tiếng Việt tự nhiên, dễ hiểu)' : 'English';
 
-    if (!message || typeof message !== 'string' || !message.trim()) {
-      return NextResponse.json({ error: 'Message input is required.' }, { status: 400 });
+    if (!message || typeof message !== 'string' || !message.trim() || message.length > 4000) {
+      return NextResponse.json({ error: 'Valid message input is required.' }, { status: 400 });
     }
 
     if (action === 'grammar_ask') {

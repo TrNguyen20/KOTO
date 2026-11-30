@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#F7F3EB" />
+  <rect x="76" y="76" width="360" height="360" rx="44" fill="#9E2F26" />
+  <rect x="96" y="96" width="320" height="320" rx="30" fill="none" stroke="#F7F3EB" stroke-width="10" stroke-opacity="0.35" />
+  <g fill="#F7F3EB">
+    <!-- Top bar -->
+    <rect x="148" y="142" width="216" height="26" rx="6" />
+    <!-- Middle vertical & cross strokes (stylized 言 / hanko geometry) -->
+    <rect x="172" y="196" width="168" height="22" rx="5" />
+    <rect x="172" y="242" width="168" height="22" rx="5" />
+    <!-- Lower mouth box 口 -->
+    <rect x="164" y="292" width="184" height="84" rx="10" fill="none" stroke="#F7F3EB" stroke-width="24" />
+  </g>
+</svg>

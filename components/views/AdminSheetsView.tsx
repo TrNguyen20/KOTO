@@ -17,6 +17,8 @@ import {
   Loader2,
   KeyRound,
   Link2,
+  BarChart3,
+  BookMarked,
 } from 'lucide-react';
 import { useKoto } from '@/context/KotoContext';
 import { getAccessToken } from '@/lib/firebase';
@@ -24,25 +26,32 @@ import {
   fetchAdminSheetConfig,
   fetchAllUsersForAdmin,
   saveAdminSheetConfig,
+  saveCurriculumOverrides,
   updateUserAccessControl,
 } from '@/lib/firestore-service';
 import {
   AdminUserRow,
   BOOTSTRAP_ADMIN_EMAIL,
+  LearnerAnalyticsRow,
   UserAccessStatus,
   UserRole,
   WorkspaceSheetConfigRecord,
 } from '@/lib/koto-db-types';
 import {
   buildFullSheetPayload,
+  computeLearnerAnalyticsRows,
   createMasterSpreadsheet,
   ensureKotoTabs,
   extractSpreadsheetId,
   inspectSpreadsheet,
   KOTO_SHEET_TABS,
   listDriveSpreadsheets,
+  pullCurriculumFromGoogleSheets,
+  pullLearnerAnalyticsFromGoogleSheets,
   pullUsersFromGoogleSheets,
   pushAllToGoogleSheets,
+  SheetCurriculumPullDiff,
+  SheetPushCounts,
   SheetUserPullDiff,
 } from '@/lib/sheets-sync';
 
@@ -62,19 +71,17 @@ type ConfirmModalState =
       type: 'push-sheets';
       spreadsheetId: string;
       spreadsheetTitle: string;
-      counts: {
-        users: number;
-        curriculum: number;
-        vocab: number;
-        grammar: number;
-        kanji: number;
-        srs: number;
-      };
+      counts: SheetPushCounts;
     }
   | {
       type: 'pull-users';
       spreadsheetId: string;
       diffs: SheetUserPullDiff[];
+    }
+  | {
+      type: 'pull-curriculum';
+      spreadsheetId: string;
+      diff: SheetCurriculumPullDiff;
     }
   | {
       type: 'user-mutation';
@@ -97,6 +104,8 @@ export function AdminSheetsView() {
     showToast,
     t: tr,
     uiLocale,
+    curriculumOverrides,
+    refreshCurriculumOverrides,
   } = useKoto();
 
   const [users, setUsers] = useState<AdminUserRow[]>([]);
@@ -111,6 +120,10 @@ export function AdminSheetsView() {
     { id: string; name: string; webViewLink?: string; modifiedTime?: string }[]
   >([]);
   const [showDrivePicker, setShowDrivePicker] = useState(false);
+
+  // Classroom Analytics (Firestore live vs Google Sheets pulled snapshot)
+  const [analyticsSource, setAnalyticsSource] = useState<'firestore' | 'sheets'>('firestore');
+  const [pulledSheetAnalytics, setPulledSheetAnalytics] = useState<LearnerAnalyticsRow[]>([]);
 
   // User Table Filters
   const [userSearch, setUserSearch] = useState('');
@@ -150,15 +163,15 @@ export function AdminSheetsView() {
 
   useEffect(() => {
     if (!isAdmin) return;
-    const t = setTimeout(() => {
+    const timer = setTimeout(() => {
       void loadConsoleData();
     }, 0);
-    return () => clearTimeout(t);
+    return () => clearTimeout(timer);
   }, [isAdmin, loadConsoleData]);
 
   const requireToken = useCallback((): string | null => {
-    const t = getAccessToken();
-    if (!t) {
+    const activeTok = getAccessToken();
+    if (!activeTok) {
       setErrorBanner(
         tr(
           'Token phiên Google Drive & Sheets chưa kích hoạt trong bộ nhớ. Hãy bấm "Cấp lại quyền Google Sheets" trước.',
@@ -167,7 +180,7 @@ export function AdminSheetsView() {
       );
       return null;
     }
-    return t;
+    return activeTok;
   }, [tr]);
 
   const filteredUsers = useMemo(() => {
@@ -183,18 +196,39 @@ export function AdminSheetsView() {
     });
   }, [users, userSearch, statusFilter]);
 
+  const liveAnalytics = useMemo(() => computeLearnerAnalyticsRows(users), [users]);
+  const displayedAnalytics =
+    analyticsSource === 'sheets' && pulledSheetAnalytics.length > 0
+      ? pulledSheetAnalytics
+      : liveAnalytics;
+
+  const classTotals = useMemo(() => {
+    const activeRows = liveAnalytics.filter((r) => r.status === 'active');
+    const pool = activeRows.length > 0 ? activeRows : liveAnalytics;
+    const count = pool.length || 1;
+    return {
+      learnersCount: liveAnalytics.length,
+      avgMastered: Math.round(
+        pool.reduce((acc, r) => acc + r.masteredLessonsCount, 0) / count
+      ),
+      avg4Pillar: Math.round(pool.reduce((acc, r) => acc + r.avg4PillarPct, 0) / count),
+      avgMock: Math.round(pool.reduce((acc, r) => acc + r.bestMockScore, 0) / count),
+      totalMinutes: pool.reduce((acc, r) => acc + r.weeklyMinutesTotal, 0),
+    };
+  }, [liveAnalytics]);
+
   const pendingCount = useMemo(
     () => users.filter((u) => u.account.status === 'pending').length,
     [users]
   );
 
   const handleBrowseDrive = async () => {
-    const t = requireToken();
-    if (!t) return;
+    const tok = requireToken();
+    if (!tok) return;
     setBusyAction('drive-list');
     setErrorBanner(null);
     try {
-      const files = await listDriveSpreadsheets(t);
+      const files = await listDriveSpreadsheets(tok);
       setDriveFiles(files);
       setShowDrivePicker(true);
     } catch (err) {
@@ -205,8 +239,8 @@ export function AdminSheetsView() {
   };
 
   const handleInspectAndBindSheet = async (rawInput: string) => {
-    const t = requireToken();
-    if (!t || !firebaseUser) return;
+    const tok = requireToken();
+    if (!tok || !firebaseUser) return;
     const spreadsheetId = extractSpreadsheetId(rawInput);
     if (!spreadsheetId) {
       setErrorBanner('Invalid Google Sheets URL or Spreadsheet ID.');
@@ -215,7 +249,7 @@ export function AdminSheetsView() {
     setBusyAction('inspect-sheet');
     setErrorBanner(null);
     try {
-      const meta = await inspectSpreadsheet(t, spreadsheetId);
+      const meta = await inspectSpreadsheet(tok, spreadsheetId);
       if (meta.missingTabs.length > 0) {
         setConfirmModal({
           type: 'ensure-tabs',
@@ -250,8 +284,8 @@ export function AdminSheetsView() {
   };
 
   const handlePreparePush = async () => {
-    const t = requireToken();
-    if (!t || !sheetConfig?.spreadsheetId) return;
+    const tok = requireToken();
+    if (!tok || !sheetConfig?.spreadsheetId) return;
     setBusyAction('prepare-push');
     setErrorBanner(null);
     try {
@@ -269,13 +303,13 @@ export function AdminSheetsView() {
     }
   };
 
-  const handlePreparePull = async () => {
-    const t = requireToken();
-    if (!t || !sheetConfig?.spreadsheetId) return;
-    setBusyAction('prepare-pull');
+  const handlePreparePullUsers = async () => {
+    const tok = requireToken();
+    if (!tok || !sheetConfig?.spreadsheetId) return;
+    setBusyAction('prepare-pull-users');
     setErrorBanner(null);
     try {
-      const diffs = await pullUsersFromGoogleSheets(t, sheetConfig.spreadsheetId, users);
+      const diffs = await pullUsersFromGoogleSheets(tok, sheetConfig.spreadsheetId, users);
       if (diffs.length === 0) {
         showToast(
           tr(
@@ -292,6 +326,60 @@ export function AdminSheetsView() {
       }
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : 'Failed to inspect Users tab.');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handlePreparePullCurriculum = async () => {
+    const tok = requireToken();
+    if (!tok || !sheetConfig?.spreadsheetId) return;
+    setBusyAction('prepare-pull-curriculum');
+    setErrorBanner(null);
+    try {
+      const diff = await pullCurriculumFromGoogleSheets(tok, sheetConfig.spreadsheetId);
+      setConfirmModal({
+        type: 'pull-curriculum',
+        spreadsheetId: sheetConfig.spreadsheetId,
+        diff,
+      });
+    } catch (err) {
+      setErrorBanner(
+        err instanceof Error ? err.message : 'Failed to inspect Vocab_Bank / Drills_Bank tabs.'
+      );
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handlePullAnalyticsSnapshot = async () => {
+    const tok = requireToken();
+    if (!tok || !sheetConfig?.spreadsheetId) return;
+    setBusyAction('pull-analytics');
+    setErrorBanner(null);
+    try {
+      const rows = await pullLearnerAnalyticsFromGoogleSheets(tok, sheetConfig.spreadsheetId);
+      if (rows.length === 0) {
+        showToast(
+          tr(
+            'Tab Learner_Analytics chưa có dữ liệu. Hãy bấm "Đẩy toàn bộ DB → Sheets" trước.',
+            'Learner_Analytics tab is empty. Run "Push All DB → Sheets" first.'
+          )
+        );
+      } else {
+        setPulledSheetAnalytics(rows);
+        setAnalyticsSource('sheets');
+        showToast(
+          tr(
+            `Đã đọc ${rows.length} dòng Learner_Analytics từ Google Sheets.`,
+            `Loaded ${rows.length} Learner_Analytics rows from Google Sheets.`
+          )
+        );
+      }
+    } catch (err) {
+      setErrorBanner(
+        err instanceof Error ? err.message : 'Failed to read Learner_Analytics tab.'
+      );
     } finally {
       setBusyAction(null);
     }
@@ -316,8 +404,8 @@ export function AdminSheetsView() {
       return;
     }
 
-    const t = requireToken();
-    if (!t) {
+    const tok = requireToken();
+    if (!tok) {
       setConfirmModal(null);
       return;
     }
@@ -326,21 +414,26 @@ export function AdminSheetsView() {
       setBusyAction('create-sheet');
       setErrorBanner(null);
       try {
-        const created = await createMasterSpreadsheet(t, confirmModal.title);
+        const created = await createMasterSpreadsheet(tok, confirmModal.title);
         const nextConfig: Omit<WorkspaceSheetConfigRecord, 'updatedAt'> = {
           spreadsheetId: created.spreadsheetId,
           spreadsheetUrl: created.spreadsheetUrl,
           spreadsheetTitle: created.title,
           lastPushAt: '',
           lastPullAt: '',
-          lastSyncSummary: 'Created master Google Sheet with 8 KOTO tabs',
+          lastSyncSummary: `Created master Google Sheet with ${KOTO_SHEET_TABS.length} KOTO tabs`,
           updatedByUid: firebaseUser.uid,
         };
         await saveAdminSheetConfig(nextConfig);
         setSheetConfig(nextConfig);
         setSheetUrlInput(created.spreadsheetUrl);
         setConfirmModal(null);
-        showToast('Created master Google Sheet!');
+        showToast(
+          tr(
+            `Đã tạo Google Sheet chủ (${KOTO_SHEET_TABS.length} tab)!`,
+            `Created master Google Sheet (${KOTO_SHEET_TABS.length} tabs)!`
+          )
+        );
       } catch (err) {
         setErrorBanner(err instanceof Error ? err.message : 'Failed to create Google Sheet.');
       } finally {
@@ -353,7 +446,7 @@ export function AdminSheetsView() {
       setBusyAction('ensure-tabs');
       setErrorBanner(null);
       try {
-        await ensureKotoTabs(t, confirmModal.spreadsheetId, confirmModal.missingTabs);
+        await ensureKotoTabs(tok, confirmModal.spreadsheetId, confirmModal.missingTabs);
         const nextConfig: Omit<WorkspaceSheetConfigRecord, 'updatedAt'> = {
           spreadsheetId: confirmModal.spreadsheetId,
           spreadsheetUrl: confirmModal.spreadsheetUrl,
@@ -368,7 +461,12 @@ export function AdminSheetsView() {
         setSheetUrlInput(confirmModal.spreadsheetUrl);
         setShowDrivePicker(false);
         setConfirmModal(null);
-        showToast(`Connected "${confirmModal.spreadsheetTitle}" with all 8 tabs.`);
+        showToast(
+          tr(
+            `Đã kết nối "${confirmModal.spreadsheetTitle}" đủ ${KOTO_SHEET_TABS.length} tab.`,
+            `Connected "${confirmModal.spreadsheetTitle}" with all ${KOTO_SHEET_TABS.length} tabs.`
+          )
+        );
       } catch (err) {
         setErrorBanner(err instanceof Error ? err.message : 'Failed to add missing tabs.');
       } finally {
@@ -382,13 +480,13 @@ export function AdminSheetsView() {
       setErrorBanner(null);
       try {
         const result = await pushAllToGoogleSheets(
-          t,
+          tok,
           confirmModal.spreadsheetId,
           users,
           userEmail
         );
         const nowIso = new Date().toISOString();
-        const summary = `Pushed ${result.counts.users} users, ${result.counts.curriculum} lessons, ${result.counts.vocab} vocab, ${result.counts.grammar} grammar, ${result.counts.kanji} kanji`;
+        const summary = `Pushed 13 tabs (${result.counts.users} users, ${result.counts.vocab} vocab, ${result.counts.grammar} grammar, ${result.counts.kanji} kanji, ${result.counts.listening} listening, ${result.counts.reading} reading, ${result.counts.drills} drills)`;
         const nextConfig: Omit<WorkspaceSheetConfigRecord, 'updatedAt'> = {
           spreadsheetId: result.meta.spreadsheetId,
           spreadsheetUrl: result.meta.spreadsheetUrl,
@@ -401,7 +499,12 @@ export function AdminSheetsView() {
         await saveAdminSheetConfig(nextConfig);
         setSheetConfig(nextConfig);
         setConfirmModal(null);
-        showToast('Database pushed to Google Sheets!');
+        showToast(
+          tr(
+            'Đã sao lưu trọn vẹn 13 tab N5 lên Google Sheets!',
+            'All 13 KOTO N5 tabs pushed to Google Sheets!'
+          )
+        );
       } catch (err) {
         setErrorBanner(err instanceof Error ? err.message : 'Failed to push database to Sheets.');
       } finally {
@@ -434,9 +537,52 @@ export function AdminSheetsView() {
         }
         setConfirmModal(null);
         await loadConsoleData();
-        showToast(`Applied ${confirmModal.diffs.length} user changes from Google Sheets.`);
+        showToast(
+          tr(
+            `Đã cập nhật ${confirmModal.diffs.length} học viên từ Google Sheets.`,
+            `Applied ${confirmModal.diffs.length} user changes from Google Sheets.`
+          )
+        );
       } catch (err) {
         setErrorBanner(err instanceof Error ? err.message : 'Failed to apply user changes.');
+      } finally {
+        setBusyAction(null);
+      }
+      return;
+    }
+
+    if (confirmModal.type === 'pull-curriculum') {
+      setBusyAction('pull-curriculum');
+      setErrorBanner(null);
+      try {
+        const saved = await saveCurriculumOverrides(
+          firebaseUser.uid,
+          confirmModal.diff.customVocab,
+          confirmModal.diff.customDrills
+        );
+        await refreshCurriculumOverrides(saved);
+        const nowIso = new Date().toISOString();
+        if (sheetConfig) {
+          const nextConfig: Omit<WorkspaceSheetConfigRecord, 'updatedAt'> = {
+            ...sheetConfig,
+            lastPullAt: nowIso,
+            lastSyncSummary: `Pulled ${saved.customVocab.length} custom vocab & ${saved.customDrills.length} custom drills from Sheets`,
+            updatedByUid: firebaseUser.uid,
+          };
+          await saveAdminSheetConfig(nextConfig);
+          setSheetConfig(nextConfig);
+        }
+        setConfirmModal(null);
+        showToast(
+          tr(
+            `Đã đồng bộ ${saved.customVocab.length} từ vựng & ${saved.customDrills.length} bài tập tùy chỉnh vào Firestore!`,
+            `Synced ${saved.customVocab.length} custom vocab & ${saved.customDrills.length} custom drills to Firestore!`
+          )
+        );
+      } catch (err) {
+        setErrorBanner(
+          err instanceof Error ? err.message : 'Failed to apply custom curriculum overrides.'
+        );
       } finally {
         setBusyAction(null);
       }
@@ -494,8 +640,8 @@ export function AdminSheetsView() {
           </h1>
           <p className="text-xs sm:text-sm text-on-surface-variant mt-1">
             {tr(
-              'Phê duyệt tài khoản Google Sign-In trên Firestore và đồng bộ 2 chiều cả 8 bảng với Google Sheets.',
-              'Manage Google Sign-In approvals in Firestore and synchronize all 8 relational tabs with Google Sheets.'
+              'Phê duyệt tài khoản Google Sign-In trên Firestore và đồng bộ 2 chiều đầy đủ 13 bảng (12 kho dữ liệu + Learner_Analytics) với Google Sheets.',
+              'Manage Google Sign-In approvals in Firestore and synchronize all 13 relational tabs (12 curriculum/user banks + Learner_Analytics) with Google Sheets.'
             )}
           </p>
         </div>
@@ -554,8 +700,8 @@ export function AdminSheetsView() {
               <h2 className="font-serif text-lg font-bold text-on-surface">
                 {tr('Kết nối Backend Google Sheets', 'Google Sheets Backend Connection')}
               </h2>
-              <p className="text-xs text-outline">
-                {tr('8 bảng', '8 tabs')}: {KOTO_SHEET_TABS.join(' · ')}
+              <p className="text-[11px] text-outline leading-relaxed">
+                {KOTO_SHEET_TABS.length} {tr('bảng', 'tabs')}: {KOTO_SHEET_TABS.join(' · ')}
               </p>
             </div>
           </div>
@@ -586,6 +732,24 @@ export function AdminSheetsView() {
               <span>{tr('Chọn từ Google Drive', 'Browse Drive Sheets')}</span>
             </button>
           </div>
+        </div>
+
+        {/* Custom Curriculum Overrides Status Badge */}
+        <div className="p-3 rounded-md bg-surface-container-low border border-on-surface/10 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2">
+            <BookMarked className="w-4 h-4 text-primary shrink-0" />
+            <span className="font-semibold text-on-surface">
+              {tr('Bản ghi Tùy chỉnh Chương trình N5 (Firestore Override):', 'Active N5 Curriculum Overrides (Firestore):')}
+            </span>
+          </div>
+          <span className="font-mono text-[11px] text-on-surface-variant tabular-nums">
+            {curriculumOverrides
+              ? tr(
+                  `${curriculumOverrides.customVocab.length} từ vựng tùy chỉnh · ${curriculumOverrides.customDrills.length} câu bài tập tùy chỉnh`,
+                  `${curriculumOverrides.customVocab.length} custom vocab · ${curriculumOverrides.customDrills.length} custom drills`
+                )
+              : tr('Chưa có tùy chỉnh (đang dùng 100% kho chuẩn)', 'None applied (100% core bank)')}
+          </span>
         </div>
 
         {/* Paste Existing Sheet URL / ID */}
@@ -659,7 +823,7 @@ export function AdminSheetsView() {
 
         {/* Active Sheet Status & 2-Way Sync Buttons */}
         {sheetConfig ? (
-          <div className="p-4 rounded-md bg-surface-container-low border border-on-surface/12 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="p-4 rounded-md bg-surface-container-low border border-on-surface/12 flex flex-col xl:flex-row xl:items-center justify-between gap-4">
             <div className="space-y-1 min-w-0">
               <div className="flex items-center gap-2">
                 <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-xs bg-tertiary-fixed text-tertiary">
@@ -694,32 +858,45 @@ export function AdminSheetsView() {
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => void handlePreparePush()}
                 disabled={!hasToken || busyAction !== null}
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-md bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container cursor-pointer disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-md bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container cursor-pointer disabled:opacity-50"
               >
                 {busyAction === 'prepare-push' ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
                 ) : (
                   <UploadCloud className="w-3.5 h-3.5" />
                 )}
-                <span>{tr('Đẩy toàn bộ DB → Sheets', 'Push All DB → Sheets')}</span>
+                <span>{tr('Đẩy 13 Bảng DB → Sheets', 'Push All 13 Tabs → Sheets')}</span>
               </button>
               <button
                 type="button"
-                onClick={() => void handlePreparePull()}
+                onClick={() => void handlePreparePullUsers()}
                 disabled={!hasToken || busyAction !== null}
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-md bg-surface-container-lowest border border-on-surface/20 text-xs font-semibold text-on-surface hover:border-secondary cursor-pointer disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-md bg-surface-container-lowest border border-on-surface/20 text-xs font-semibold text-on-surface hover:border-secondary cursor-pointer disabled:opacity-50"
               >
-                {busyAction === 'prepare-pull' ? (
+                {busyAction === 'prepare-pull-users' ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
                 ) : (
                   <DownloadCloud className="w-3.5 h-3.5 text-secondary" />
                 )}
                 <span>{tr('Kéo Users ← Sheets', 'Pull Users ← Sheets')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void handlePreparePullCurriculum()}
+                disabled={!hasToken || busyAction !== null}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-md bg-surface-container-lowest border border-primary/30 text-xs font-semibold text-primary hover:bg-primary-fixed/30 cursor-pointer disabled:opacity-50"
+              >
+                {busyAction === 'prepare-pull-curriculum' ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <BookMarked className="w-3.5 h-3.5" />
+                )}
+                <span>{tr('Kéo Từ vựng & Bài tập ← Sheets', 'Pull Vocab & Drills ← Sheets')}</span>
               </button>
             </div>
           </div>
@@ -731,6 +908,159 @@ export function AdminSheetsView() {
             )}
           </div>
         )}
+      </section>
+
+      {/* Classroom Learner_Analytics Summary */}
+      <section className="bg-surface-container-lowest rounded-lg border border-on-surface/12 p-6 space-y-4">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <BarChart3 className="w-5 h-5 text-secondary" />
+            <div>
+              <h2 className="font-serif text-lg font-bold text-on-surface">
+                {tr('Bảng điểm Tổng hợp Lớp học (Learner_Analytics)', 'Classroom Scoreboard (Learner_Analytics)')}
+              </h2>
+              <p className="text-xs text-outline">
+                {tr(
+                  'Theo dõi tiến độ 4 trụ cột, điểm thi JLPT N5, số thẻ SRS thuộc và điểm tự nhiên AI Sensei của từng học viên.',
+                  'Monitor 4-pillar mastery, mock JLPT N5 exam scores, SRS retention, and AI Sensei naturalness across your class.'
+                )}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-md border border-on-surface/15 bg-surface-container-low p-0.5 text-[11px] font-mono">
+              <button
+                type="button"
+                onClick={() => setAnalyticsSource('firestore')}
+                className={`px-2.5 py-1 rounded-xs cursor-pointer ${
+                  analyticsSource === 'firestore'
+                    ? 'bg-surface-container-lowest text-primary font-bold'
+                    : 'text-on-surface-variant'
+                }`}
+              >
+                {tr('Firestore Trực tiếp', 'Live Firestore')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setAnalyticsSource('sheets')}
+                disabled={pulledSheetAnalytics.length === 0}
+                className={`px-2.5 py-1 rounded-xs cursor-pointer disabled:opacity-40 ${
+                  analyticsSource === 'sheets'
+                    ? 'bg-surface-container-lowest text-primary font-bold'
+                    : 'text-on-surface-variant'
+                }`}
+              >
+                {tr('Bản Sheets đã kéo', 'Pulled Sheets')}
+              </button>
+            </div>
+
+            {sheetConfig?.spreadsheetId && (
+              <button
+                type="button"
+                onClick={() => void handlePullAnalyticsSnapshot()}
+                disabled={!hasToken || busyAction !== null}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-surface-container-low border border-on-surface/15 text-xs font-semibold text-on-surface hover:border-secondary cursor-pointer disabled:opacity-50"
+              >
+                {busyAction === 'pull-analytics' ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <DownloadCloud className="w-3.5 h-3.5 text-secondary" />
+                )}
+                <span>{tr('Đọc tab Learner_Analytics', 'Read Learner_Analytics Tab')}</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Summary KPI Strip */}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          <div className="p-3 rounded-md bg-surface-container-low border border-on-surface/8">
+            <div className="text-[10px] font-mono uppercase text-outline">
+              {tr('TB bài đạt chuẩn', 'Avg Mastered Lessons')}
+            </div>
+            <div className="text-lg font-mono font-bold text-on-surface tabular-nums mt-0.5">
+              {classTotals.avgMastered} / 25
+            </div>
+          </div>
+          <div className="p-3 rounded-md bg-surface-container-low border border-on-surface/8">
+            <div className="text-[10px] font-mono uppercase text-outline">
+              {tr('TB 4 trụ cột N5', 'Avg 4-Pillar Score')}
+            </div>
+            <div className="text-lg font-mono font-bold text-primary tabular-nums mt-0.5">
+              {classTotals.avg4Pillar}%
+            </div>
+          </div>
+          <div className="p-3 rounded-md bg-surface-container-low border border-on-surface/8">
+            <div className="text-[10px] font-mono uppercase text-outline">
+              {tr('TB điểm thi thử JLPT', 'Avg Best Mock Exam')}
+            </div>
+            <div className="text-lg font-mono font-bold text-secondary tabular-nums mt-0.5">
+              {classTotals.avgMock} / 180
+            </div>
+          </div>
+          <div className="p-3 rounded-md bg-surface-container-low border border-on-surface/8">
+            <div className="text-[10px] font-mono uppercase text-outline">
+              {tr('Tổng phút học tuần', 'Class Weekly Minutes')}
+            </div>
+            <div className="text-lg font-mono font-bold text-tertiary tabular-nums mt-0.5">
+              {classTotals.totalMinutes} {tr('phút', 'min')}
+            </div>
+          </div>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs border-collapse">
+            <thead>
+              <tr className="border-b border-on-surface/15 text-[10px] font-mono uppercase tracking-wider text-outline">
+                <th className="py-2 pr-3">{tr('Học viên', 'Learner')}</th>
+                <th className="py-2 pr-3 text-right">{tr('Đạt chuẩn', 'Mastered')}</th>
+                <th className="py-2 pr-3 text-right">{tr('TB 4 Trụ cột', 'Avg 4-Pillar')}</th>
+                <th className="py-2 pr-3 text-right">{tr('Thi JLPT N5', 'Best / Avg Exam')}</th>
+                <th className="py-2 pr-3 text-right">{tr('SRS Thuộc / Hạn', 'SRS Mastered / Due')}</th>
+                <th className="py-2 pr-3 text-right">{tr('Sensei AI', 'Sensei Avg')}</th>
+                <th className="py-2 text-right">{tr('Phút tuần / Chuỗi', 'Week Min / Streak')}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-on-surface/8">
+              {displayedAnalytics.map((row) => (
+                <tr key={row.uid} className="hover:bg-surface-container-low/60">
+                  <td className="py-2.5 pr-3">
+                    <div className="font-semibold text-on-surface">{row.displayName}</div>
+                    <div className="text-[10px] font-mono text-outline">{row.email}</div>
+                  </td>
+                  <td className="py-2.5 pr-3 text-right font-mono tabular-nums">
+                    {row.masteredLessonsCount}/25 · L{String(row.activeLessonNumber).padStart(2, '0')}
+                  </td>
+                  <td className="py-2.5 pr-3 text-right font-mono font-semibold text-primary tabular-nums">
+                    {row.avg4PillarPct}%
+                  </td>
+                  <td className="py-2.5 pr-3 text-right font-mono tabular-nums">
+                    {row.bestMockScore}/180 ({row.avgExamPct}% · {row.examAttemptsCount}x)
+                  </td>
+                  <td className="py-2.5 pr-3 text-right font-mono tabular-nums">
+                    {row.srsMasteredCount} / {row.srsDueCount}
+                  </td>
+                  <td className="py-2.5 pr-3 text-right font-mono tabular-nums">
+                    {row.senseiSessionsCount > 0
+                      ? `${row.avgSenseiNaturalness}% (${row.senseiSessionsCount})`
+                      : '—'}
+                  </td>
+                  <td className="py-2.5 text-right font-mono tabular-nums">
+                    {row.weeklyMinutesTotal}m · {row.streakDays}d
+                  </td>
+                </tr>
+              ))}
+              {displayedAnalytics.length === 0 && (
+                <tr>
+                  <td colSpan={7} className="py-6 text-center text-xs text-outline">
+                    {tr('Chưa có dữ liệu thống kê học viên.', 'No learner analytics records yet.')}
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
       </section>
 
       {/* Registered Users & Access Control Ledger */}
@@ -948,8 +1278,9 @@ export function AdminSheetsView() {
               <span>
                 {confirmModal.type === 'create-sheet' && tr('Tạo Google Sheet chủ', 'Create Master Google Sheet')}
                 {confirmModal.type === 'ensure-tabs' && tr('Thêm các tab KOTO còn thiếu', 'Add Missing KOTO Tabs to Sheet')}
-                {confirmModal.type === 'push-sheets' && tr('Xác nhận đẩy CSDL lên Google Sheets', 'Confirm Database Push to Google Sheets')}
+                {confirmModal.type === 'push-sheets' && tr('Xác nhận đẩy 13 bảng CSDL lên Sheets', 'Confirm Pushing 13 Tabs to Google Sheets')}
                 {confirmModal.type === 'pull-users' && tr('Xác nhận kéo thay đổi học viên từ Sheets', 'Confirm Pulling User Changes from Sheets')}
+                {confirmModal.type === 'pull-curriculum' && tr('Xác nhận kéo Từ vựng & Bài tập từ Sheets', 'Confirm Pulling Custom Vocab & Drills')}
                 {confirmModal.type === 'user-mutation' && tr('Xác nhận thay đổi quyền học viên', 'Confirm Learner Access Change')}
               </span>
             </div>
@@ -959,7 +1290,7 @@ export function AdminSheetsView() {
                 <p>
                   {tr('Hệ thống sẽ tạo bảng tính Google mới tên', 'This will create a new Google Spreadsheet titled')}{' '}
                   <strong className="text-on-surface">{confirmModal.title}</strong>{' '}
-                  {tr('trên Google Drive của bạn với 8 tab cấu trúc', 'in your Google Drive with 8 structured tabs')} ({KOTO_SHEET_TABS.join(', ')}).
+                  {tr(`trên Google Drive của bạn với ${KOTO_SHEET_TABS.length} tab cấu trúc`, `in your Google Drive with ${KOTO_SHEET_TABS.length} structured tabs`)} ({KOTO_SHEET_TABS.join(', ')}).
                 </p>
               )}
               {confirmModal.type === 'ensure-tabs' && (
@@ -979,10 +1310,15 @@ export function AdminSheetsView() {
                   </p>
                   <div className="p-3 rounded-md bg-surface-container-low border border-on-surface/10 font-mono text-[11px] grid grid-cols-2 gap-1.5 tabular-nums">
                     <span>Users: {confirmModal.counts.users} {tr('dòng', 'rows')}</span>
+                    <span>Learner_Analytics: {confirmModal.counts.analytics} {tr('dòng', 'rows')}</span>
                     <span>Curriculum_Index: {confirmModal.counts.curriculum} {tr('bài', 'lessons')}</span>
                     <span>Vocab_Bank: {confirmModal.counts.vocab} {tr('từ', 'words')}</span>
                     <span>Grammar_Bank: {confirmModal.counts.grammar} {tr('mẫu', 'patterns')}</span>
                     <span>Kanji_Bank: {confirmModal.counts.kanji} kanji</span>
+                    <span>Listening_Bank: {confirmModal.counts.listening} {tr('đoạn', 'clips')}</span>
+                    <span>Reading_Bank: {confirmModal.counts.reading} {tr('bài', 'passages')}</span>
+                    <span>Challenges_Bank: {confirmModal.counts.challenges} {tr('câu', 'prompts')}</span>
+                    <span>Drills_Bank: {confirmModal.counts.drills} {tr('câu', 'drills')}</span>
                     <span>SRS_Snapshot: {confirmModal.counts.srs} {tr('thẻ', 'cards')}</span>
                   </div>
                 </>
@@ -1002,6 +1338,30 @@ export function AdminSheetsView() {
                         </span>
                       </div>
                     ))}
+                  </div>
+                </>
+              )}
+              {confirmModal.type === 'pull-curriculum' && (
+                <>
+                  <p>
+                    {tr(
+                      'Lưu các từ vựng và bài tập tùy chỉnh từ Google Sheets (Vocab_Bank & Drills_Bank) lên Firestore để toàn bộ học viên học đồng bộ?',
+                      'Save the custom vocabulary and drill overrides detected from Google Sheets into Firestore for all learners?'
+                    )}
+                  </p>
+                  <div className="p-3 rounded-md bg-surface-container-low border border-on-surface/10 font-mono text-[11px] space-y-1.5 tabular-nums">
+                    <div>
+                      Vocab_Bank: +{confirmModal.diff.addedVocabCount} {tr('từ mới', 'added')} · {confirmModal.diff.modifiedVocabCount} {tr('từ đã sửa', 'modified')}
+                    </div>
+                    <div>
+                      Drills_Bank: +{confirmModal.diff.addedDrillsCount} {tr('câu mới', 'added')} · {confirmModal.diff.modifiedDrillsCount} {tr('câu đã sửa', 'modified')}
+                    </div>
+                    <div className="text-outline pt-1">
+                      {tr(
+                        `Tổng bản ghi tùy chỉnh sẽ lưu: ${confirmModal.diff.customVocab.length} từ, ${confirmModal.diff.customDrills.length} bài tập.`,
+                        `Total overrides to store: ${confirmModal.diff.customVocab.length} vocab, ${confirmModal.diff.customDrills.length} drills.`
+                      )}
+                    </div>
                   </div>
                 </>
               )}

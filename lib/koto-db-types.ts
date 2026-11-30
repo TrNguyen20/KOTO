@@ -160,6 +160,37 @@ export interface UserProgressPayload {
   updatedAt?: unknown;
 }
 
+export interface CustomVocabOverride {
+  id: string;
+  lesson: number;
+  word: string;
+  reading: string;
+  romaji: string;
+  pos: string;
+  meaningEn: string;
+  meaningVi: string;
+  pitchType: string;
+  audioUrl?: string;
+}
+
+export interface CustomDrillOverride {
+  id: string;
+  lesson: number;
+  prompt: string;
+  en: string;
+  options: string[];
+  correctIdx: number;
+  explanation: string;
+}
+
+export interface CurriculumOverridesRecord {
+  id: string;
+  customVocab: CustomVocabOverride[];
+  customDrills: CustomDrillOverride[];
+  updatedByUid: string;
+  updatedAt?: unknown;
+}
+
 export interface WorkspaceSheetConfigRecord {
   spreadsheetId: string;
   spreadsheetUrl: string;
@@ -171,12 +202,35 @@ export interface WorkspaceSheetConfigRecord {
   updatedAt?: unknown;
 }
 
+export interface LearnerAnalyticsRow {
+  uid: string;
+  email: string;
+  displayName: string;
+  status: UserAccessStatus;
+  activeLessonNumber: number;
+  completedLessonsCount: number;
+  masteredLessonsCount: number;
+  avg4PillarPct: number;
+  bestMockScore: number;
+  examAttemptsCount: number;
+  avgExamPct: number;
+  srsDueCount: number;
+  srsMasteredCount: number;
+  senseiSessionsCount: number;
+  avgSenseiNaturalness: number;
+  weeklyMinutesTotal: number;
+  streakDays: number;
+  lastStudyDate: string;
+}
+
 export interface AdminUserRow {
   account: UserAccountRecord;
   email: string;
   photoURL: string;
   progress?: UserProgressPayload;
   srsCards?: SrsCardRecord[];
+  examAttempts?: ExamAttemptRecord[];
+  senseiSessions?: SenseiSessionRecord[];
 }
 
 export function createZeroStudyTasks(): StudyTaskItem[] {

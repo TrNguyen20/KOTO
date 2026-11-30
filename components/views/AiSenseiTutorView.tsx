@@ -27,6 +27,7 @@ import { SENSEI_SCENARIOS, SenseiScenario } from '@/lib/koto-data';
 import { SenseiSessionRecord, SenseiTurnRecord } from '@/lib/koto-db-types';
 import { RubyText } from '@/components/RubyText';
 import { LessonSwitcherBar } from '@/components/LessonSwitcherBar';
+import { postSenseiApi } from '@/lib/sensei-client';
 
 interface MorphToken {
   surface: string;
@@ -462,10 +463,21 @@ export function AiSenseiTutorView() {
         done: completedGoalIds.includes(g.id),
       }));
 
-      const res = await fetch('/api/sensei', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      const { ok, data } = await postSenseiApi<{
+        replyJapanese: string;
+        replyRomaji: string;
+        replyEnglish: string;
+        pedagogicalHint: string;
+        naturalnessScore: number;
+        pitchAssessment: string;
+        cultureNote: string;
+        betterAlternative: string;
+        mistakeSummary?: string;
+        completedGoalIds?: string[];
+        suggestedReplies?: { jp: string; en: string }[];
+        morphologyTokens?: MorphToken[];
+      }>(
+        {
           action: 'roleplay',
           message: clean,
           jlptLevel: activeJlpt,
@@ -480,11 +492,11 @@ export function AiSenseiTutorView() {
             setting: activeScenario.setting,
           },
           history: currentHistory,
-        }),
-      });
+        },
+        uiLocale
+      );
 
-      const data = await res.json();
-      if (!res.ok) {
+      if (!ok) {
         setApiError(
           data.error ||
             t('AI Sensei không thể xử lý lượt thoại này.', 'AI Sensei could not process that turn.')
@@ -558,9 +570,10 @@ export function AiSenseiTutorView() {
       if (data.cultureNote) setCultureNote(data.cultureNote);
       if (data.betterAlternative) setBetterAlternative(data.betterAlternative);
       if (Array.isArray(data.suggestedReplies) && data.suggestedReplies.length > 0) {
+        const nextSuggestions = data.suggestedReplies;
         setSuggestionsByScenario((prev) => ({
           ...prev,
-          [activeScenario.id]: data.suggestedReplies,
+          [activeScenario.id]: nextSuggestions,
         }));
       }
 

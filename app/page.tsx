@@ -4,6 +4,7 @@ import React from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { KotoProvider, useKoto } from '@/context/KotoContext';
 import { KotoShell } from '@/components/KotoShell';
+import { ServiceWorkerRegistrar } from '@/components/PwaManager';
 import { LoginGateView } from '@/components/views/LoginGateView';
 import { AdminSheetsView } from '@/components/views/AdminSheetsView';
 import { DashboardView } from '@/components/views/DashboardView';
@@ -146,6 +147,7 @@ export default function HomePage() {
   return (
     <KotoErrorBoundary>
       <KotoProvider>
+        <ServiceWorkerRegistrar />
         <AuthenticatedWorkspace />
       </KotoProvider>
     </KotoErrorBoundary>

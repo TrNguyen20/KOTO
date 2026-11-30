@@ -33,6 +33,8 @@ import { getLessonWritingPrompts } from '@/lib/minna-writing-prompts';
 import { buildListeningPitchPhrases, parseKaiwaDialogue } from '@/lib/pitch-accent';
 import { PitchContourSvg } from '@/components/PitchContourSvg';
 import { useAudioShadowing } from '@/hooks/use-audio-shadowing';
+import { postSenseiApi } from '@/lib/sensei-client';
+import { PWAInstallCard } from '@/components/PwaManager';
 
 /* ============================================================================
  * 1. SRS Review Center View
@@ -1340,20 +1342,26 @@ export function WritingCompositionView() {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch('/api/sensei', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      const { ok, data } = await postSenseiApi<{
+        naturalnessScore: number;
+        targetGrammarUsed: boolean;
+        grammarCheckNote: string;
+        correctedJapanese: string;
+        romaji: string;
+        feedback: string;
+        keyTakeaway: string;
+      }>(
+        {
           action: 'writing_evaluate',
           jlptLevel: 'N5',
           lessonNumber: activePrompt.lesson,
           requiredGrammar: activePrompt.targetGrammar,
           uiLocale,
           message: draft.trim(),
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
+        },
+        uiLocale
+      );
+      if (!ok) {
         setError(
           data.error ||
             t('Không thể chấm bài viết lúc này.', 'Could not evaluate composition.')
@@ -1908,6 +1916,9 @@ export function SettingsView() {
           </button>
         </div>
       </div>
+
+      {/* PWA Install & Offline Study Pack Card */}
+      <PWAInstallCard />
 
       <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-6 space-y-5">
         <div className="flex items-center gap-2 text-sm font-bold text-on-surface">

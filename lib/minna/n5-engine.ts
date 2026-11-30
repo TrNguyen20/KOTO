@@ -1,5 +1,10 @@
 import { MinnaLessonPack } from '@/lib/minna-types';
 import { getLessonMeta } from '@/lib/minna-index';
+import {
+  applyOverridesToLessonPack,
+  getActiveCurriculumOverrides,
+  loadBaseMinnaLessonPack,
+} from '@/lib/minna/loader';
 
 export interface N5SearchEntry {
   key: string;
@@ -28,32 +33,35 @@ export interface DynamicExamQuestion {
   grammarId?: string;
 }
 
-let allN5LessonsPromise: Promise<MinnaLessonPack[]> | null = null;
-let cachedN5Lessons: MinnaLessonPack[] | null = null;
+let allBaseN5Promise: Promise<MinnaLessonPack[]> | null = null;
+let cachedBaseN5Lessons: MinnaLessonPack[] | null = null;
 let cachedSearchIndex: N5SearchEntry[] | null = null;
 
-export async function loadAllN5Lessons(): Promise<MinnaLessonPack[]> {
-  if (cachedN5Lessons) return cachedN5Lessons;
-  if (!allN5LessonsPromise) {
-    allN5LessonsPromise = Promise.all([
-      import('@/lib/minna/n5-unit1'),
-      import('@/lib/minna/n5-unit2'),
-      import('@/lib/minna/n5-unit3'),
-      import('@/lib/minna/n5-unit4'),
-      import('@/lib/minna/n5-unit5'),
-    ]).then(([u1, u2, u3, u4, u5]) => {
-      const merged = [
-        ...u1.N5_UNIT_1_LESSONS,
-        ...u2.N5_UNIT_2_LESSONS,
-        ...u3.N5_UNIT_3_LESSONS,
-        ...u4.N5_UNIT_4_LESSONS,
-        ...u5.N5_UNIT_5_LESSONS,
-      ].sort((a, b) => a.lessonNumber - b.lessonNumber);
-      cachedN5Lessons = merged;
-      return merged;
+export function invalidateN5EngineCache(): void {
+  cachedSearchIndex = null;
+}
+
+export async function loadBaseN5Lessons(): Promise<MinnaLessonPack[]> {
+  if (cachedBaseN5Lessons) return cachedBaseN5Lessons;
+  if (!allBaseN5Promise) {
+    allBaseN5Promise = Promise.all(
+      Array.from({ length: 25 }, (_, i) => loadBaseMinnaLessonPack(i + 1))
+    ).then((packs) => {
+      const clean = packs
+        .filter((p): p is MinnaLessonPack => p !== null)
+        .sort((a, b) => a.lessonNumber - b.lessonNumber);
+      cachedBaseN5Lessons = clean;
+      return clean;
     });
   }
-  return allN5LessonsPromise;
+  return allBaseN5Promise;
+}
+
+export async function loadAllN5Lessons(): Promise<MinnaLessonPack[]> {
+  const base = await loadBaseN5Lessons();
+  const overrides = getActiveCurriculumOverrides();
+  if (!overrides) return base;
+  return base.map((p) => applyOverridesToLessonPack(p, overrides));
 }
 
 export async function buildN5SearchIndex(): Promise<N5SearchEntry[]> {

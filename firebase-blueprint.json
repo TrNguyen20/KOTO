@@ -466,6 +466,34 @@
         "updatedByUid",
         "updatedAt"
       ]
+    },
+    "CurriculumOverrides": {
+      "title": "CurriculumOverrides",
+      "description": "Teacher-pulled custom N5 vocabulary and drill exercises from Google Sheets merged into lessons for all active learners.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "customVocab": {
+          "type": "array"
+        },
+        "customDrills": {
+          "type": "array"
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "updatedAt": {
+          "type": "string"
+        }
+      },
+      "required": ["id", "customVocab", "customDrills", "updatedByUid", "updatedAt"]
     }
   },
   "firestore": {
@@ -496,6 +524,10 @@
     "/adminConfig/{docId}": {
       "schema": { "$ref": "#/entities/WorkspaceSheetConfig" },
       "description": "Admin Google Sheets database connection and sync audit metadata."
+    },
+    "/curriculumOverrides/{docId}": {
+      "schema": { "$ref": "#/entities/CurriculumOverrides" },
+      "description": "Custom vocabulary and drill configurations pulled by admins from Google Sheets for learner study."
     }
   }
 }

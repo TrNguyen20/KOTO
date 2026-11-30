@@ -35,6 +35,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import { useKoto } from '@/context/KotoContext';
+import { OfflineIndicator } from '@/components/PwaManager';
 import { JlptLevel, KotoRoute } from '@/lib/koto-data';
 import { NAV_SECTION_LABELS, ROUTE_LABELS } from '@/lib/koto-i18n';
 import {
@@ -803,6 +804,9 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
       )}
+
+      {/* Floating Offline & Auto-Sync Indicator */}
+      <OfflineIndicator />
 
       {/* Transient Toast Banner */}
       {toastMessage && (

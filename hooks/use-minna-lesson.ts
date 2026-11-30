@@ -1,8 +1,13 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { getLessonMeta } from '@/lib/minna-index';
-import { getCachedMinnaLessonPack, loadMinnaLessonPack } from '@/lib/minna/loader';
+import {
+  getCachedMinnaLessonPack,
+  getCurriculumOverrideVersion,
+  loadMinnaLessonPack,
+  subscribeCurriculumOverrides,
+} from '@/lib/minna/loader';
 import { MinnaLessonMeta, MinnaLessonPack } from '@/lib/minna-types';
 
 export interface UseMinnaLessonResult {
@@ -12,14 +17,21 @@ export interface UseMinnaLessonResult {
 }
 
 export function useMinnaLesson(lessonNumber: number): UseMinnaLessonResult {
+  const overrideVersion = useSyncExternalStore(
+    subscribeCurriculumOverrides,
+    getCurriculumOverrideVersion,
+    () => 0
+  );
   const meta = getLessonMeta(lessonNumber);
   const cached = getCachedMinnaLessonPack(lessonNumber);
 
   const [state, setState] = useState<{
     loadedFor: number;
+    version: number;
     pack: MinnaLessonPack | null;
   }>(() => ({
     loadedFor: cached ? lessonNumber : -1,
+    version: overrideVersion,
     pack: cached,
   }));
 
@@ -29,7 +41,7 @@ export function useMinnaLesson(lessonNumber: number): UseMinnaLessonResult {
     if (hit) {
       queueMicrotask(() => {
         if (!cancelled) {
-          setState({ loadedFor: lessonNumber, pack: hit });
+          setState({ loadedFor: lessonNumber, version: overrideVersion, pack: hit });
         }
       });
       return () => {
@@ -40,19 +52,19 @@ export function useMinnaLesson(lessonNumber: number): UseMinnaLessonResult {
     loadMinnaLessonPack(lessonNumber)
       .then((loaded) => {
         if (!cancelled) {
-          setState({ loadedFor: lessonNumber, pack: loaded });
+          setState({ loadedFor: lessonNumber, version: overrideVersion, pack: loaded });
         }
       })
       .catch(() => {
         if (!cancelled) {
-          setState({ loadedFor: lessonNumber, pack: null });
+          setState({ loadedFor: lessonNumber, version: overrideVersion, pack: null });
         }
       });
 
     return () => {
       cancelled = true;
     };
-  }, [lessonNumber]);
+  }, [lessonNumber, overrideVersion]);
 
   const isAvailable = meta.status === 'available';
   const currentPack =

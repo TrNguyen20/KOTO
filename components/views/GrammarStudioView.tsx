@@ -20,6 +20,7 @@ import { GRAMMAR_PATTERNS } from '@/lib/koto-data';
 import { RubyText } from '@/components/RubyText';
 import { useMinnaLesson } from '@/hooks/use-minna-lesson';
 import { LessonSwitcherBar } from '@/components/LessonSwitcherBar';
+import { postSenseiApi } from '@/lib/sensei-client';
 
 type GrammarScope = 'minna' | 'core';
 
@@ -100,18 +101,16 @@ export function GrammarStudioView() {
     setTutorLoading(true);
     setTutorError(null);
     try {
-      const res = await fetch('/api/sensei', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      const { ok, data } = await postSenseiApi<{ answer?: string }>(
+        {
           action: 'grammar_ask',
           jlptLevel: activeJlptTag,
           uiLocale,
           message: `Pattern: ${activeTopicTitle} (Lesson ${activeLessonNumber}). Question: ${tutorQuestion.trim()}`,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
+        },
+        uiLocale
+      );
+      if (!ok) {
         setTutorError(
           data.error ||
             t(
@@ -120,7 +119,7 @@ export function GrammarStudioView() {
             )
         );
       } else {
-        setTutorResponse(data.answer);
+        setTutorResponse(data.answer ?? '');
       }
     } catch {
       setTutorError(

@@ -1,6 +1,26 @@
-import { MinnaLessonPack } from '@/lib/minna-types';
+import { CurriculumOverridesRecord } from '@/lib/koto-db-types';
+import { MinnaDrillQuestion, MinnaLessonPack, MinnaVocabEntry } from '@/lib/minna-types';
+import {
+  getAllCachedLessonNumbersFromIdb,
+  getLessonPackFromIdb,
+  saveLessonPackToIdb,
+} from '@/lib/offline-db';
 
-const lessonCache = new Map<number, MinnaLessonPack>();
+const baseLessonCache = new Map<number, MinnaLessonPack>();
+let activeOverrides: CurriculumOverridesRecord | null = null;
+let overrideVersion = 0;
+const overrideListeners = new Set<() => void>();
+
+export function subscribeCurriculumOverrides(listener: () => void): () => void {
+  overrideListeners.add(listener);
+  return () => {
+    overrideListeners.delete(listener);
+  };
+}
+
+export function getCurriculumOverrideVersion(): number {
+  return overrideVersion;
+}
 
 async function loadUnitLessons(unitNum: number): Promise<MinnaLessonPack[]> {
   switch (unitNum) {
@@ -29,28 +49,188 @@ async function loadUnitLessons(unitNum: number): Promise<MinnaLessonPack[]> {
   }
 }
 
+export function setActiveCurriculumOverrides(
+  overrides: CurriculumOverridesRecord | null
+): void {
+  activeOverrides = overrides;
+  overrideVersion += 1;
+  for (const listener of overrideListeners) {
+    listener();
+  }
+}
+
+export function getActiveCurriculumOverrides(): CurriculumOverridesRecord | null {
+  return activeOverrides;
+}
+
+export function applyOverridesToLessonPack(
+  basePack: MinnaLessonPack,
+  overrides: CurriculumOverridesRecord | null = activeOverrides
+): MinnaLessonPack {
+  if (!overrides) return basePack;
+
+  const lessonVocabOverrides = overrides.customVocab.filter(
+    (v) => v.lesson === basePack.lessonNumber
+  );
+  const lessonDrillOverrides = overrides.customDrills.filter(
+    (d) => d.lesson === basePack.lessonNumber
+  );
+
+  if (lessonVocabOverrides.length === 0 && lessonDrillOverrides.length === 0) {
+    return basePack;
+  }
+
+  let mergedVocab = [...basePack.vocab];
+  if (lessonVocabOverrides.length > 0) {
+    const overrideMap = new Map(lessonVocabOverrides.map((v) => [v.id, v]));
+    mergedVocab = mergedVocab.map((existing) => {
+      const ov = overrideMap.get(existing.id);
+      if (!ov) return existing;
+      overrideMap.delete(existing.id);
+      return {
+        ...existing,
+        word: ov.word || existing.word,
+        reading: ov.reading || existing.reading,
+        romaji: ov.romaji || existing.romaji,
+        pos: ov.pos || existing.pos,
+        meaningEn: ov.meaningEn || existing.meaningEn,
+        meaningVi: ov.meaningVi || existing.meaningVi,
+        pitchType: ov.pitchType || existing.pitchType,
+        audioUrl: ov.audioUrl ?? existing.audioUrl,
+      };
+    });
+    for (const ov of overrideMap.values()) {
+      const newEntry: MinnaVocabEntry = {
+        id: ov.id,
+        lesson: ov.lesson,
+        word: ov.word,
+        reading: ov.reading,
+        romaji: ov.romaji,
+        pos: ov.pos || 'Noun',
+        meaningEn: ov.meaningEn,
+        meaningVi: ov.meaningVi,
+        pitchType: ov.pitchType || 'Heiban [0]',
+        pitchMarker: 'LHH',
+        audioUrl: ov.audioUrl || undefined,
+        example: {
+          segments: [{ text: ov.word, rt: ov.reading !== ov.word ? ov.reading : undefined }],
+          romaji: ov.romaji,
+          en: ov.meaningEn,
+          vi: ov.meaningVi,
+        },
+      };
+      mergedVocab.push(newEntry);
+    }
+  }
+
+  let mergedDrills = [...basePack.exercises.drills];
+  if (lessonDrillOverrides.length > 0) {
+    const drillMap = new Map(lessonDrillOverrides.map((d) => [d.id, d]));
+    mergedDrills = mergedDrills.map((existing) => {
+      const ov = drillMap.get(existing.id);
+      if (!ov) return existing;
+      drillMap.delete(existing.id);
+      return {
+        ...existing,
+        prompt: ov.prompt || existing.prompt,
+        en: ov.en || existing.en,
+        options: ov.options.length >= 2 ? ov.options : existing.options,
+        correctIdx: ov.correctIdx,
+        explanation: ov.explanation || existing.explanation,
+      };
+    });
+    for (const ov of drillMap.values()) {
+      const newDrill: MinnaDrillQuestion = {
+        id: ov.id,
+        prompt: ov.prompt,
+        en: ov.en,
+        options: ov.options,
+        correctIdx: ov.correctIdx,
+        explanation: ov.explanation,
+      };
+      mergedDrills.push(newDrill);
+    }
+  }
+
+  return {
+    ...basePack,
+    vocab: mergedVocab,
+    exercises: {
+      ...basePack.exercises,
+      drills: mergedDrills,
+    },
+  };
+}
+
 export function getUnitNumberForLesson(lessonNumber: number): number {
   if (lessonNumber < 1) return 1;
   return Math.ceil(lessonNumber / 5);
 }
 
 export function getCachedMinnaLessonPack(lessonNumber: number): MinnaLessonPack | null {
-  return lessonCache.get(lessonNumber) ?? null;
+  const base = baseLessonCache.get(lessonNumber) ?? null;
+  return base ? applyOverridesToLessonPack(base) : null;
 }
 
-export async function loadMinnaLessonPack(
+export async function loadBaseMinnaLessonPack(
   lessonNumber: number
 ): Promise<MinnaLessonPack | null> {
   if (lessonNumber < 1 || lessonNumber > 25) {
     return null;
   }
-  const cached = lessonCache.get(lessonNumber);
+  const cached = baseLessonCache.get(lessonNumber);
   if (cached) return cached;
 
   const unitNum = getUnitNumberForLesson(lessonNumber);
-  const unitLessons = await loadUnitLessons(unitNum);
-  for (const pack of unitLessons) {
-    lessonCache.set(pack.lessonNumber, pack);
+  try {
+    const unitLessons = await loadUnitLessons(unitNum);
+    for (const pack of unitLessons) {
+      baseLessonCache.set(pack.lessonNumber, pack);
+      void saveLessonPackToIdb(pack);
+    }
+    const found = baseLessonCache.get(lessonNumber);
+    if (found) return found;
+  } catch {
+    // Offline fallback if JS dynamic chunk wasn't cached yet
   }
-  return lessonCache.get(lessonNumber) ?? null;
+
+  const fromIdb = await getLessonPackFromIdb(lessonNumber);
+  if (fromIdb) {
+    baseLessonCache.set(lessonNumber, fromIdb);
+    return fromIdb;
+  }
+  return null;
+}
+
+export async function loadMinnaLessonPack(
+  lessonNumber: number
+): Promise<MinnaLessonPack | null> {
+  const base = await loadBaseMinnaLessonPack(lessonNumber);
+  if (!base) return null;
+  return applyOverridesToLessonPack(base);
+}
+
+export async function precacheAll25LessonsToIdb(
+  onProgress?: (cachedCount: number) => void
+): Promise<number> {
+  for (let unit = 1; unit <= 5; unit += 1) {
+    try {
+      const unitLessons = await loadUnitLessons(unit);
+      for (const pack of unitLessons) {
+        baseLessonCache.set(pack.lessonNumber, pack);
+        await saveLessonPackToIdb(pack);
+      }
+      if (onProgress) {
+        const keys = await getAllCachedLessonNumbersFromIdb();
+        onProgress(keys.length);
+      }
+    } catch {
+      // Skip if offline and chunk unavailable
+    }
+  }
+  const finalKeys = await getAllCachedLessonNumbersFromIdb();
+  if (onProgress) {
+    onProgress(finalKeys.length);
+  }
+  return finalKeys.length;
 }

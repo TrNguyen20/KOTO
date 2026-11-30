@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { JlptLevel } from '@/lib/koto-data';
 import { UiLocale } from '@/lib/koto-i18n';
+import { postSenseiApi } from '@/lib/sensei-client';
 
 export interface PronunciationEvaluation {
   overallScore: number;
@@ -185,10 +186,18 @@ export function useAudioShadowing(options: {
           if (semi !== -1) audioMimeType = audioMimeType.slice(0, semi);
         }
 
-        const res = await fetch('/api/sensei', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
+        const { ok, data } = await postSenseiApi<{
+          overallScore?: number;
+          moraAccuracyScore?: number;
+          particleAccuracy?: number;
+          intonationScore?: number;
+          heardJapanese?: string;
+          moraFeedback?: string;
+          particleFeedback?: string;
+          intonationTip?: string;
+          modelTip?: string;
+        }>(
+          {
             action: 'pronunciation_evaluate',
             message: targetJapanese,
             targetJapanese,
@@ -198,11 +207,11 @@ export function useAudioShadowing(options: {
             jlptLevel,
             lessonNumber,
             uiLocale,
-          }),
-        });
+          },
+          uiLocale
+        );
 
-        const data = await res.json();
-        if (!res.ok) {
+        if (!ok) {
           throw new Error(data.error || 'Gemini audio analysis unavailable');
         }
 

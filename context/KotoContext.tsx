@@ -27,6 +27,7 @@ import {
   clearUserSubcollectionsForReset,
   deleteUserSenseiSession,
   ensureUserProvisioned,
+  fetchCurriculumOverrides,
   fetchUserExamAttempts,
   fetchUserSenseiSessions,
   fetchUserSrsCards,
@@ -40,6 +41,7 @@ import {
 import {
   createZeroProgressPayload,
   createZeroStudyTasks,
+  CurriculumOverridesRecord,
   ExamAttemptRecord,
   LessonStatRecord,
   SenseiSessionRecord,
@@ -59,6 +61,22 @@ import {
   isSrsCardMastered,
 } from '@/lib/koto-srs';
 import { pickLocale, UiLocale } from '@/lib/koto-i18n';
+import {
+  clearLearnerOfflineData,
+  enqueuePendingSync,
+  getAllCachedLessonNumbersFromIdb,
+  getCurriculumOverridesFromIdb,
+  getLearnerSnapshotFromIdb,
+  getPendingSyncOpsForUser,
+  removePendingSyncKeys,
+  saveCurriculumOverridesToIdb,
+  saveLearnerSnapshotToIdb,
+} from '@/lib/offline-db';
+import {
+  precacheAll25LessonsToIdb,
+  setActiveCurriculumOverrides,
+} from '@/lib/minna/loader';
+import { invalidateN5EngineCache } from '@/lib/minna/n5-engine';
 
 export type StudyTask = StudyTaskItem;
 
@@ -179,8 +197,15 @@ interface KotoContextValue {
   ) => void;
   deleteSenseiSession: (sessionId: string) => void;
 
-  // Offline & Sync
+  // Curriculum Overrides & Offline Sync
+  curriculumOverrides: CurriculumOverridesRecord | null;
+  refreshCurriculumOverrides: (overrideDoc?: CurriculumOverridesRecord | null) => Promise<void>;
   isOnline: boolean;
+  offlineCachedCount: number;
+  offlineSyncPendingCount: number;
+  isSyncingOffline: boolean;
+  precacheOfflineLessons: () => Promise<number>;
+  syncPendingOfflineData: () => Promise<void>;
   resetLocalProgress: () => void;
   toastMessage: string | null;
   showToast: (msg: string) => void;
@@ -268,6 +293,11 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
   const [examBestScore, setExamBestScore] = useState(0);
   const [examAttempts, setExamAttempts] = useState<ExamAttemptRecord[]>([]);
   const [senseiSessions, setSenseiSessions] = useState<SenseiSessionRecord[]>([]);
+  const [curriculumOverrides, setCurriculumOverrides] =
+    useState<CurriculumOverridesRecord | null>(null);
+  const [offlineCachedCount, setOfflineCachedCount] = useState(0);
+  const [offlineSyncPendingCount, setOfflineSyncPendingCount] = useState(0);
+  const [isSyncingOffline, setIsSyncingOffline] = useState(false);
 
   const isOnline = useSyncExternalStore(
     subscribeOnlineStatus,
@@ -278,13 +308,24 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
   const hydratedUidRef = useRef<string | null>(null);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const srsCardsRef = useRef<SrsCardRecord[]>([]);
+  const examAttemptsRef = useRef<ExamAttemptRecord[]>([]);
+  const senseiSessionsRef = useRef<SenseiSessionRecord[]>([]);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const lastAudioUrlRef = useRef<string | undefined>(undefined);
   const speechSessionRef = useRef(0);
+  const syncingRef = useRef(false);
 
   useEffect(() => {
     srsCardsRef.current = srsCards;
   }, [srsCards]);
+
+  useEffect(() => {
+    examAttemptsRef.current = examAttempts;
+  }, [examAttempts]);
+
+  useEffect(() => {
+    senseiSessionsRef.current = senseiSessions;
+  }, [senseiSessions]);
 
   // Periodically refresh srsNowMs so 10-minute relearn cards become due automatically
   useEffect(() => {
@@ -324,17 +365,71 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
+  const applyOverrides = useCallback((doc: CurriculumOverridesRecord | null) => {
+    setCurriculumOverrides(doc);
+    setActiveCurriculumOverrides(doc);
+    invalidateN5EngineCache();
+  }, []);
+
+  const refreshCurriculumOverrides = useCallback(
+    async (explicitDoc?: CurriculumOverridesRecord | null) => {
+      if (explicitDoc !== undefined) {
+        applyOverrides(explicitDoc);
+        if (explicitDoc) {
+          await saveCurriculumOverridesToIdb(explicitDoc);
+        }
+        return;
+      }
+      try {
+        const fetched = await fetchCurriculumOverrides();
+        applyOverrides(fetched);
+        if (fetched) {
+          await saveCurriculumOverridesToIdb(fetched);
+        }
+      } catch {
+        const cached = await getCurriculumOverridesFromIdb();
+        if (cached) {
+          applyOverrides(cached);
+        }
+      }
+    },
+    [applyOverrides]
+  );
+
+  const refreshPendingQueueCount = useCallback(async (uid: string) => {
+    if (!uid) {
+      setOfflineSyncPendingCount(0);
+      return;
+    }
+    const ops = await getPendingSyncOpsForUser(uid);
+    setOfflineSyncPendingCount(ops.length);
+  }, []);
+
+  const precacheOfflineLessons = useCallback(async () => {
+    const count = await precacheAll25LessonsToIdb((curr) => {
+      setOfflineCachedCount(curr);
+    });
+    setOfflineCachedCount(count);
+    return count;
+  }, []);
+
   const hydrateFromUser = useCallback(
     async (user: User, accessToken: string | null) => {
       setAuthError(null);
       try {
-        const [{ account, privateProfile, progress }, fetchedCards, fetchedAttempts, fetchedSessions] =
-          await Promise.all([
-            ensureUserProvisioned(user),
-            fetchUserSrsCards(user.uid),
-            fetchUserExamAttempts(user.uid),
-            fetchUserSenseiSessions(user.uid),
-          ]);
+        const [
+          { account, privateProfile, progress },
+          fetchedCards,
+          fetchedAttempts,
+          fetchedSessions,
+          fetchedOverrides,
+        ] = await Promise.all([
+          ensureUserProvisioned(user),
+          fetchUserSrsCards(user.uid),
+          fetchUserExamAttempts(user.uid),
+          fetchUserSenseiSessions(user.uid),
+          fetchCurriculumOverrides().catch(() => null),
+        ]);
 
         let finalSrsCards = fetchedCards;
         if (progress.srsQueue && progress.srsQueue.length > 0) {
@@ -345,29 +440,89 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
           );
         }
 
+        const pendingOps = await getPendingSyncOpsForUser(user.uid);
+        const cachedSnapshot =
+          pendingOps.length > 0 ? await getLearnerSnapshotFromIdb(user.uid) : null;
+
+        const effectiveProgress = cachedSnapshot?.progress ?? progress;
+        const effectiveCards =
+          cachedSnapshot && cachedSnapshot.srsCards.length > 0
+            ? cachedSnapshot.srsCards
+            : finalSrsCards;
+        const effectiveAttempts =
+          cachedSnapshot && cachedSnapshot.examAttempts.length > fetchedAttempts.length
+            ? cachedSnapshot.examAttempts
+            : fetchedAttempts;
+        const effectiveSessions =
+          cachedSnapshot && cachedSnapshot.senseiSessions.length > fetchedSessions.length
+            ? cachedSnapshot.senseiSessions
+            : fetchedSessions;
+
         setFirebaseUser(user);
         setUserAccount(account);
         setUserEmail(privateProfile.email);
         setUserPhotoUrl(privateProfile.photoURL);
         setHasOAuthToken(Boolean(accessToken || getAccessToken()));
-        setSrsCards(finalSrsCards);
+        setSrsCards(effectiveCards);
         setSrsNowMs(Date.now());
-        setExamAttempts(fetchedAttempts);
-        setSenseiSessions(fetchedSessions);
-        applyProgressState(progress);
+        setExamAttempts(effectiveAttempts);
+        setSenseiSessions(effectiveSessions);
+        applyProgressState(effectiveProgress);
         hydratedUidRef.current = user.uid;
+
+        if (fetchedOverrides) {
+          applyOverrides(fetchedOverrides);
+          await saveCurriculumOverridesToIdb(fetchedOverrides);
+        } else {
+          const cachedOverrides = await getCurriculumOverridesFromIdb();
+          applyOverrides(cachedOverrides);
+        }
+
+        await saveLearnerSnapshotToIdb({
+          uid: user.uid,
+          progress: effectiveProgress,
+          srsCards: effectiveCards,
+          examAttempts: effectiveAttempts,
+          senseiSessions: effectiveSessions,
+          savedAt: Date.now(),
+        });
+        setOfflineSyncPendingCount(pendingOps.length);
       } catch (err) {
-        console.error('Failed to provision/hydrate user:', err);
-        setAuthError(
-          err instanceof Error
-            ? 'Không thể đồng bộ tài khoản học viên KOTO với Firestore. Vui lòng kiểm tra kết nối và thử lại. / Unable to sync your KOTO learner account with Firestore.'
-            : 'Đồng bộ xác thực thất bại. / Authentication sync failed.'
-        );
+        const offlineSnap = await getLearnerSnapshotFromIdb(user.uid);
+        const offlineOverrides = await getCurriculumOverridesFromIdb();
+        if (offlineSnap) {
+          setFirebaseUser(user);
+          setUserAccount({
+            uid: user.uid,
+            displayName: user.displayName || 'KOTO Learner',
+            role: 'student',
+            status: 'active',
+            activeLessonNumber: offlineSnap.progress.activeLessonNumber,
+            completedLessonsCount: offlineSnap.progress.completedLessons.length,
+          });
+          setUserEmail(user.email || '');
+          setUserPhotoUrl(user.photoURL || '');
+          setSrsCards(offlineSnap.srsCards);
+          setSrsNowMs(Date.now());
+          setExamAttempts(offlineSnap.examAttempts);
+          setSenseiSessions(offlineSnap.senseiSessions);
+          applyProgressState(offlineSnap.progress);
+          applyOverrides(offlineOverrides);
+          hydratedUidRef.current = user.uid;
+          await refreshPendingQueueCount(user.uid);
+        } else {
+          console.error('Failed to provision/hydrate user:', err);
+          setAuthError(
+            err instanceof Error
+              ? 'Không thể đồng bộ tài khoản học viên KOTO với Firestore. Vui lòng kiểm tra kết nối và thử lại. / Unable to sync your KOTO learner account with Firestore.'
+              : 'Đồng bộ xác thực thất bại. / Authentication sync failed.'
+          );
+        }
       } finally {
         setAuthLoading(false);
       }
     },
-    [applyProgressState]
+    [applyOverrides, applyProgressState, refreshPendingQueueCount]
   );
 
   // Subscribe to Firebase Auth state changes
@@ -497,20 +652,47 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
       } catch {
         // Ignore storage quota issues
       }
+      void saveLearnerSnapshotToIdb({
+        uid,
+        progress: payload,
+        srsCards: srsCardsRef.current,
+        examAttempts: examAttemptsRef.current,
+        senseiSessions: senseiSessionsRef.current,
+        savedAt: Date.now(),
+      });
     }
 
-    if (!isOnline || userAccount?.status !== 'active') return;
+    if (userAccount?.status !== 'active') return;
+
+    const displayName = userAccount.displayName || firebaseUser.displayName || 'KOTO Learner';
+
+    if (!isOnline) {
+      void enqueuePendingSync({
+        uid,
+        kind: 'progress',
+        entityId: 'main',
+        payload,
+        displayName,
+      }).then(() => refreshPendingQueueCount(uid));
+      return;
+    }
 
     if (saveTimerRef.current) {
       clearTimeout(saveTimerRef.current);
     }
 
-    const displayName = userAccount.displayName || firebaseUser.displayName || 'KOTO Learner';
     saveTimerRef.current = setTimeout(() => {
       setIsSavingCloud(true);
       void saveUserProgressToFirestore(uid, payload, displayName)
         .catch((err) => {
           console.error('Background progress save failed:', err);
+          void enqueuePendingSync({
+            uid,
+            kind: 'progress',
+            entityId: 'main',
+            payload,
+            displayName,
+          }).then(() => refreshPendingQueueCount(uid));
         })
         .finally(() => {
           setIsSavingCloud(false);
@@ -545,7 +727,93 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
     audioEnabled,
     speechRate,
     uiLocale,
+    refreshPendingQueueCount,
   ]);
+
+  const syncPendingOfflineData = useCallback(async () => {
+    const uid = firebaseUser?.uid;
+    if (!uid || !isOnline || userAccount?.status !== 'active' || syncingRef.current) return;
+    const ops = await getPendingSyncOpsForUser(uid);
+    if (ops.length === 0) {
+      setOfflineSyncPendingCount(0);
+      return;
+    }
+    syncingRef.current = true;
+    setIsSyncingOffline(true);
+    const completedKeys: string[] = [];
+    try {
+      for (const op of ops) {
+        try {
+          if (op.kind === 'progress') {
+            await saveUserProgressToFirestore(
+              uid,
+              op.payload as Omit<UserProgressPayload, 'updatedAt'>,
+              op.displayName || userAccount.displayName || 'KOTO Learner'
+            );
+          } else if (op.kind === 'srsCard') {
+            await upsertUserSrsCard(uid, op.payload as SrsCardRecord);
+          } else if (op.kind === 'examAttempt') {
+            await saveUserExamAttempt(
+              uid,
+              op.payload as Omit<ExamAttemptRecord, 'createdAt' | 'createdAtMs'>
+            );
+          } else if (op.kind === 'senseiSession') {
+            await upsertUserSenseiSession(
+              uid,
+              op.payload as Omit<SenseiSessionRecord, 'createdAt' | 'updatedAt' | 'updatedAtMs'>,
+              Boolean(op.isNew)
+            );
+          } else if (op.kind === 'deleteSenseiSession') {
+            await deleteUserSenseiSession(uid, op.entityId);
+          }
+          completedKeys.push(op.key);
+        } catch (err) {
+          console.error('Offline op flush error:', err);
+        }
+      }
+      if (completedKeys.length > 0) {
+        await removePendingSyncKeys(completedKeys);
+        const remaining = await getPendingSyncOpsForUser(uid);
+        setOfflineSyncPendingCount(remaining.length);
+        showToast(
+          uiLocale === 'vi'
+            ? `Đã đồng bộ ${completedKeys.length} thay đổi offline lên Firestore!`
+            : `Synced ${completedKeys.length} offline study updates to Firestore!`
+        );
+      }
+    } finally {
+      syncingRef.current = false;
+      setIsSyncingOffline(false);
+    }
+  }, [firebaseUser?.uid, isOnline, showToast, uiLocale, userAccount?.displayName, userAccount?.status]);
+
+  // Auto-precache all 25 N5 lessons into IndexedDB and count cached lessons
+  useEffect(() => {
+    if (userAccount?.status !== 'active') return;
+    let cancelled = false;
+    void getAllCachedLessonNumbersFromIdb().then((keys) => {
+      if (!cancelled) {
+        setOfflineCachedCount(keys.length);
+      }
+      if (keys.length < 25) {
+        void precacheAll25LessonsToIdb((curr) => {
+          if (!cancelled) setOfflineCachedCount(curr);
+        });
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [userAccount?.status]);
+
+  // Auto-flush pending offline Firestore sync queue upon reconnection
+  useEffect(() => {
+    if (!isOnline || !firebaseUser?.uid || userAccount?.status !== 'active') return;
+    const timer = setTimeout(() => {
+      void syncPendingOfflineData();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [firebaseUser?.uid, isOnline, syncPendingOfflineData, userAccount?.status]);
 
   useEffect(() => {
     if (!toastMessage) return;
@@ -838,10 +1106,25 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
       recordStudyActivity(1);
 
       const uid = firebaseUser?.uid;
-      if (uid && isOnline && userAccount?.status === 'active') {
-        void upsertUserSrsCard(uid, nextCard).catch((err) => {
-          console.error('Failed to persist SM-2 SRS card:', err);
-        });
+      if (uid && userAccount?.status === 'active') {
+        if (isOnline) {
+          void upsertUserSrsCard(uid, nextCard).catch((err) => {
+            console.error('Failed to persist SM-2 SRS card:', err);
+            void enqueuePendingSync({
+              uid,
+              kind: 'srsCard',
+              entityId: nextCard.id,
+              payload: nextCard,
+            }).then(() => refreshPendingQueueCount(uid));
+          });
+        } else {
+          void enqueuePendingSync({
+            uid,
+            kind: 'srsCard',
+            entityId: nextCard.id,
+            payload: nextCard,
+          }).then(() => refreshPendingQueueCount(uid));
+        }
       }
 
       if (grade === 'again') {
@@ -858,7 +1141,15 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         );
       }
     },
-    [firebaseUser?.uid, isOnline, userAccount?.status, recordStudyActivity, showToast, uiLocale]
+    [
+      firebaseUser?.uid,
+      isOnline,
+      userAccount?.status,
+      recordStudyActivity,
+      refreshPendingQueueCount,
+      showToast,
+      uiLocale,
+    ]
   );
 
   const addSrsCard = useCallback(
@@ -907,10 +1198,25 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
       setSrsCards((prev) => [newCard, ...prev]);
       setSrsNowMs(now);
 
-      if (uid && isOnline && userAccount?.status === 'active') {
-        void upsertUserSrsCard(uid, newCard).catch((err) => {
-          console.error('Failed to save SRS card:', err);
-        });
+      if (uid && userAccount?.status === 'active') {
+        if (isOnline) {
+          void upsertUserSrsCard(uid, newCard).catch((err) => {
+            console.error('Failed to save SRS card:', err);
+            void enqueuePendingSync({
+              uid,
+              kind: 'srsCard',
+              entityId: newCard.id,
+              payload: newCard,
+            }).then(() => refreshPendingQueueCount(uid));
+          });
+        } else {
+          void enqueuePendingSync({
+            uid,
+            kind: 'srsCard',
+            entityId: newCard.id,
+            payload: newCard,
+          }).then(() => refreshPendingQueueCount(uid));
+        }
       }
       showToast(
         uiLocale === 'vi'
@@ -918,7 +1224,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
           : `Added「${card.front}」to SM-2 SRS Deck.`
       );
     },
-    [firebaseUser?.uid, isOnline, userAccount?.status, showToast, uiLocale]
+    [firebaseUser?.uid, isOnline, userAccount?.status, refreshPendingQueueCount, showToast, uiLocale]
   );
 
   const openMinnaLesson = useCallback(
@@ -1015,10 +1321,23 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
       setSrsCards((prev) => [...additions, ...prev]);
       setSrsNowMs(now);
 
-      if (uid && isOnline && userAccount?.status === 'active') {
-        void Promise.all(additions.map((card) => upsertUserSrsCard(uid, card))).catch(
-          (err) => console.error('Failed to batch queue lesson vocab to SRS:', err)
-        );
+      if (uid && userAccount?.status === 'active') {
+        if (isOnline) {
+          void Promise.all(additions.map((card) => upsertUserSrsCard(uid, card))).catch(
+            (err) => console.error('Failed to batch queue lesson vocab to SRS:', err)
+          );
+        } else {
+          void Promise.all(
+            additions.map((card) =>
+              enqueuePendingSync({
+                uid,
+                kind: 'srsCard',
+                entityId: card.id,
+                payload: card,
+              })
+            )
+          ).then(() => refreshPendingQueueCount(uid));
+        }
       }
       showToast(
         uiLocale === 'vi'
@@ -1026,7 +1345,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
           : `Queued ${additions.length} words from Lesson ${lessonNumber} into SRS.`
       );
     },
-    [firebaseUser?.uid, isOnline, userAccount?.status, showToast, uiLocale]
+    [firebaseUser?.uid, isOnline, userAccount?.status, refreshPendingQueueCount, showToast, uiLocale]
   );
 
   const toggleStudyTask = useCallback(
@@ -1216,13 +1535,28 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
       setExamBestScore((prev) => Math.max(prev, attempt.scaledScore));
       recordStudyActivity(Math.max(3, Math.round(attempt.durationSec / 60)));
 
-      if (uid && isOnline && userAccount?.status === 'active') {
-        void saveUserExamAttempt(uid, record).catch((err) => {
-          console.error('Failed to persist exam attempt:', err);
-        });
+      if (uid && userAccount?.status === 'active') {
+        if (isOnline) {
+          void saveUserExamAttempt(uid, record).catch((err) => {
+            console.error('Failed to persist exam attempt:', err);
+            void enqueuePendingSync({
+              uid,
+              kind: 'examAttempt',
+              entityId: record.id,
+              payload: record,
+            }).then(() => refreshPendingQueueCount(uid));
+          });
+        } else {
+          void enqueuePendingSync({
+            uid,
+            kind: 'examAttempt',
+            entityId: record.id,
+            payload: record,
+          }).then(() => refreshPendingQueueCount(uid));
+        }
       }
     },
-    [firebaseUser?.uid, isOnline, userAccount?.status, recordStudyActivity]
+    [firebaseUser?.uid, isOnline, userAccount?.status, recordStudyActivity, refreshPendingQueueCount]
   );
 
   const setUiLocale = useCallback(
@@ -1272,29 +1606,55 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         return [nextRecord, ...filtered];
       });
 
-      if (uid && isOnline && userAccount?.status === 'active') {
-        void upsertUserSenseiSession(uid, nextRecord, isNew).catch((err) => {
-          console.error('Failed to persist AI Sensei session:', err);
-        });
+      if (uid && userAccount?.status === 'active') {
+        if (isOnline) {
+          void upsertUserSenseiSession(uid, nextRecord, isNew).catch((err) => {
+            console.error('Failed to persist AI Sensei session:', err);
+            void enqueuePendingSync({
+              uid,
+              kind: 'senseiSession',
+              entityId: nextRecord.id,
+              payload: nextRecord,
+              isNew,
+            }).then(() => refreshPendingQueueCount(uid));
+          });
+        } else {
+          void enqueuePendingSync({
+            uid,
+            kind: 'senseiSession',
+            entityId: nextRecord.id,
+            payload: nextRecord,
+            isNew,
+          }).then(() => refreshPendingQueueCount(uid));
+        }
       }
     },
-    [firebaseUser?.uid, isOnline, userAccount?.status]
+    [firebaseUser?.uid, isOnline, userAccount?.status, refreshPendingQueueCount]
   );
 
   const deleteSenseiSession = useCallback(
     (sessionId: string) => {
       const uid = firebaseUser?.uid || '';
       setSenseiSessions((prev) => prev.filter((s) => s.id !== sessionId));
-      if (uid && isOnline && userAccount?.status === 'active') {
-        void deleteUserSenseiSession(uid, sessionId).catch((err) => {
-          console.error('Failed to delete AI Sensei session:', err);
-        });
+      if (uid && userAccount?.status === 'active') {
+        if (isOnline) {
+          void deleteUserSenseiSession(uid, sessionId).catch((err) => {
+            console.error('Failed to delete AI Sensei session:', err);
+          });
+        } else {
+          void enqueuePendingSync({
+            uid,
+            kind: 'deleteSenseiSession',
+            entityId: sessionId,
+            payload: null,
+          }).then(() => refreshPendingQueueCount(uid));
+        }
       }
       showToast(
         uiLocale === 'vi' ? 'Đã xóa phiên hội thoại AI Sensei.' : 'Deleted AI Sensei session.'
       );
     },
-    [firebaseUser?.uid, isOnline, userAccount?.status, showToast, uiLocale]
+    [firebaseUser?.uid, isOnline, userAccount?.status, refreshPendingQueueCount, showToast, uiLocale]
   );
 
   const resetLocalProgress = useCallback(() => {
@@ -1310,6 +1670,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
       } catch {
         // Ignore
       }
+      void clearLearnerOfflineData(uid).then(() => setOfflineSyncPendingCount(0));
     }
     if (uid && isOnline && userAccount?.status === 'active') {
       void Promise.all([
@@ -1426,7 +1787,14 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         senseiSessions,
         saveSenseiSession,
         deleteSenseiSession,
+        curriculumOverrides,
+        refreshCurriculumOverrides,
         isOnline,
+        offlineCachedCount,
+        offlineSyncPendingCount,
+        isSyncingOffline,
+        precacheOfflineLessons,
+        syncPendingOfflineData,
         resetLocalProgress,
         toastMessage,
         showToast,

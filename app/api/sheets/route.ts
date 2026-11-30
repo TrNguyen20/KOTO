@@ -46,7 +46,7 @@ export async function GET(req: NextRequest) {
 
     if (action === 'batchGet') {
       const ranges = searchParams.getAll('ranges');
-      if (ranges.length === 0 || ranges.length > 15) {
+      if (ranges.length === 0 || ranges.length > 20) {
         return NextResponse.json({ error: 'Invalid ranges parameter.' }, { status: 400 });
       }
       const query = ranges.map((r) => `ranges=${encodeURIComponent(r)}`).join('&');
@@ -88,7 +88,7 @@ export async function POST(req: NextRequest) {
       const tabTitles = Array.isArray(body.tabTitles)
         ? body.tabTitles
             .filter((t): t is string => typeof t === 'string' && t.trim().length > 0)
-            .slice(0, 12)
+            .slice(0, 20)
         : ['Users', 'Progress'];
 
       const res = await fetch('https://sheets.googleapis.com/v4/spreadsheets', {
@@ -123,7 +123,7 @@ export async function POST(req: NextRequest) {
       const tabTitles = Array.isArray(body.tabTitles)
         ? body.tabTitles
             .filter((t): t is string => typeof t === 'string' && t.trim().length > 0)
-            .slice(0, 12)
+            .slice(0, 20)
         : [];
       if (tabTitles.length === 0) {
         return NextResponse.json({ ok: true });
@@ -155,7 +155,7 @@ export async function POST(req: NextRequest) {
 
     if (action === 'batchClear') {
       const ranges = Array.isArray(body.ranges)
-        ? body.ranges.filter((r): r is string => typeof r === 'string').slice(0, 15)
+        ? body.ranges.filter((r): r is string => typeof r === 'string').slice(0, 20)
         : [];
       const res = await fetch(
         `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values:batchClear`,
@@ -179,7 +179,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === 'batchWrite') {
-      const valueRanges = Array.isArray(body.valueRanges) ? body.valueRanges.slice(0, 15) : [];
+      const valueRanges = Array.isArray(body.valueRanges) ? body.valueRanges.slice(0, 20) : [];
       const res = await fetch(
         `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values:batchUpdate`,
         {
