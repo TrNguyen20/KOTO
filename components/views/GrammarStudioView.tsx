@@ -169,7 +169,7 @@ export function GrammarStudioView() {
                   : 'text-on-surface-variant border-transparent'
               }`}
             >
-              {t('Bài Minna (L01–30)', 'Minna Lesson (L01–30)')}
+              {t('Bài Minna (L01–35)', 'Minna Lesson (L01–35)')}
             </button>
             <button
               type="button"
@@ -245,8 +245,8 @@ export function GrammarStudioView() {
               </div>
               <p className="text-sm text-on-surface-variant">
                 {t(
-                  `Gói ngữ pháp cho Bài ${meta.lessonNumber} (${meta.titleJp}) nằm trong các đợt mở rộng N4 tiếp theo (Unit 7–10). Các mẫu trọng tâm: ${meta.grammarSummary.join(' · ')}. Hiện Bài 01–30 đã sẵn sàng.`,
-                  `Full grammar packs for Lesson ${meta.lessonNumber} (${meta.titleJp}) are queued in Units 7–10. Target formulas: ${meta.grammarSummary.join(' · ')}. Lessons 01–30 are live now.`
+                  `Gói ngữ pháp cho Bài ${meta.lessonNumber} (${meta.titleJp}) nằm trong các đợt mở rộng N4 tiếp theo (Unit 8–10). Các mẫu trọng tâm: ${meta.grammarSummary.join(' · ')}. Hiện Bài 01–35 đã sẵn sàng.`,
+                  `Full grammar packs for Lesson ${meta.lessonNumber} (${meta.titleJp}) are queued in Units 8–10. Target formulas: ${meta.grammarSummary.join(' · ')}. Lessons 01–35 are live now.`
                 )}
               </p>
             </div>

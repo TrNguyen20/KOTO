@@ -29,7 +29,7 @@ import { computeLessonMasteryBreakdown } from '@/lib/koto-srs';
 
 type ExamTab = 'arena' | 'telemetry' | 'weakness' | 'history';
 type ExamMode = 'sprint' | 'mock';
-type ExamScope = 'all-n5' | 'n4-unit6' | 'all-available' | 'studied-only';
+type ExamScope = 'all-n5' | 'n4-unit6' | 'n4-unit7' | 'all-available' | 'studied-only';
 
 const MODE_CONFIG: Record<
   ExamMode,
@@ -214,7 +214,7 @@ export function ExamCenterView() {
 
       stopSpeaking();
       recordExamAttempt({
-        jlpt: scope === 'n4-unit6' ? 'N4' : 'N5',
+        jlpt: scope === 'n4-unit6' || scope === 'n4-unit7' ? 'N4' : 'N5',
         mode,
         scope,
         correctCount,
@@ -781,9 +781,11 @@ export function ExamCenterView() {
                             ? t('Chỉ bài đã học', 'Studied Lessons')
                             : att.scope === 'n4-unit6'
                               ? t('N4 Unit 6 (L26–30)', 'N4 Unit 6 (L26–30)')
-                              : att.scope === 'all-available'
-                                ? t('Tất cả 30 bài (N5+N4)', 'All 30 Lessons (N5+N4)')
-                                : t('Đề toàn bộ N5 (25 bài)', 'All 25 N5')}
+                              : att.scope === 'n4-unit7'
+                                ? t('N4 Unit 7 (L31–35)', 'N4 Unit 7 (L31–35)')
+                                : att.scope === 'all-available'
+                                  ? t('Tất cả 35 bài (N5+N4)', 'All 35 Lessons (N5+N4)')
+                                  : t('Đề toàn bộ N5 (25 bài)', 'All 25 N5')}
                         </span>
                       </div>
                       <div className="text-xs text-outline tabular-nums">
@@ -859,7 +861,7 @@ export function ExamCenterView() {
                   ))}
                 </div>
 
-                <div className="grid grid-cols-2 gap-1.5 p-1 rounded-md bg-surface-container border border-on-surface/10">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 p-1 rounded-md bg-surface-container border border-on-surface/10">
                   {(
                     [
                       {
@@ -871,12 +873,16 @@ export function ExamCenterView() {
                         label: t('N4 Unit 6 (L26–30)', 'N4 Unit 6 (L26–30)'),
                       },
                       {
+                        id: 'n4-unit7',
+                        label: t('N4 Unit 7 (L31–35)', 'N4 Unit 7 (L31–35)'),
+                      },
+                      {
                         id: 'all-available',
-                        label: t('Tất cả 30 bài (N5+N4)', 'All 30 (N5+N4)'),
+                        label: t('Tất cả 35 bài (N5+N4)', 'All 35 (N5+N4)'),
                       },
                       {
                         id: 'studied-only',
-                        label: t('Chỉ bài đã học', 'Studied Lessons Only'),
+                        label: t('Chỉ bài đã học', 'Studied Only'),
                       },
                     ] as const
                   ).map((s) => (

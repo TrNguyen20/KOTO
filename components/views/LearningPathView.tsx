@@ -109,7 +109,7 @@ export function LearningPathView() {
             </h1>
           </div>
           <span className="text-xs text-outline font-mono tabular-nums">
-            {t('N5 Đầy đủ (Bài 01–25) · N4 Unit 6 Đã mở (Bài 26–30)', 'N5 Full (L01–25) · N4 Unit 6 Live (L26–30)')}
+            {t('N5 Đầy đủ (Bài 01–25) · N4 Unit 6–7 Đã mở (Bài 26–35)', 'N5 Full (L01–25) · N4 Units 6–7 Live (L26–35)')}
           </span>
         </div>
 
@@ -128,7 +128,7 @@ export function LearningPathView() {
               lvl.id === 'N5'
                 ? `${masteredN5Count} ${t('đạt chuẩn (≥70%)', 'mastered (≥70%)')}`
                 : lvl.id === 'N4'
-                  ? t('Unit 6 (L26–30) Đã mở', 'Unit 6 (L26–30) Live')
+                  ? t('Unit 6–7 (L26–35) Đã mở', 'Units 6–7 (L26–35) Live')
                   : lvl.remaining;
 
             return (

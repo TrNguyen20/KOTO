@@ -1166,6 +1166,146 @@ const EXTRA_READING_QUESTIONS: Record<number, MinnaReadingQuestion[]> = {
       explanationVi: 'Câu 4: Bàn ghế cần dùng đã được xếp gọn sẵn ở trước hành lang.',
     },
   ],
+  31: [
+    {
+      id: 'q2',
+      prompt: 'Which two exams does the writer intend to take in December?',
+      promptVi: 'Vào tháng 12, tác giả dự định thi hai kỳ thi nào?',
+      options: [
+        { id: 'n4_entrance', label: 'N4と入学試験 (JLPT N4 and the entrance exam)' },
+        { id: 'n3_driving', label: 'N3と運転免許の試験 (JLPT N3 and driving test)' },
+        { id: 'only_n5', label: 'N5だけ (Only JLPT N5)' },
+      ],
+      correctId: 'n4_entrance',
+      explanation: 'Sentence 3: そのために、12月にN4と入学試験を受けるつもりです。',
+      explanationVi: 'Câu 3: Tháng 12 dự định thi JLPT N4 và kỳ thi đầu vào (入学試験).',
+    },
+    {
+      id: 'q3',
+      prompt: 'What is the writer’s dream for the future regarding their design works?',
+      promptVi: 'Ước mơ trong tương lai của tác giả đối với các tác phẩm thiết kế là gì?',
+      options: [
+        { id: 'open_exhibition', label: '自分の作品の展覧会を開きたいです (Wants to hold an exhibition of their own works)' },
+        { id: 'sell_online', label: 'インターネットで本を売りたいです (Wants to sell books online)' },
+        { id: 'open_cafe', label: '東京で喫茶店を開きたいです (Wants to open a cafe in Tokyo)' },
+      ],
+      correctId: 'open_exhibition',
+      explanation: 'Sentence 5: いつか自分の作品の展覧会を開きたいです。',
+      explanationVi: 'Câu 5: Một ngày nào đó muốn mở triển lãm các tác phẩm của riêng mình.',
+    },
+  ],
+  32: [
+    {
+      id: 'q2',
+      prompt: 'What two habits does the passage recommend to prevent catching a cold?',
+      promptVi: 'Bài đọc khuyên nên duy trì hai thói quen nào để phòng ngừa cảm lạnh?',
+      options: [
+        { id: 'exercise_sleep', label: '毎日少し運動したり、よく寝たりすること (Exercise a little daily and sleep well)' },
+        { id: 'stay_indoors', label: 'ずっと家にいて運動しないこと (Stay inside and avoid exercise)' },
+        { id: 'cold_bath', label: '毎日冷たい水で浴びること (Take cold showers every day)' },
+      ],
+      correctId: 'exercise_sleep',
+      explanation: 'Sentence 2: 風邪をひかないために、毎日少し運動したり、よく寝たりしたほうがいいです。',
+      explanationVi: 'Câu 2: Để không bị cảm lạnh, mỗi ngày nên vận động nhẹ và ngủ đủ giấc.',
+    },
+    {
+      id: 'q3',
+      prompt: 'What should you do if you have a fever according to the passage?',
+      promptVi: 'Theo bài đọc, nếu bị sốt thì nên làm gì?',
+      options: [
+        { id: 'cool_towel', label: '冷たいタオルで頭を冷やす (Cool the head with a cold towel)' },
+        { id: 'run_outside', label: '公園を走って汗をかく (Run in the park to sweat)' },
+        { id: 'skip_meal', label: '何も食べないで寝る (Sleep without eating anything)' },
+      ],
+      correctId: 'cool_towel',
+      explanation: 'Sentence 4: もし熱があるときは、冷たいタオルで頭を冷やすといいでしょう。',
+      explanationVi: 'Câu 4: Nếu có sốt thì chườm trán bằng khăn lạnh sẽ tốt hơn.',
+    },
+  ],
+  33: [
+    {
+      id: 'q2',
+      prompt: 'What does the sign 「立入禁止」 mean according to the passage?',
+      promptVi: 'Theo bài đọc, biển báo 「立入禁止」 có nghĩa là gì?',
+      options: [
+        { id: 'do_not_enter', label: '危ないから、ここに入るな (It’s dangerous, so do not enter here)' },
+        { id: 'no_noise', label: '大きい声で騒ぐな (Do not make loud noise)' },
+        { id: 'throw_trash', label: 'ここにごみを捨てるな (Do not throw trash here)' },
+      ],
+      correctId: 'do_not_enter',
+      explanation: 'Sentence 3: これは「危ないから、ここに入るな」という意味です。',
+      explanationVi: 'Câu 3: Biển này có nghĩa là "Nguy hiểm, cấm vào đây."',
+    },
+    {
+      id: 'q3',
+      prompt: 'What manners are highlighted as important inside trains?',
+      promptVi: 'Những phép lịch sự nào được nhấn mạnh là quan trọng ở trên tàu điện?',
+      options: [
+        { id: 'quiet_obey', label: '大きい声で騒ぐな・規則を守れ (Don’t make loud noise & obey rules)' },
+        { id: 'run_fast', label: '急いで乗れ・席を走るな (Board fast & don’t run)' },
+        { id: 'eat_clean', label: '電車の中で食べるな (Don’t eat on trains)' },
+      ],
+      correctId: 'quiet_obey',
+      explanation: 'Sentence 4: 電車の中では「大きい声で騒ぐな」「規則を守れ」というマナーが大切です。',
+      explanationVi: 'Câu 4: Trên tàu điện cần giữ trật tự (không làm ồn to) và tuân thủ quy tắc.',
+    },
+  ],
+  34: [
+    {
+      id: 'q2',
+      prompt: 'How did the writer fold the paper crane after listening to the teacher’s explanation?',
+      promptVi: 'Sau khi nghe cô giáo giải thích, tác giả đã gấp giấy như thế nào?',
+      options: [
+        { id: 'arrow_diagram', label: '矢印の図を見ながらゆっくり折りました (Folded slowly while looking at arrow diagrams)' },
+        { id: 'with_scissors', label: 'ハサミで半分に切って折りました (Cut in half with scissors and folded)' },
+        { id: 'fast_guess', label: '図を見ないで急いで折りました (Folded quickly without checking the diagram)' },
+      ],
+      correctId: 'arrow_diagram',
+      explanation: 'Sentence 3: 説明を聞いたあとで、矢印の図を見ながらゆっくり折りました。',
+      explanationVi: 'Câu 3: Sau khi nghe giải thích xong, tác giả nhìn sơ đồ mũi tên và gấp từ từ.',
+    },
+    {
+      id: 'q3',
+      prompt: 'Where does the writer keep the completed paper crane?',
+      promptVi: 'Chú hạc giấy gấp xong được tác giả đặt ở đâu?',
+      options: [
+        { id: 'on_desk', label: '机の上に飾ったままにしています (Kept displayed on the desk as-is)' },
+        { id: 'inside_bag', label: 'かばんの中にしまっています (Stored inside a bag)' },
+        { id: 'gave_friend', label: '友達にあげました (Gave it to a friend)' },
+      ],
+      correctId: 'on_desk',
+      explanation: 'Sentence 5: 作ったツルは机の上に飾ったまま、大事にしています。',
+      explanationVi: 'Câu 5: Vẫn để nguyên trưng trên bàn học và rất trân trọng nó.',
+    },
+  ],
+  35: [
+    {
+      id: 'q2',
+      prompt: 'What happens on the island in spring and autumn respectively?',
+      promptVi: 'Vào mùa xuân và mùa thu trên hòn đảo có cảnh tượng gì?',
+      options: [
+        { id: 'flowers_leaves', label: '春に珍しい花が咲き、秋に木の葉の色が変わります (Rare flowers bloom in spring; leaves change color in autumn)' },
+        { id: 'snow_rain', label: '春に雪が降り、秋に台風が来ます (Snows in spring; typhoons in autumn)' },
+        { id: 'no_ferry', label: '春も秋も船が出ません (Ferries stop in spring and autumn)' },
+      ],
+      correctId: 'flowers_leaves',
+      explanation: 'Sentences 2–3: 春になれば珍しい花がたくさん咲きます and 秋になると木の葉の色が変わります.',
+      explanationVi: 'Câu 2–3: Mùa xuân hoa lạ nở rộ; mùa thu lá cây đổi màu.',
+    },
+    {
+      id: 'q3',
+      prompt: 'Where on the island should you go if you want delicious fish?',
+      promptVi: 'Nếu muốn ăn món cá ngon trên đảo thì nên đi đâu?',
+      options: [
+        { id: 'south_diner', label: '島の南にある食堂 (The diner on the south side of the island)' },
+        { id: 'north_hotel', label: '島の北にあるホテル (The hotel on the north side)' },
+        { id: 'port_shop', label: '港の売店 (The kiosk at the port)' },
+      ],
+      correctId: 'south_diner',
+      explanation: 'Sentence 4: おいしい魚が食べたいなら、島の南にある食堂がいちばんおすすめです。',
+      explanationVi: 'Câu 4: Quán ăn ở phía nam của hòn đảo là đáng gợi ý nhất.',
+    },
+  ],
 };
 
 export function getReadingQuestions(reading: MinnaReadingPassage): MinnaReadingQuestion[] {

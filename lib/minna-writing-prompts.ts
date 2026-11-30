@@ -536,6 +536,56 @@ const CURATED_LESSON_PROMPTS: Record<number, Omit<LessonWritingPrompt, 'id' | 'l
       sampleStarter: '壁に旅行の地図が貼ってあります。出発の前にホテルを予約しておきます。',
     },
   ],
+  31: [
+    {
+      title: 'Volitional Future Plans (〜ようと思っています・〜つもりです)',
+      instructionEn: 'Write about your study or career plans for the next year using Volitional + と思っています and 〜つもりです.',
+      instructionVi: 'Viết về kế hoạch học tập hoặc công việc năm tới bằng Thể Ý chí + と思っています và 〜つもりです.',
+      targetGrammar: ['意向形＋と思っています', 'Vる／Vない つもりです', 'まだ Vていません'],
+      suggestedVocab: ['卒業します', '試験', '受けます', '続けます'],
+      sampleStarter: '来年大学を卒業したら、日本で働こうと思っています。まだ会社は決めていませんが、N4を受けるつもりです。',
+    },
+  ],
+  32: [
+    {
+      title: 'Health Advice & Weather Forecast (〜たほうがいい・〜でしょう／〜かもしれません)',
+      instructionEn: 'Give someone health advice using 〜た/ないほうがいいです and add a weather or exam prediction with でしょう / かもしれません.',
+      instructionVi: 'Đưa ra lời khuyên sức khỏe bằng 〜た/ないほうがいいです kèm một dự đoán dùng 〜でしょう hoặc 〜かもしれません.',
+      targetGrammar: ['Vた／Vない ほうがいいです', '〜でしょう', '〜かもしれません'],
+      suggestedVocab: ['運動します', '無理', '冷やします', '晴れます'],
+      sampleStarter: '風邪をひいたときは、無理をしないで早く寝たほうがいいですよ。明日は晴れるかもしれません。',
+    },
+  ],
+  33: [
+    {
+      title: 'Signs, Definitions & Relaying Messages (〜という意味・伝えていただけませんか)',
+      instructionEn: 'Explain the meaning of a public sign using 〜という意味です and write a polite message relay with 〜と伝えていただけませんか.',
+      instructionVi: 'Giải thích một biển báo công cộng bằng 〜という意味です và viết câu nhờ nhắn lại dùng 〜と伝えていただけませんか.',
+      targetGrammar: ['命令形・禁止形（〜な）', '〜という意味です', '〜と伝えていただけませんか'],
+      suggestedVocab: ['立入禁止', '規則', '守ります', '伝えます'],
+      sampleStarter: '「立入禁止」は「ここに入るな」という意味です。先生に「10分遅れます」と伝えていただけませんか。',
+    },
+  ],
+  34: [
+    {
+      title: 'Following Instructions & Unchanged States (〜とおりに・〜あとで・〜まま)',
+      instructionEn: 'Explain steps to build or cook something using とおりに and あとで, plus one mistake using Vたまま.',
+      instructionVi: 'Hướng dẫn các bước thực hiện một việc bằng 〜とおりに và 〜あとで, kèm một tình huống giữ nguyên trạng thái dùng 〜まま.',
+      targetGrammar: ['Nの／Vた とおりに', 'Vた／Nの あとで', 'Vた まま'],
+      suggestedVocab: ['説明書', '図', '組み立てます', '折ります'],
+      sampleStarter: '説明書を読んだあとで、図のとおりに組み立ててください。昨日は電気をつけたまま寝てしまいました。',
+    },
+  ],
+  35: [
+    {
+      title: 'Conditions & Correlative Change (〜ば・〜ば〜ほど・Nなら)',
+      instructionEn: 'Write one seasonal/general condition with ば, one "more X, more Y" sentence with 〜ば〜ほど, and a travel tip with Nなら.',
+      instructionVi: 'Viết một câu điều kiện ば, một câu càng... càng... (〜ば〜ほど) và một gợi ý chủ đề bằng Nなら.',
+      targetGrammar: ['条件形（〜ば）', '〜ば〜ほど', 'N なら'],
+      suggestedVocab: ['咲きます', '変わります', '島', '楽'],
+      sampleStarter: '春になればきれいな花が咲きます。日本語は練習すればするほど上手になります。静かな島なら沖縄がおすすめです。',
+    },
+  ],
 };
 
 export function getLessonWritingPrompts(lessonNumber: number): LessonWritingPrompt[] {

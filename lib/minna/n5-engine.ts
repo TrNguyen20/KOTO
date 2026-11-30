@@ -285,7 +285,7 @@ export function computeJlptN5ScaledBreakdown(
 
 export async function generateN5ExamQuestions(options: {
   mode: 'mock' | 'sprint';
-  scope: 'all-n5' | 'studied-only' | 'n4-unit6' | 'all-available';
+  scope: 'all-n5' | 'studied-only' | 'n4-unit6' | 'n4-unit7' | 'all-available';
   completedLessons: number[];
   activeLessonNumber: number;
   prioritizeMissedIds?: string[];
@@ -310,9 +310,11 @@ export async function generateN5ExamQuestions(options: {
       ? packs.filter((p) => studiedSet.has(p.lessonNumber))
       : options.scope === 'n4-unit6'
         ? packs.filter((p) => p.lessonNumber >= 26 && p.lessonNumber <= 30)
-        : options.scope === 'all-available'
-          ? packs
-          : packs.filter((p) => p.lessonNumber >= 1 && p.lessonNumber <= 25);
+        : options.scope === 'n4-unit7'
+          ? packs.filter((p) => p.lessonNumber >= 31 && p.lessonNumber <= 35)
+          : options.scope === 'all-available'
+            ? packs
+            : packs.filter((p) => p.lessonNumber >= 1 && p.lessonNumber <= 25);
 
   const maxReplays = options.mode === 'mock' ? 2 : 3;
   const pool: DynamicExamQuestion[] = [];

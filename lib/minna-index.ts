@@ -449,7 +449,7 @@ export const MINNA_LESSONS_META: MinnaLessonMeta[] = [
     titleVi: 'Bài 31: Thể Ý định & Dự định tương lai',
     topicTag: 'Plans · Volition & Schedules',
     grammarSummary: ['Volitional (行こう)', '〜ようと思っています', 'Vる つもりです / 予定です'],
-    status: 'coming-soon',
+    status: 'available',
   },
   {
     lessonNumber: 32,
@@ -460,7 +460,7 @@ export const MINNA_LESSONS_META: MinnaLessonMeta[] = [
     titleVi: 'Bài 32: Lời khuyên (たほうがいい) & Phỏng đoán',
     topicTag: 'Health · Advice & Forecasts',
     grammarSummary: ['Vた / Vない ほうがいい', '〜でしょう / 〜かもしれません', 'きっと / たぶん'],
-    status: 'coming-soon',
+    status: 'available',
   },
   {
     lessonNumber: 33,
@@ -471,7 +471,7 @@ export const MINNA_LESSONS_META: MinnaLessonMeta[] = [
     titleVi: 'Bài 33: Thể Mệnh lệnh, Cấm chỉ & Giải nghĩa từ',
     topicTag: 'Signs · Rules & Definitions',
     grammarSummary: ['Imperative / Vるな', '〜という 意味です', '〜と書いてあります / 伝えました'],
-    status: 'coming-soon',
+    status: 'available',
   },
   {
     lessonNumber: 34,
@@ -482,7 +482,7 @@ export const MINNA_LESSONS_META: MinnaLessonMeta[] = [
     titleVi: 'Bài 34: Làm theo như (とおりに) & Giữ nguyên (まま)',
     topicTag: 'Instructions · Sequence & State',
     grammarSummary: ['Vた / Nの とおりに', 'Vた / Nの あとで', 'Vて / Vないで / まま'],
-    status: 'coming-soon',
+    status: 'available',
   },
   {
     lessonNumber: 35,
@@ -493,7 +493,7 @@ export const MINNA_LESSONS_META: MinnaLessonMeta[] = [
     titleVi: 'Bài 35: Thể Điều kiện ば & Càng... càng',
     topicTag: 'Conditions · Hypotheticals',
     grammarSummary: ['Conditional ば', '〜ば 〜ほど', '〜なら (Topic conditional)'],
-    status: 'coming-soon',
+    status: 'available',
   },
   {
     lessonNumber: 36,

@@ -243,17 +243,17 @@ export function InteractiveLessonView() {
           </div>
           <p className="text-xs text-outline leading-relaxed max-w-2xl">
             {t(
-              'Hiện toàn bộ 25 bài N5 (Bài 01–25) và Unit 6 N4 (Bài 26–30) đã hoạt động đầy đủ 6 kỹ năng. Các bài N4 tiếp theo (Bài 31–50) sẽ được mở rộng theo các đợt kế tiếp.',
-              'All 25 N5 lessons (L01–25) and N4 Unit 6 (L26–30) are live across all 6 skills. Remaining N4 units (L31–50) will unlock in subsequent batches.'
+              'Hiện toàn bộ 25 bài N5 (Bài 01–25) và Unit 6–7 N4 (Bài 26–35) đã hoạt động đầy đủ 6 kỹ năng. Các bài N4 tiếp theo (Bài 36–50) sẽ được mở rộng theo các đợt kế tiếp.',
+              'All 25 N5 lessons (L01–25) and N4 Unit 6–7 (L26–35) are live across all 6 skills. Remaining N4 units (L36–50) will unlock in subsequent batches.'
             )}
           </p>
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              onClick={() => setActiveLessonNumber(26)}
+              onClick={() => setActiveLessonNumber(31)}
               className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-secondary text-on-secondary text-xs font-semibold cursor-pointer"
             >
-              <span>{t('Học N4 Bài 26 (Mới mở)', 'Open N4 Lesson 26')}</span>
+              <span>{t('Học N4 Bài 31 (Mới mở)', 'Open N4 Lesson 31')}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
             <button

@@ -652,8 +652,8 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={t(
-                  'Tìm từ vựng, Kanji, ngữ pháp N5 + N4 U6 (Tiếng Nhật, romaji, Việt, Anh, L01–L30)...',
-                  'Search N5 + N4 U6 vocab, kanji, grammar (JP, romaji, EN, VI, L01–L30)...'
+                  'Tìm từ vựng, Kanji, ngữ pháp N5 + N4 U6–7 (Tiếng Nhật, romaji, Việt, Anh, L01–L35)...',
+                  'Search N5 + N4 U6–7 vocab, kanji, grammar (JP, romaji, EN, VI, L01–L35)...'
                 )}
                 className="w-full text-sm bg-transparent outline-none text-on-surface placeholder:text-outline"
               />
@@ -692,7 +692,7 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
                 ))}
               </div>
               <span className="text-[10px] font-mono text-outline">
-                {t('Kho chỉ mục Minna N5 + N4 U6 · Bài 01–30', 'Minna N5 + N4 U6 Index · L01–30')}
+                {t('Kho chỉ mục Minna N5 + N4 U6–7 · Bài 01–35', 'Minna N5 + N4 U6–7 Index · L01–35')}
               </span>
             </div>
 
@@ -702,8 +702,8 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
                   <Loader2 className="w-4 h-4 animate-spin text-primary" />
                   <span>
                     {t(
-                      'Đang lập chỉ mục 30 bài Minna (N5 L01–25 & N4 L26–30)...',
-                      'Indexing 30 Minna lessons (N5 L01–25 & N4 L26–30)...'
+                      'Đang lập chỉ mục 35 bài Minna (N5 L01–25 & N4 L26–35)...',
+                      'Indexing 35 Minna lessons (N5 L01–25 & N4 L26–35)...'
                     )}
                   </span>
                 </div>

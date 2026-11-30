@@ -161,8 +161,8 @@ export function PWAInstallCard() {
 
       <p className="text-xs text-outline leading-relaxed">
         {t(
-          `Cài đặt KOTO lên màn hình chính và lưu sẵn ${AVAILABLE_LESSONS_COUNT} bài Minna (N5 Bài 01–25 & N4 Unit 6 Bài 26–30) vào IndexedDB để ôn thẻ SRS, đọc ngữ pháp, xem Kanji ngay cả khi không có Internet.`,
-          `Install KOTO to your home screen and keep all ${AVAILABLE_LESSONS_COUNT} Minna lessons (N5 L01–25 & N4 Unit 6 L26–30) cached in IndexedDB for offline SRS reviews, grammar, and kanji study.`
+          `Cài đặt KOTO lên màn hình chính và lưu sẵn ${AVAILABLE_LESSONS_COUNT} bài Minna (N5 Bài 01–25 & N4 Unit 6–7 Bài 26–35) vào IndexedDB để ôn thẻ SRS, đọc ngữ pháp, xem Kanji ngay cả khi không có Internet.`,
+          `Install KOTO to your home screen and keep all ${AVAILABLE_LESSONS_COUNT} Minna lessons (N5 L01–25 & N4 Unit 6–7 L26–35) cached in IndexedDB for offline SRS reviews, grammar, and kanji study.`
         )}
       </p>
 

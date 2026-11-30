@@ -153,7 +153,7 @@ export function ListeningLabView() {
                   : 'text-on-surface-variant border-transparent'
               }`}
             >
-              {t('Bài Minna (L01–30)', 'Minna Lesson (L01–30)')}
+              {t('Bài Minna (L01–35)', 'Minna Lesson (L01–35)')}
             </button>
             <button
               type="button"
@@ -210,8 +210,8 @@ export function ListeningLabView() {
           </div>
           <p className="text-sm text-on-surface-variant">
             {t(
-              `Bản nghe cho Bài ${meta.lessonNumber} (N4) dự kiến ra mắt ở các đợt N4 tiếp theo. Hiện Bài 01–25 (N5) và Bài 26–30 (N4 Unit 6) đã có đầy đủ hội thoại nghe hiểu.`,
-              `Listening tracks for N4 Lesson ${meta.lessonNumber} are scheduled in upcoming N4 units. Lessons 01–25 (N5) and 26–30 (N4 Unit 6) are live now.`
+              `Bản nghe cho Bài ${meta.lessonNumber} (N4) dự kiến ra mắt ở các đợt N4 tiếp theo (Unit 8–10). Hiện Bài 01–25 (N5) và Bài 26–35 (N4 Unit 6–7) đã có đầy đủ hội thoại nghe hiểu.`,
+              `Listening tracks for N4 Lesson ${meta.lessonNumber} are scheduled in upcoming N4 units (Units 8–10). Lessons 01–25 (N5) and 26–35 (N4 Units 6–7) are live now.`
             )}
           </p>
         </div>

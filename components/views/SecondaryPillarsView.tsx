@@ -1093,7 +1093,7 @@ export function ReadingLibraryView() {
                   : 'text-on-surface-variant hover:text-on-surface'
               }`}
             >
-              {t('Bài Minna (L01–30)', 'Minna Lesson (L01–30)')}
+              {t('Bài Minna (L01–35)', 'Minna Lesson (L01–35)')}
             </button>
             <button
               type="button"
@@ -1152,8 +1152,8 @@ export function ReadingLibraryView() {
               </div>
               <p className="text-xs text-outline leading-relaxed">
                 {t(
-                  'Bài đọc phân cấp và câu hỏi đọc hiểu cho N4 Bài 31–50 đang được hoàn thiện ở các đợt tiếp theo. Toàn bộ Bài 01–25 (N5) và Bài 26–30 (N4 Unit 6) hiện đã mở khóa đầy đủ.',
-                  'Graded reading passages for N4 Lessons 31–50 are scheduled in upcoming units. Lessons 01–25 (N5) and 26–30 (N4 Unit 6) are ready for study now.'
+                  'Bài đọc phân cấp và câu hỏi đọc hiểu cho N4 Bài 36–50 đang được hoàn thiện ở các đợt tiếp theo. Toàn bộ Bài 01–25 (N5) và Bài 26–35 (N4 Unit 6–7) hiện đã mở khóa đầy đủ.',
+                  'Graded reading passages for N4 Lessons 36–50 are scheduled in upcoming units. Lessons 01–25 (N5) and 26–35 (N4 Unit 6–7) are ready for study now.'
                 )}
               </p>
               <button
@@ -1668,8 +1668,8 @@ export function WritingCompositionView() {
       <div>
         <div className="text-[11px] font-mono uppercase tracking-[0.14em] text-outline">
           {t(
-            '作文添削スタジオ · Luyện viết câu bám sát ngữ pháp từng bài (L01–30)',
-            '作文添削スタジオ · Lesson-Anchored Grammar Composition (L01–30)'
+            '作文添削スタジオ · Luyện viết câu bám sát ngữ pháp từng bài (L01–35)',
+            '作文添削スタジオ · Lesson-Anchored Grammar Composition (L01–35)'
           )}
         </div>
         <h1 className="font-serif text-3xl font-bold text-on-surface mt-1">
