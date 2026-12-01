@@ -736,10 +736,250 @@ const CURATED_LESSON_PROMPTS: Record<number, Omit<LessonWritingPrompt, 'id' | 'l
       sampleStarter: 'はじめまして、ナムと申します。これまで先生にご指導いただき、心から感謝いたしております。来週お礼に伺います。',
     },
   ],
+  51: [
+    {
+      title: 'First-Time Insights & Humble Service (〜てはじめて・〜ております)',
+      instructionEn: 'Write 2–3 sentences about something you understood only after experiencing it (〜てはじめて) and describe a polite ongoing action using 〜ております.',
+      instructionVi: 'Viết 2–3 câu về điều bạn chỉ hiểu ra sau khi trực tiếp trải nghiệm (〜てはじめて) kèm một hành động lịch sự tiếp diễn dùng 〜ております.',
+      targetGrammar: ['Vてはじめて', 'Nにとって', 'Vております・Vていらっしゃる'],
+      suggestedVocab: ['迎えます', '接します', '案内所', '魅力'],
+      sampleStarter: '日本人と接してはじめて、言葉の裏にある優しい気持ちが分かりました。私たちは毎日駅でお客様をご案内しております。',
+    },
+  ],
+  52: [
+    {
+      title: 'Giving Advice & Avoiding Pointless Worry (〜べきだ・〜わけがない)',
+      instructionEn: 'Write advice using 〜べきだ and explain what cannot possibly work using 〜わけがない or a daily rule using 〜ことにしている.',
+      instructionVi: 'Viết lời khuyên với 〜べきだ kết hợp câu bác bỏ khả năng với 〜わけがない hoặc thói quen tự đặt ra dùng 〜ことにしている.',
+      targetGrammar: ['Vるべきだ', 'Plain わけがない', 'Nばかり・〜ことにしている'],
+      suggestedVocab: ['苦労します', '悩みます', '相談', '習慣'],
+      sampleStarter: '困った時は一人で悩んでばかりいないで、すぐ誰かに相談すべきです。私はわからない言葉をその日のうちに調べることにしています。',
+    },
+  ],
+  53: [
+    {
+      title: 'Smart Comparisons & Balanced Nuance (〜に比べて・〜わけではない)',
+      instructionEn: 'Compare two ways of shopping or living using 〜に比べて, and clarify a misconception using 〜わけではない.',
+      instructionVi: 'So sánh hai cách mua sắm hoặc sinh hoạt dùng 〜に比べて và đính chính một hiểu lầm bằng 〜わけではない.',
+      targetGrammar: ['N1はN2に比べて', 'Plain ほど〜ない', 'Plain わけではない'],
+      suggestedVocab: ['比べます', '返品します', '節約します', '品質'],
+      sampleStarter: 'ネット買い物は店に行くのに比べてとても便利です。しかし、安いからといって必ずしも品質が悪いというわけではありません。',
+    },
+  ],
+  54: [
+    {
+      title: 'Attribution of Outcomes & Timing (おかげで vs せいで・〜うちに)',
+      instructionEn: 'Contrast a positive result (おかげで) or regrettable consequence (ばかりに / せいで), and add a time-window action using 〜うちに.',
+      instructionVi: 'Viết câu nêu kết quả tích cực (おかげで) hoặc đáng tiếc (ばかりに / せいで) kèm việc cần làm tranh thủ trước khi muộn (〜うちに).',
+      targetGrammar: ['〜うちに', 'おかげで vs せいで', '〜ばかりに'],
+      suggestedVocab: ['診察します', '治療します', '予防', '睡眠'],
+      sampleStarter: '症状がひどくならないうちに病院へ行ったおかげで、すぐ元気になりました。毎日の規則正しい生活のおかげで健康を保てています。',
+    },
+  ],
+  55: [
+    {
+      title: 'Cultural Overview & Examples (〜をはじめ・〜によって)',
+      instructionEn: 'Introduce two seasonal traditions in your country or Japan using 〜をはじめ and explain regional differences with 〜によって.',
+      instructionVi: 'Giới thiệu nét văn hóa theo mùa dùng 〜をはじめ (tiêu biểu là) và nêu sự khác biệt theo vùng/người dùng 〜によって.',
+      targetGrammar: ['Nをはじめ', 'Nによって', 'Nに関して・〜とともに'],
+      suggestedVocab: ['暮らします', '分別します', '行事', '地域'],
+      sampleStarter: '日本の春には花見をはじめ、楽しい季節の行事がたくさんあります。言葉や習慣は地域によって少し異なりますが、お祭りはどこも賑やかです。',
+    },
+  ],
+  56: [
+    {
+      title: 'Unstoppable Emotion & Tendencies (〜ずにはいられない・〜がち)',
+      instructionEn: 'Express an irresistible feeling (〜ずにはいられない / 〜てたまらない) or a common habit/tendency (〜がちだ).',
+      instructionVi: 'Diễn tả cảm xúc không kìm được (〜ずにはいられない / 〜てたまらない) hoặc xu hướng hay mắc phải (〜がちだ).',
+      targetGrammar: ['Vないずにはいられない', 'Vてたまらない', 'Vます／N がちだ'],
+      suggestedVocab: ['譲ります', '協力します', '感情的', '後悔'],
+      sampleStarter: '忙しい日が続くと、つい家族にきつい言葉を言ってしまいがちです。友人の優しさに触れると、感謝せずにはいられません。',
+    },
+  ],
+  57: [
+    {
+      title: 'Gradual Change & Key Occasion (〜につれて・〜にあたって)',
+      instructionEn: 'Describe how your interest or skill grew over time (〜につれて) and what you prepared when starting a project (〜にあたって).',
+      instructionVi: 'Miêu tả sự thay đổi song hành theo thời gian (〜につれて) và bước chuẩn bị trước khi bắt đầu một việc trọng đại (〜にあたって).',
+      targetGrammar: ['Vるにつれて', 'Vるにあたって', 'Nを中心に・を通じて'],
+      suggestedVocab: ['調査します', '発表します', '理解します', '現場'],
+      sampleStarter: '日本語の小説を読み進めるにつれて、日本の文化も深く分かるようになってきました。発表にあたって、大切な資料をまとめました。',
+    },
+  ],
+  58: [
+    {
+      title: 'Nostalgic Habits & Lasting Events (〜たものだ・〜きり)',
+      instructionEn: 'Share a fond memory of what you used to do (〜たものだ) and mention something that has remained unchanged since a past event (〜たきり).',
+      instructionVi: 'Chia sẻ một kỷ niệm hoài niệm về thói quen xưa (〜たものだ) và một việc từ lần đó đến nay chưa lặp lại (〜たきり).',
+      targetGrammar: ['Vたものだ（回想）', 'Vたきり', 'Nというより・〜ないことはない'],
+      suggestedVocab: ['憧れます', '同窓会', '部活', '懐かしい'],
+      sampleStarter: '高校時代は部活の後でよく友達とラーメンを食べに行ったものです。卒業したきり会っていない仲間とも、いつか再会したいです。',
+    },
+  ],
+  59: [
+    {
+      title: 'Risk & Unavoidable Duty (〜かねない・〜ざるを得ない)',
+      instructionEn: 'Warn about an undesirable risk (〜かねない / 恐れがある) and state what must unavoidably be done (〜ざるを得ない).',
+      instructionVi: 'Cảnh báo một nguy cơ xấu có thể xảy ra (〜かねない / 恐れがある) và hành động bắt buộc phải làm (〜ざるを得ない).',
+      targetGrammar: ['Vますかねない', 'Vないざるを得ない', 'Vる恐れがある'],
+      suggestedVocab: ['紛失します', '漏れます', '補います', '最小限'],
+      sampleStarter: 'パスワードを簡単にしておくと、大切な情報が漏れかねません。ミスが起きた時は、すぐに上司へ報告して謝罪せざるを得ません。',
+    },
+  ],
+  60: [
+    {
+      title: 'Business Etiquette & Prompt Follow-up (〜上で・〜次第・〜どおり)',
+      instructionEn: 'Explain a workplace step done after checking/consulting first (〜た上で) and promise immediate follow-up using 〜次第.',
+      instructionVi: 'Viết quy trình công việc sau khi đã xác nhận kỹ mới làm (〜た上で) kèm lời hẹn hành động ngay khi xong việc với 〜次第.',
+      targetGrammar: ['Vた上で・Nの上で', 'Vます次第', 'Nのどおりに'],
+      suggestedVocab: ['延長します', '欠席します', '報告します', '都合'],
+      sampleStarter: '相手の都合を確認した上で、新しい会議の日程を調整しましょう。詳しい資料がまとまり次第、メールでお送りいたします。',
+    },
+  ],
+  61: [
+    {
+      title: 'Planning & Target Audience (〜向けに・〜に向けて・〜こととする)',
+      instructionEn: 'Outline a community or study event tailored for a group (〜向けに) and the preparations underway toward it (〜に向けて).',
+      instructionVi: 'Viết kế hoạch sự kiện dành cho đối tượng cụ thể (〜向けに) và những bước chuẩn bị hướng tới sự kiện đó (〜に向けて).',
+      targetGrammar: ['N向けに', 'Nに向けて', '〜こととする・〜予定だ'],
+      suggestedVocab: ['開始します', '実行します', '進めます', '配布'],
+      sampleStarter: '外国人留学生向けに日本の生活相談会を開くこととしました。来月の開催に向けて、分かりやすい日本語の案内を作っています。',
+    },
+  ],
+  62: [
+    {
+      title: 'Deep Emotion & Moving Experiences (〜てならない・〜ものがある)',
+      instructionEn: 'Describe a moment that touched you deeply using 〜てならない (unbearably…) or 〜ものがある (genuinely moving).',
+      instructionVi: 'Kể lại khoảnh khắc khiến bạn xúc động hoặc cảm nhận sâu sắc bằng 〜てならない hoặc 〜ものがある.',
+      targetGrammar: ['Aくて・Vてならない', 'Vるものがある', '〜思いをする'],
+      suggestedVocab: ['感動します', '喜びます', '励ます', '感謝'],
+      sampleStarter: '初めて日本へ来た日は不安でなりませんでしたが、周囲の人の笑顔に励まされました。先輩の優しさには胸を打たれるものがあります。',
+    },
+  ],
+  63: [
+    {
+      title: 'Workplace Roles & Inclusive Scope (〜として・〜のもとで・〜に限らず)',
+      instructionEn: 'Describe your role or dream workplace using 〜として, 〜のもとで, and 〜に限らず.',
+      instructionVi: 'Viết về vai trò của bản thân hoặc môi trường làm việc lý tưởng sử dụng 〜として, 〜のもとで và 〜に限らず.',
+      targetGrammar: ['Nとして', 'Nのもとで', 'Nに限らず・〜において'],
+      suggestedVocab: ['担当します', '強み', '環境', '成長'],
+      sampleStarter: 'エンジニアに限らず、どの仕事においてもチームワークが大切です。信頼できる上司のもとで、社会に役立つ一員として成長したいです。',
+    },
+  ],
+  64: [
+    {
+      title: 'Media Literacy & Dual Scope (〜によると・〜ばかりでなく・〜ながらも)',
+      instructionEn: 'Cite a survey or news source using 〜によると and express contrast or added scope with 〜ながら(も) or 〜ばかりでなく.',
+      instructionVi: 'Trích dẫn nguồn tin bằng 〜によると và nêu hai mặt vấn đề hoặc mở rộng phạm vi dùng 〜ながらも / 〜ばかりでなく.',
+      targetGrammar: ['〜によると〜そうだ', '〜ばかりでなく', '〜ながらも・〜とされている'],
+      suggestedVocab: ['放送します', '編集します', '情報源', '拡散'],
+      sampleStarter: 'ある記事によると、SNSは便利なばかりでなく、誤った情報が広がる危険もあるとされています。便利でありながらも確認が必要です。',
+    },
+  ],
+  65: [
+    {
+      title: 'Determination & Minimum Condition (〜さえ〜ば・〜からには)',
+      instructionEn: 'State what is needed as the sole key condition (〜さえ〜ば) and express resolve once you have decided (〜からには).',
+      instructionVi: 'Nêu điều kiện tối thiểu duy nhất (〜さえ〜ば) và thể hiện quyết tâm sắt đá một khi đã chọn mục tiêu (〜からには).',
+      targetGrammar: ['Nさえ／Vますさえすれば', 'Plain からには', '〜とは限らない'],
+      suggestedVocab: ['努力します', '挑戦します', '達成します', '成功'],
+      sampleStarter: '日本語検定N3を受けると決めたからには、最後まで諦めません。毎日少しずつ練習さえ続ければ、目標はきっと達成できるはずです。',
+    },
+  ],
+  66: [
+    {
+      title: 'Innovation & Ongoing Trends (〜をもとに・〜つつある)',
+      instructionEn: 'Explain how a technology or idea was created from a basis (〜をもとに) and describe an ongoing shift using Vますつつある.',
+      instructionVi: 'Giải thích một sáng chế hay ý tưởng được phát triển dựa trên nền tảng nào (〜をもとに) và xu hướng đang chuyển dịch (〜つつある).',
+      targetGrammar: ['Nをもとに（して）', 'Nによって', 'Vますつつある'],
+      suggestedVocab: ['開発します', '発見します', '解明します', '技術'],
+      sampleStarter: '自然の知恵をもとに新しい製品を開発する技術が注目されつつあります。その工夫のおかげで、社会の課題も解決されつつあります。',
+    },
+  ],
+  67: [
+    {
+      title: 'Changing Habits & Turning Points (〜に従って・〜をきっかけに)',
+      instructionEn: 'Describe a shift accompanying a wider change (〜に従って) and a positive new habit triggered by an event (〜をきっかけに).',
+      instructionVi: 'Viết về sự thay đổi song hành (〜に従って) và thói quen tích cực nảy sinh từ một bước ngoặt (〜をきっかけに).',
+      targetGrammar: ['Vるに従って', 'Nをきっかけに', 'その一方で・〜につけ'],
+      suggestedVocab: ['保護します', '節約します', '分別します', '環境'],
+      sampleStarter: '環境問題が深刻になるに従って、節電を心がける人が増えています。ゴミの分別をきっかけに、物を長く大切に使うようになりました。',
+    },
+  ],
+  68: [
+    {
+      title: 'History Across Eras & Shared Spaces (〜にわたって・〜を経て)',
+      instructionEn: 'Summarize a long history or multi-day event using 〜にわたって / 〜から〜にかけて and how a milestone was reached using 〜を経て.',
+      instructionVi: 'Tóm tắt chặng đường dài qua nhiều năm/giai đoạn dùng 〜にわたって / 〜にかけて và bước ngoặt trải qua (〜を経て).',
+      targetGrammar: ['Nにわたって', 'N1からN2にかけて', 'Nを経て'],
+      suggestedVocab: ['発展します', '継承します', '投票します', '地域社会'],
+      sampleStarter: 'この街は数百年にわたって文化を継承してきました。市民の長年の話し合いを経て、古い駅舎を地域の交流スペースとして残しました。',
+    },
+  ],
+  69: [
+    {
+      title: 'Perspective & Health Comparisons (〜から見ると・〜ほど〜はない)',
+      instructionEn: 'Examine a daily lifestyle habit from a clear standpoint (〜から見ると) and highlight the best approach using 〜ほど〜はない.',
+      instructionVi: 'Phân tích thói quen sinh hoạt dưới một góc nhìn chuyên môn (〜から見ると) và khẳng định giải pháp tốt nhất dùng 〜ほど〜はない.',
+      targetGrammar: ['Nから見ると', 'Plain ほどNはない', '〜というわけではない'],
+      suggestedVocab: ['予防します', '回復します', '睡眠', '健康法'],
+      sampleStarter: '健康の面から見ると、睡眠時間を削って働くのはよくありません。毎日同じ時間に起きて散歩することほど良い健康法はありません。',
+    },
+  ],
+  70: [
+    {
+      title: 'Arts, Milestones & Surprising Inclusion (〜ぶり・〜さえも)',
+      instructionEn: 'Write about a concert, art form, or reunion happening after a long interval (〜ぶり) and mention even unexpected participants (〜さえも).',
+      instructionVi: 'Viết về một lễ hội văn hóa hay cuộc hội ngộ sau bao năm xa cách (〜ぶり) và chi tiết đến cả người không ngờ cũng tham gia (〜さえも).',
+      targetGrammar: ['[Time]ぶり', 'Nをはじめとして', 'Nさえも'],
+      suggestedVocab: ['演奏します', '奏でます', '響きます', '拍手'],
+      sampleStarter: '先月、三年ぶりに地元の伝統音楽のコンサートが開かれました。初めて和楽器を聴いた子どもたちさえも、美しい音色に感動していました。',
+    },
+  ],
+  71: [
+    {
+      title: 'Life Choices After Long Effort (〜た末に・〜ようによっては)',
+      instructionEn: 'Reflect on a decision reached after long effort/thought (〜た末に) and how perspective shapes outcomes (〜ようによっては).',
+      instructionVi: 'Chiêm nghiệm về kết quả đạt được sau quá trình dài cân nhắc/nỗ lực (〜た末に) và cách nhìn nhận xoay chuyển tình thế (〜ようによっては).',
+      targetGrammar: ['Vた末に・Nの末に', 'Vますようによっては', 'Plain わけだ・〜ものだ'],
+      suggestedVocab: ['選択します', '成長します', '遠回り', '生きがい'],
+      sampleStarter: '長い時間悩んだ末に、自分の好きな仕事に挑戦する道を選びました。失敗も受け止めようによっては、大きな成長につながるわけです。',
+    },
+  ],
+  72: [
+    {
+      title: 'Economic Trends & Universality (〜に伴って・〜を問わず)',
+      instructionEn: 'Describe how daily life changes alongside new tech or growth (〜に伴って) using an inclusive condition (〜を問わず).',
+      instructionVi: 'Miêu tả sự chuyển biến của xã hội đi kèm công nghệ/phát triển (〜に伴って) và điều đúng với mọi đối tượng không phân biệt (〜を問わず).',
+      targetGrammar: ['Vる／Nに伴って', 'Nを問わず', 'Plain わりに（は）'],
+      suggestedVocab: ['貯金します', '輸入します', '輸出します', '支出'],
+      sampleStarter: 'キャッシュレス決済の普及に伴って、現金を持ち歩かない人が増えました。支払い方法を問わず、計画的に貯金することが大切です。',
+    },
+  ],
+  73: [
+    {
+      title: 'Social Contrast & Future Outlook (〜に対して・〜とみられる)',
+      instructionEn: 'Contrast two groups or perspectives using 〜に対して / 〜一方で, and conclude with a reasoned outlook using 〜とみられる.',
+      instructionVi: 'Đối chiếu hai xu hướng/nhóm đối tượng dùng 〜に対して / 〜一方で và đưa ra nhận định xu thế tương lai với 〜とみられる.',
+      targetGrammar: ['Nに対して', 'その一方で', 'Plain とみられる'],
+      suggestedVocab: ['判断します', '賛成します', '反対します', '多世代交流'],
+      sampleStarter: '若い世代の意見に対して、お年寄りの考え方には別の視点があります。今後は地域全体で支え合う仕組みがさらに広がるとみられています。',
+    },
+  ],
+  74: [
+    {
+      title: 'Chūkyū Capstone Reflection (〜にもかかわらず・〜次第だ)',
+      instructionEn: 'Celebrate reaching Lesson 74: contrast busy life with persistence (〜にもかかわらず) and affirm your future growth (〜次第だ / 〜てからでないと).',
+      instructionVi: 'Viết bài tổng kết chặng N3 Bài 74: nêu sự kiên trì vượt lên bận rộn (〜にもかかわらず) và khẳng định tương lai nằm ở chính mình (〜次第だ / 〜てからでないと).',
+      targetGrammar: ['Plain／Nにもかかわらず', 'N次第だ', 'Vてからでないと・〜ことだろう'],
+      suggestedVocab: ['実践します', '実感します', '修了します', '土台'],
+      sampleStarter: '仕事や学業で忙しい毎日にもかかわらず、第74課まで学習を続けてきました。これからどこまで日本語を伸ばせるかは、日々の実践次第です。',
+    },
+  ],
 };
 
 export function getLessonWritingPrompts(lessonNumber: number): LessonWritingPrompt[] {
-  const clamped = Math.max(1, Math.min(50, lessonNumber));
+  const clamped = Math.max(1, Math.min(74, lessonNumber));
   const curated = CURATED_LESSON_PROMPTS[clamped];
   const meta = MINNA_LESSONS_META.find((m) => m.lessonNumber === clamped);
 

@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'koto-pwa-v1';
+const CACHE_VERSION = 'koto-pwa-v2';
 const APP_SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const STATIC_ASSET_CACHE = `${CACHE_VERSION}-assets`;
 
@@ -65,7 +65,15 @@ function shouldBypassCache(url) {
   if (url.pathname.startsWith('/_next/webpack-hmr')) {
     return true;
   }
+  if (url.pathname.startsWith('/_next/image')) {
+    return true;
+  }
   return false;
+}
+
+function isHtmlResponse(response) {
+  const ct = (response.headers.get('content-type') || '').toLowerCase();
+  return ct.includes('text/html');
 }
 
 self.addEventListener('fetch', (event) => {
@@ -88,7 +96,7 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          if (response && response.ok) {
+          if (response && response.ok && isHtmlResponse(response)) {
             const copy = response.clone();
             caches.open(APP_SHELL_CACHE).then((cache) => cache.put(request, copy));
           }
@@ -110,9 +118,39 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Static Next.js assets, fonts, images & manifest: stale-while-revalidate
+  // Next.js JS/CSS chunks: strict network-first so dev/rebuild chunks never go stale,
+  // never caching or serving HTML 404 pages to <script>/<link> tags.
+  if (url.pathname.startsWith('/_next/static/')) {
+    event.respondWith(
+      caches.open(STATIC_ASSET_CACHE).then(async (cache) => {
+        try {
+          const response = await fetch(request);
+          if (response && response.ok && !isHtmlResponse(response)) {
+            cache.put(request, response.clone());
+            return response;
+          }
+          const cached = await cache.match(request);
+          if (cached && !isHtmlResponse(cached)) {
+            return cached;
+          }
+          if (isHtmlResponse(response)) {
+            return Response.error();
+          }
+          return response;
+        } catch {
+          const cached = await cache.match(request);
+          if (cached && !isHtmlResponse(cached)) {
+            return cached;
+          }
+          return Response.error();
+        }
+      })
+    );
+    return;
+  }
+
+  // Static images, fonts & manifest: stale-while-revalidate with MIME guard
   const isStaticAsset =
-    url.pathname.startsWith('/_next/static/') ||
     url.pathname.startsWith('/images/') ||
     url.pathname.startsWith('/assets/') ||
     url.pathname.endsWith('.png') ||
@@ -128,7 +166,7 @@ self.addEventListener('fetch', (event) => {
         const cached = await cache.match(request);
         const networkPromise = fetch(request)
           .then((response) => {
-            if (response && response.ok) {
+            if (response && response.ok && !isHtmlResponse(response)) {
               cache.put(request, response.clone());
             }
             return response;

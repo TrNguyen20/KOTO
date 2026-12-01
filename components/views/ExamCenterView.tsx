@@ -37,6 +37,12 @@ type ExamScope =
   | 'n4-unit9'
   | 'n4-unit10'
   | 'all-n4'
+  | 'n3-unit11'
+  | 'n3-unit12'
+  | 'n3-unit13'
+  | 'n3-unit14'
+  | 'n3-unit15'
+  | 'all-n3'
   | 'all-available'
   | 'studied-only';
 
@@ -223,7 +229,12 @@ export function ExamCenterView() {
 
       stopSpeaking();
       recordExamAttempt({
-        jlpt: scope.startsWith('n4-') || scope === 'all-n4' ? 'N4' : 'N5',
+        jlpt:
+          scope.startsWith('n3-') || scope === 'all-n3'
+            ? 'N3'
+            : scope.startsWith('n4-') || scope === 'all-n4'
+              ? 'N4'
+              : 'N5',
         mode,
         scope,
         correctCount,
@@ -377,7 +388,7 @@ export function ExamCenterView() {
       .filter(
         (x) =>
           x.lesson >= 1 &&
-          x.lesson <= 50 &&
+          x.lesson <= 74 &&
           !x.breakdown.mastered &&
           (x.stat.drillsTotal > 0 ||
             x.stat.grammarTotal > 0 ||
@@ -788,21 +799,33 @@ export function ExamCenterView() {
                         <span className="text-[11px] font-mono text-outline">
                           {att.scope === 'studied-only'
                             ? t('Chỉ bài đã học', 'Studied Lessons')
-                            : att.scope === 'n4-unit6'
-                              ? t('N4 Unit 6 (L26–30)', 'N4 Unit 6 (L26–30)')
-                              : att.scope === 'n4-unit7'
-                                ? t('N4 Unit 7 (L31–35)', 'N4 Unit 7 (L31–35)')
-                                : att.scope === 'n4-unit8'
-                                  ? t('N4 Unit 8 (L36–40)', 'N4 Unit 8 (L36–40)')
-                                  : att.scope === 'n4-unit9'
-                                    ? t('N4 Unit 9 (L41–45)', 'N4 Unit 9 (L41–45)')
-                                    : att.scope === 'n4-unit10'
-                                      ? t('N4 Unit 10 (L46–50)', 'N4 Unit 10 (L46–50)')
-                                      : att.scope === 'all-n4'
-                                        ? t('Toàn bộ 25 bài N4 (L26–50)', 'All 25 N4 (L26–50)')
-                                        : att.scope === 'all-available'
-                                          ? t('Tất cả 50 bài (N5+N4)', 'All 50 Lessons (N5+N4)')
-                                          : t('Đề toàn bộ N5 (25 bài)', 'All 25 N5')}
+                            : att.scope === 'n3-unit11'
+                              ? t('N3 Unit 11 (L51–55)', 'N3 Unit 11 (L51–55)')
+                              : att.scope === 'n3-unit12'
+                                ? t('N3 Unit 12 (L56–60)', 'N3 Unit 12 (L56–60)')
+                                : att.scope === 'n3-unit13'
+                                  ? t('N3 Unit 13 (L61–65)', 'N3 Unit 13 (L61–65)')
+                                  : att.scope === 'n3-unit14'
+                                    ? t('N3 Unit 14 (L66–70)', 'N3 Unit 14 (L66–70)')
+                                    : att.scope === 'n3-unit15'
+                                      ? t('N3 Unit 15 (L71–74)', 'N3 Unit 15 (L71–74)')
+                                      : att.scope === 'all-n3'
+                                        ? t('Toàn bộ 24 bài N3 (L51–74)', 'All 24 N3 (L51–74)')
+                                        : att.scope === 'n4-unit6'
+                                          ? t('N4 Unit 6 (L26–30)', 'N4 Unit 6 (L26–30)')
+                                          : att.scope === 'n4-unit7'
+                                            ? t('N4 Unit 7 (L31–35)', 'N4 Unit 7 (L31–35)')
+                                            : att.scope === 'n4-unit8'
+                                              ? t('N4 Unit 8 (L36–40)', 'N4 Unit 8 (L36–40)')
+                                              : att.scope === 'n4-unit9'
+                                                ? t('N4 Unit 9 (L41–45)', 'N4 Unit 9 (L41–45)')
+                                                : att.scope === 'n4-unit10'
+                                                  ? t('N4 Unit 10 (L46–50)', 'N4 Unit 10 (L46–50)')
+                                                  : att.scope === 'all-n4'
+                                                    ? t('Toàn bộ 25 bài N4 (L26–50)', 'All 25 N4 (L26–50)')
+                                                    : att.scope === 'all-available'
+                                                      ? t('Tất cả 74 bài (N5–N3)', 'All 74 Lessons (N5–N3)')
+                                                      : t('Đề toàn bộ N5 (25 bài)', 'All 25 N5')}
                         </span>
                       </div>
                       <div className="text-xs text-outline tabular-nums">
@@ -846,7 +869,7 @@ export function ExamCenterView() {
                 <div className="flex items-center gap-2">
                   <Award className="w-4 h-4 text-primary" />
                   <h2 className="font-serif text-base font-bold text-on-surface">
-                    {t('Máy sinh đề JLPT N5/N4 động', 'Dynamic JLPT Exam Generator')}
+                    {t('Máy sinh đề JLPT N5/N4/N3 động', 'Dynamic JLPT Exam Generator')}
                   </h2>
                 </div>
                 <span className="inline-flex items-center gap-1 font-mono text-xs font-bold text-primary tabular-nums">
@@ -890,6 +913,10 @@ export function ExamCenterView() {
                         label: t('Toàn bộ 25 bài N4', 'All 25 N4 (L26–50)'),
                       },
                       {
+                        id: 'all-n3',
+                        label: t('Toàn bộ 24 bài N3', 'All 24 N3 (L51–74)'),
+                      },
+                      {
                         id: 'n4-unit6',
                         label: t('N4 Unit 6 (L26–30)', 'N4 Unit 6 (L26–30)'),
                       },
@@ -910,8 +937,28 @@ export function ExamCenterView() {
                         label: t('N4 Unit 10 (L46–50)', 'N4 Unit 10 (L46–50)'),
                       },
                       {
+                        id: 'n3-unit11',
+                        label: t('N3 Unit 11 (L51–55)', 'N3 Unit 11 (L51–55)'),
+                      },
+                      {
+                        id: 'n3-unit12',
+                        label: t('N3 Unit 12 (L56–60)', 'N3 Unit 12 (L56–60)'),
+                      },
+                      {
+                        id: 'n3-unit13',
+                        label: t('N3 Unit 13 (L61–65)', 'N3 Unit 13 (L61–65)'),
+                      },
+                      {
+                        id: 'n3-unit14',
+                        label: t('N3 Unit 14 (L66–70)', 'N3 Unit 14 (L66–70)'),
+                      },
+                      {
+                        id: 'n3-unit15',
+                        label: t('N3 Unit 15 (L71–74)', 'N3 Unit 15 (L71–74)'),
+                      },
+                      {
                         id: 'all-available',
-                        label: t('Tất cả 50 bài (N5+N4)', 'All 50 (N5+N4)'),
+                        label: t('Tất cả 74 bài (N5–N3)', 'All 74 (N5–N3)'),
                       },
                       {
                         id: 'studied-only',

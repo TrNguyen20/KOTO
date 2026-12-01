@@ -58,7 +58,7 @@ export function LoginGateView() {
                     <span className="text-base font-normal text-outline">言登</span>
                   </div>
                   <div className="text-[10px] font-mono uppercase tracking-[0.16em] text-outline mt-1 font-semibold">
-                    Minna no Nihongo I &amp; II · N5–N4
+                    Minna I, II &amp; Chūkyū · N5–N3
                   </div>
                 </div>
               </div>
@@ -91,8 +91,8 @@ export function LoginGateView() {
               </h1>
               <p className="text-xs sm:text-sm text-on-surface-variant leading-relaxed">
                 {t(
-                  'Giáo trình 50 bài Minna xuyên suốt Từ vựng, Ngữ pháp, Kanji, Nghe & Shadowing, Đọc hiểu và Luyện tập tương tác.',
-                  'Complete 50-lesson curriculum index across Vocabulary, Grammar, Kanji, Listening & Shadowing, Reading, and Interactive Drills.'
+                  'Giáo trình 74 bài Minna (N5–N3) xuyên suốt Từ vựng, Ngữ pháp, Kanji, Nghe & Shadowing, Đọc hiểu và Luyện tập tương tác.',
+                  'Complete 74-lesson curriculum index (N5–N3) across Vocabulary, Grammar, Kanji, Listening & Shadowing, Reading, and Interactive Drills.'
                 )}
               </p>
             </div>
@@ -146,9 +146,9 @@ export function LoginGateView() {
           <div className="flex items-center justify-between pt-4 border-t border-on-surface/10 text-[11px] font-mono text-outline">
             <span className="inline-flex items-center gap-1.5">
               <Layers className="w-3.5 h-3.5 text-secondary" />
-              {t('50 Bài học · 6 Kỹ năng cốt lõi', '50 Lessons · 6 Core Skills')}
+              {t('74 Bài học · 6 Kỹ năng cốt lõi', '74 Lessons · 6 Core Skills')}
             </span>
-            <span>JLPT N5 / N4</span>
+            <span>JLPT N5 / N4 / N3</span>
           </div>
         </div>
 

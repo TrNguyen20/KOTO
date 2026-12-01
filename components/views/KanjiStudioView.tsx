@@ -94,7 +94,7 @@ export function KanjiStudioView() {
 
         <div className="flex flex-wrap gap-1.5 p-1 rounded-md bg-surface-container border border-on-surface/10">
           {[
-            { id: 'minna' as const, label: t('Bài Minna (L01–50)', 'Minna Lesson (L01–50)') },
+            { id: 'minna' as const, label: t('Bài Minna (L01–74)', 'Minna Lesson (L01–74)') },
             { id: 'dissection' as const, label: t('Phân tích nét', 'Dissection') },
             { id: 'strokes' as const, label: t('Tập viết nét', 'Stroke Sandbox') },
             { id: 'lexicon' as const, label: t('Từ ghép', 'Compounds') },
@@ -127,12 +127,12 @@ export function KanjiStudioView() {
           {meta.status === 'coming-soon' ? (
             <div className="bg-surface-container-lowest rounded-lg border border-secondary/30 p-8 text-center space-y-2">
               <div className="text-xs font-mono uppercase text-secondary font-bold">
-                {t('Giáo trình N4 · Chặng 2', 'Milestone 2 N4 Syllabus')}
+                {t('Giáo trình N5–N3 · 450 KanjiVG', 'Minna N5–N3 · 450 KanjiVG')}
               </div>
               <p className="text-sm text-on-surface-variant">
                 {t(
-                  `Toàn bộ 300+ chữ Kanji Minna N5 (Bài 01–25) và N4 (Bài 26–50) hiện đã sẵn sàng kèm nét vẽ KanjiVG cục bộ.`,
-                  `All 300+ Minna N5 (L01–25) and N4 (L26–50) Kanji decks are live with local KanjiVG stroke data.`
+                  `Toàn bộ 450 chữ Kanji Minna N5 (Bài 01–25), N4 (Bài 26–50) và N3 (Bài 51–74) hiện đã sẵn sàng kèm nét vẽ KanjiVG cục bộ.`,
+                  `All 450 Minna N5 (L01–25), N4 (L26–50), and N3 (L51–74) Kanji decks are live with local KanjiVG stroke data.`
                 )}
               </p>
             </div>

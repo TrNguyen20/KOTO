@@ -21,7 +21,17 @@ export function ServiceWorkerRegistrar() {
 
     const registerSw = async () => {
       try {
-        const reg = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
+        if ('caches' in window) {
+          const keys = await caches.keys();
+          await Promise.all(
+            keys.filter((k) => k.startsWith('koto-pwa-v1')).map((k) => caches.delete(k))
+          );
+        }
+        const reg = await navigator.serviceWorker.register('/sw.js', {
+          scope: '/',
+          updateViaCache: 'none',
+        });
+        void reg.update().catch(() => undefined);
         if (reg.waiting) {
           reg.waiting.postMessage({ type: 'SKIP_WAITING' });
         }
@@ -134,8 +144,8 @@ export function PWAInstallCard() {
       const count = await precacheOfflineLessons();
       showToast(
         t(
-          `Đã lưu trọn vẹn ${count}/${AVAILABLE_LESSONS_COUNT} bài Minna (N5 L01–25 & N4 L26–50) vào IndexedDB để học offline.`,
-          `Cached ${count}/${AVAILABLE_LESSONS_COUNT} Minna lessons (N5 L01–25 & N4 L26–50) in IndexedDB for offline study.`
+          `Đã lưu trọn vẹn ${count}/${AVAILABLE_LESSONS_COUNT} bài Minna (N5 L01–25, N4 L26–50 & N3 L51–74) vào IndexedDB để học offline.`,
+          `Cached ${count}/${AVAILABLE_LESSONS_COUNT} Minna lessons (N5 L01–25, N4 L26–50 & N3 L51–74) in IndexedDB for offline study.`
         )
       );
     } finally {
@@ -161,8 +171,8 @@ export function PWAInstallCard() {
 
       <p className="text-xs text-outline leading-relaxed">
         {t(
-          `Cài đặt KOTO lên màn hình chính và lưu sẵn ${AVAILABLE_LESSONS_COUNT} bài Minna (N5 Bài 01–25 & N4 Unit 6–10 Bài 26–50) vào IndexedDB để ôn thẻ SRS, đọc ngữ pháp, xem Kanji ngay cả khi không có Internet.`,
-          `Install KOTO to your home screen and keep all ${AVAILABLE_LESSONS_COUNT} Minna lessons (N5 L01–25 & N4 Units 6–10 L26–50) cached in IndexedDB for offline SRS reviews, grammar, and kanji study.`
+          `Cài đặt KOTO lên màn hình chính và lưu sẵn ${AVAILABLE_LESSONS_COUNT} bài Minna (N5 Bài 01–25, N4 Bài 26–50 & N3 Bài 51–74) vào IndexedDB để ôn thẻ SRS, đọc ngữ pháp, xem Kanji ngay cả khi không có Internet.`,
+          `Install KOTO to your home screen and keep all ${AVAILABLE_LESSONS_COUNT} Minna lessons (N5 L01–25, N4 L26–50 & N3 L51–74) cached in IndexedDB for offline SRS reviews, grammar, and kanji study.`
         )}
       </p>
 

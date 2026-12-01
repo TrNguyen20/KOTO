@@ -130,7 +130,7 @@ export async function getAllCachedLessonNumbersFromIdb(): Promise<number[]> {
   if (!Array.isArray(res)) return [];
   return res
     .map((k) => Number(k))
-    .filter((n) => Number.isFinite(n) && n >= 1 && n <= 50)
+    .filter((n) => Number.isFinite(n) && n >= 1 && n <= 74)
     .sort((a, b) => a - b);
 }
 

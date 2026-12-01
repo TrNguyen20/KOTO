@@ -53,13 +53,34 @@ export function LearningPathView() {
     () => completedLessons.filter((n) => n >= 26 && n <= 50).length,
     [completedLessons]
   );
+  const completedN3Count = useMemo(
+    () => completedLessons.filter((n) => n >= 51 && n <= 74).length,
+    [completedLessons]
+  );
+  const masteredN4Count = useMemo(
+    () =>
+      Object.entries(lessonStats).filter(([k, s]) => {
+        const num = Number(k);
+        return num >= 26 && num <= 50 && s.mastered;
+      }).length,
+    [lessonStats]
+  );
+  const masteredN3Count = useMemo(
+    () =>
+      Object.entries(lessonStats).filter(([k, s]) => {
+        const num = Number(k);
+        return num >= 51 && num <= 74 && s.mastered;
+      }).length,
+    [lessonStats]
+  );
   const n5ProgressPct = Math.round((completedN5Count / 25) * 100);
   const n4ProgressPct = Math.round((completedN4Count / 25) * 100);
+  const n3ProgressPct = Math.round((completedN3Count / 24) * 100);
 
   const selectedLevel =
     LEARNING_LEVELS.find((l) => l.id === activeJlpt) ?? LEARNING_LEVELS[0];
 
-  const isMinnaTrack = activeJlpt === 'N5' || activeJlpt === 'N4';
+  const isMinnaTrack = activeJlpt === 'N5' || activeJlpt === 'N4' || activeJlpt === 'N3';
 
   const unitsForLevel = useMemo(() => {
     if (!isMinnaTrack) return [];
@@ -102,14 +123,14 @@ export function LearningPathView() {
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-4">
           <div>
             <div className="text-[11px] font-mono uppercase tracking-[0.14em] text-outline">
-              {t('Minna no Nihongo I & II · Giáo trình 50 bài', 'Minna no Nihongo I & II · 50-Lesson Curriculum')}
+              {t('Minna no Nihongo I, II & Chūkyū · Giáo trình 74 bài', 'Minna no Nihongo I, II & Chūkyū · 74-Lesson Curriculum')}
             </div>
             <h1 className="font-serif text-3xl font-bold text-on-surface mt-1">
               {t('Lộ trình Chinh phục Tiếng Nhật', 'Structured Mastery Path')}
             </h1>
           </div>
           <span className="text-xs text-outline font-mono tabular-nums">
-            {t('N5 Đầy đủ (Bài 01–25) · N4 Đầy đủ (Bài 26–50)', 'N5 Full (L01–25) · N4 Full (L26–50)')}
+            {t('N5 (Bài 01–25) · N4 (Bài 26–50) · N3 (Bài 51–74)', 'N5 (L01–25) · N4 (L26–50) · N3 (L51–74)')}
           </span>
         </div>
 
@@ -117,19 +138,29 @@ export function LearningPathView() {
           {LEARNING_LEVELS.map((lvl) => {
             const isSelected = activeJlpt === lvl.id;
             const progressVal =
-              lvl.id === 'N5' ? n5ProgressPct : lvl.id === 'N4' ? n4ProgressPct : lvl.progress;
+              lvl.id === 'N5'
+                ? n5ProgressPct
+                : lvl.id === 'N4'
+                  ? n4ProgressPct
+                  : lvl.id === 'N3'
+                    ? n3ProgressPct
+                    : lvl.progress;
             const modulesDoneText =
               lvl.id === 'N5'
                 ? `${completedN5Count} / 25 ${t('Bài', 'Lessons')}`
                 : lvl.id === 'N4'
                   ? `${completedN4Count} / 25 ${t('Bài N4', 'N4 Lessons')}`
-                  : lvl.modulesDone;
+                  : lvl.id === 'N3'
+                    ? `${completedN3Count} / 24 ${t('Bài N3', 'N3 Lessons')}`
+                    : lvl.modulesDone;
             const remainingText =
               lvl.id === 'N5'
                 ? `${masteredN5Count} ${t('đạt chuẩn (≥70%)', 'mastered (≥70%)')}`
                 : lvl.id === 'N4'
-                  ? t('Unit 6–10 (L26–50) Đã mở', 'Units 6–10 (L26–50) Live')
-                  : lvl.remaining;
+                  ? `${masteredN4Count} ${t('đạt chuẩn · L26–50 Mở', 'mastered · L26–50 Live')}`
+                  : lvl.id === 'N3'
+                    ? `${masteredN3Count} ${t('đạt chuẩn · L51–74 Mở', 'mastered · L51–74 Live')}`
+                    : lvl.remaining;
 
             return (
               <button
@@ -142,7 +173,7 @@ export function LearningPathView() {
                 className={`text-left p-4 rounded-lg border transition-all cursor-pointer ${
                   isSelected
                     ? 'bg-surface-container-lowest border-primary'
-                    : lvl.status === 'locked' && lvl.id !== 'N4'
+                    : lvl.status === 'locked'
                       ? 'bg-surface-container-low/70 border-outline-variant/20 opacity-80 hover:opacity-100'
                       : 'bg-surface-container-lowest border-on-surface/10 hover:border-secondary/40'
                 }`}
@@ -155,7 +186,7 @@ export function LearningPathView() {
                   >
                     {lvl.id} · {lvl.kanjiNum}
                   </span>
-                  {lvl.status === 'locked' && lvl.id !== 'N4' ? (
+                  {lvl.status === 'locked' ? (
                     <Lock className="w-3.5 h-3.5 text-outline" />
                   ) : (
                     <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-xs bg-primary-fixed text-primary tabular-nums">
@@ -196,7 +227,9 @@ export function LearningPathView() {
                   ? t('Minna no Nihongo I (Bài 01–25)', 'Minna no Nihongo I (L01–25)')
                   : activeJlpt === 'N4'
                     ? t('Minna no Nihongo II (Bài 26–50)', 'Minna no Nihongo II (L26–50)')
-                    : selectedLevel.jpSub}
+                    : activeJlpt === 'N3'
+                      ? t('Minna no Nihongo Chūkyū I & II (Bài 51–74)', 'Minna no Nihongo Chūkyū I & II (L51–74)')
+                      : selectedLevel.jpSub}
               </span>
             </div>
             <h2 className="font-serif text-2xl font-bold text-on-surface">
@@ -216,13 +249,25 @@ export function LearningPathView() {
                       'Trọn bộ 25 bài N4 (Unit 6–10 · Bài 26–50) của Minna no Nihongo II đã mở đầy đủ 6 kỹ năng về thể khả năng, ý định, bị động, sai khiến và kính ngữ.',
                       'All 25 N4 lessons (Units 6–10 · L26–50) for Minna no Nihongo II are live across 6 skills covering potential, volitional, passive, causative, and keigo registers.'
                     )
-                  : selectedLevel.description}
+                  : activeJlpt === 'N3'
+                    ? t(
+                        'Trọn bộ 24 bài N3 Trung cấp (Unit 11–15 · Bài 51–74) của Minna no Nihongo Chūkyū I & II đã mở đầy đủ 6 kỹ năng kèm 144 KanjiVG, bài đọc hiểu, viết câu và luyện chia thể.',
+                        'All 24 N3 Chūkyū lessons (Units 11–15 · L51–74) are live across all 6 skills with 144 KanjiVG characters, graded reading, writing prompts, and Dojo drills.'
+                      )
+                    : selectedLevel.description}
             </p>
           </div>
           <div className="lg:col-span-5 grid grid-cols-5 gap-2 text-center">
             {[
               { label: t('Chương', 'Units'), val: isMinnaTrack ? '5' : selectedLevel.unitsCount },
-              { label: t('Bài học', 'Lessons'), val: isMinnaTrack ? '25' : selectedLevel.lessonsCount },
+              {
+                label: t('Bài học', 'Lessons'),
+                val: isMinnaTrack
+                  ? activeJlpt === 'N3'
+                    ? '24'
+                    : '25'
+                  : selectedLevel.lessonsCount,
+              },
               { label: t('Từ vựng', 'Vocab'), val: selectedLevel.vocabCount },
               { label: 'Kanji', val: selectedLevel.kanjiCount },
               { label: t('Mẫu câu', 'Patterns'), val: selectedLevel.patternsCount },
@@ -256,7 +301,9 @@ export function LearningPathView() {
                   : 'bg-surface-container-low text-on-surface-variant border-on-surface/10 hover:bg-surface-container'
               }`}
             >
-              {t('Tất cả 25 bài', 'All 25 Lessons')}
+              {activeJlpt === 'N3'
+                ? t('Tất cả 24 bài', 'All 24 Lessons')
+                : t('Tất cả 25 bài', 'All 25 Lessons')}
             </button>
             {MINNA_UNITS_META.filter((u) => u.jlpt === activeJlpt).map((u) => (
               <button
@@ -308,12 +355,38 @@ export function LearningPathView() {
                   <button
                     type="button"
                     onClick={() => {
-                      setActiveJlpt('N5');
+                      setActiveJlpt('N3');
                       setSelectedUnit('ALL');
                     }}
-                    className="px-3.5 py-2 rounded-md bg-primary text-on-primary text-xs font-semibold shrink-0 cursor-pointer whitespace-nowrap"
+                    className="px-3.5 py-2 rounded-md bg-tertiary text-on-tertiary text-xs font-semibold shrink-0 cursor-pointer whitespace-nowrap"
                   >
-                    {t('Chuyển sang N5 (Bài 01–25)', 'Switch to N5 (L01–25)')}
+                    {t('Mở tiếp N3 (Bài 51–74)', 'Explore N3 (L51–74)')}
+                  </button>
+                </div>
+              )}
+
+              {activeJlpt === 'N3' && (
+                <div className="p-4 rounded-lg bg-tertiary-fixed/25 border border-tertiary/25 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <div className="text-[11px] font-mono font-bold text-tertiary uppercase">
+                      {t('Trọn bộ N3 Minna Chūkyū · Bài 51–74 (Đã mở 100%)', 'Complete N3 Minna Chūkyū · Lessons 51–74 (100% Live)')}
+                    </div>
+                    <p className="text-xs text-on-surface mt-1 leading-relaxed">
+                      {t(
+                        'Toàn bộ 24 bài Trung cấp N3 (Unit 11–15 · Bài 51–74) đã mở khóa đầy đủ Từ vựng, Ngữ pháp, 144 KanjiVG, Nghe hiểu, Đọc hiểu, Viết câu và Thi thử N3.',
+                        'All 24 N3 Chūkyū lessons (Units 11–15 · L51–74) are unlocked across Vocab, Grammar, 144 KanjiVG strokes, Listening, Reading, Writing, and N3 Exams.'
+                      )}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveJlpt('N4');
+                      setSelectedUnit('ALL');
+                    }}
+                    className="px-3.5 py-2 rounded-md bg-secondary text-on-secondary text-xs font-semibold shrink-0 cursor-pointer whitespace-nowrap"
+                  >
+                    {t('Xem lại N4 (Bài 26–50)', 'Review N4 (L26–50)')}
                   </button>
                 </div>
               )}
@@ -562,7 +635,11 @@ export function LearningPathView() {
           <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-5 space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="font-serif text-lg font-bold text-on-surface">
-                {t('Tiến độ Minna N5', 'Minna N5 Progress')}
+                {activeMeta.jlpt === 'N3'
+                  ? t('Tiến độ Minna N3', 'Minna N3 Progress')
+                  : activeMeta.jlpt === 'N4'
+                    ? t('Tiến độ Minna N4', 'Minna N4 Progress')
+                    : t('Tiến độ Minna N5', 'Minna N5 Progress')}
               </h3>
               <Award className="w-4 h-4 text-primary" />
             </div>
@@ -572,24 +649,50 @@ export function LearningPathView() {
                 {t('Bài', 'L')}{String(activeMeta.lessonNumber).padStart(2, '0')} · {activeMeta.titleJp}
               </strong>
               .{' '}
-              {t(
-                'Hoàn thành cả 25 bài N5 để vững nền tảng Minna I trước khi lên N4.',
-                'Complete all 25 N5 lessons to build full Minna I mastery before N4.'
-              )}
+              {activeMeta.jlpt === 'N3'
+                ? t(
+                    'Chặng Trung cấp N3 gồm 24 bài (51–74) với 400 từ vựng và 144 chữ KanjiVG.',
+                    'The N3 Chūkyū track spans 24 lessons (51–74) with 400 words and 144 KanjiVG glyphs.'
+                  )
+                : activeMeta.jlpt === 'N4'
+                  ? t(
+                      'Chặng Sơ trung cấp N4 gồm 25 bài (26–50) trước khi bước vào Minna Trung cấp N3.',
+                      'The N4 track covers 25 lessons (26–50) bridging into Minna Chūkyū N3.'
+                    )
+                  : t(
+                      'Hoàn thành cả 25 bài N5 để vững nền tảng Minna I trước khi lên N4.',
+                      'Complete all 25 N5 lessons to build full Minna I mastery before N4.'
+                    )}
             </p>
             <div className="p-3 rounded-md bg-surface-container-low space-y-2 text-xs">
               <div className="flex justify-between">
                 <span className="text-outline">
-                  {t('Bài N5 đã hoàn thành', 'N5 Lessons Completed')}
+                  {activeMeta.jlpt === 'N3'
+                    ? t('Bài N3 đã hoàn thành', 'N3 Lessons Completed')
+                    : activeMeta.jlpt === 'N4'
+                      ? t('Bài N4 đã hoàn thành', 'N4 Lessons Completed')
+                      : t('Bài N5 đã hoàn thành', 'N5 Lessons Completed')}
                 </span>
                 <span className="font-mono font-bold text-primary tabular-nums">
-                  {completedN5Count} / 25 ({n5ProgressPct}%)
+                  {activeMeta.jlpt === 'N3'
+                    ? `${completedN3Count} / 24 (${n3ProgressPct}%)`
+                    : activeMeta.jlpt === 'N4'
+                      ? `${completedN4Count} / 25 (${n4ProgressPct}%)`
+                      : `${completedN5Count} / 25 (${n5ProgressPct}%)`}
                 </span>
               </div>
               <div className="w-full h-1.5 rounded-full bg-surface-container overflow-hidden">
                 <div
                   className="h-full bg-primary transition-all"
-                  style={{ width: `${n5ProgressPct}%` }}
+                  style={{
+                    width: `${
+                      activeMeta.jlpt === 'N3'
+                        ? n3ProgressPct
+                        : activeMeta.jlpt === 'N4'
+                          ? n4ProgressPct
+                          : n5ProgressPct
+                    }%`,
+                  }}
                 />
               </div>
             </div>

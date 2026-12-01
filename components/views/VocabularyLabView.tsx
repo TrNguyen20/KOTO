@@ -152,7 +152,7 @@ export function VocabularyLabView() {
                   : 'text-on-surface-variant border-transparent'
               }`}
             >
-              {t('Bài Minna (L01–50)', 'Minna Lesson (L01–50)')}
+              {t('Bài Minna (L01–74)', 'Minna Lesson (L01–74)')}
             </button>
             <button
               type="button"
@@ -237,12 +237,12 @@ export function VocabularyLabView() {
           {meta.status === 'coming-soon' ? (
             <div className="bg-surface-container-lowest rounded-lg border border-secondary/30 p-8 text-center space-y-2">
               <div className="text-xs font-mono uppercase text-secondary font-bold">
-                {t('Giáo trình N4 · Chặng 2', 'Milestone 2 N4 Syllabus')}
+                {t('Giáo trình N5–N3 · 74 bài', 'Minna N5–N3 Syllabus')}
               </div>
               <p className="text-sm text-on-surface-variant">
                 {t(
-                  `Toàn bộ từ vựng cho cả 50 bài Minna N5 (Bài 01–25) và N4 (Bài 26–50) hiện đã mở khóa đầy đủ.`,
-                  `Complete vocabulary packs for all 50 Minna lessons — N5 (L01–25) and N4 (L26–50) — are live now.`
+                  `Toàn bộ từ vựng cho cả 74 bài Minna N5 (Bài 01–25), N4 (Bài 26–50) và N3 (Bài 51–74) hiện đã mở khóa đầy đủ.`,
+                  `Complete vocabulary packs for all 74 Minna lessons — N5 (L01–25), N4 (L26–50), and N3 (L51–74) — are live now.`
                 )}
               </p>
             </div>

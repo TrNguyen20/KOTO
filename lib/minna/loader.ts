@@ -65,6 +65,26 @@ async function loadUnitLessons(unitNum: number): Promise<MinnaLessonPack[]> {
       const mod = await import('@/lib/minna/n4-unit10');
       return mod.N4_UNIT_10_LESSONS;
     }
+    case 11: {
+      const mod = await import('@/lib/minna/n3-unit11');
+      return mod.N3_UNIT_11_LESSONS;
+    }
+    case 12: {
+      const mod = await import('@/lib/minna/n3-unit12');
+      return mod.N3_UNIT_12_LESSONS;
+    }
+    case 13: {
+      const mod = await import('@/lib/minna/n3-unit13');
+      return mod.N3_UNIT_13_LESSONS;
+    }
+    case 14: {
+      const mod = await import('@/lib/minna/n3-unit14');
+      return mod.N3_UNIT_14_LESSONS;
+    }
+    case 15: {
+      const mod = await import('@/lib/minna/n3-unit15');
+      return mod.N3_UNIT_15_LESSONS;
+    }
     default:
       return [];
   }

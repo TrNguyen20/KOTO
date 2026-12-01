@@ -63,6 +63,12 @@ export interface ExamAttemptRecord {
     | 'n4-unit9'
     | 'n4-unit10'
     | 'all-n4'
+    | 'n3-unit11'
+    | 'n3-unit12'
+    | 'n3-unit13'
+    | 'n3-unit14'
+    | 'n3-unit15'
+    | 'all-n3'
     | 'all-available';
   correctCount: number;
   totalQuestions: number;

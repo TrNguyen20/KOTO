@@ -1093,7 +1093,7 @@ export function ReadingLibraryView() {
                   : 'text-on-surface-variant hover:text-on-surface'
               }`}
             >
-              {t('Bài Minna (L01–50)', 'Minna Lesson (L01–50)')}
+              {t('Bài Minna (L01–74)', 'Minna Lesson (L01–74)')}
             </button>
             <button
               type="button"
@@ -1152,16 +1152,16 @@ export function ReadingLibraryView() {
               </div>
               <p className="text-xs text-outline leading-relaxed">
                 {t(
-                  'Toàn bộ 50 bài đọc phân cấp N5 (Bài 01–25) và N4 (Bài 26–50) hiện đã mở khóa đầy đủ.',
-                  'All 50 graded reading passages across N5 (L01–25) and N4 (L26–50) are unlocked and ready for study.'
+                  'Toàn bộ 74 bài đọc phân cấp N5 (Bài 01–25), N4 (Bài 26–50) và N3 (Bài 51–74) hiện đã mở khóa đầy đủ.',
+                  'All 74 graded reading passages across N5 (L01–25), N4 (L26–50), and N3 (L51–74) are unlocked and ready for study.'
                 )}
               </p>
               <button
                 type="button"
-                onClick={() => setActiveLessonNumber(50)}
+                onClick={() => setActiveLessonNumber(74)}
                 className="px-4 py-2 rounded-md bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container cursor-pointer"
               >
-                {t('Mở Bài 50 (Tổng kết N4)', 'Open Lesson 50 (N4 Capstone)')}
+                {t('Mở Bài 74 (Tổng kết N3)', 'Open Lesson 74 (N3 Capstone)')}
               </button>
             </div>
           ) : loading || !pack ? (
@@ -1556,7 +1556,7 @@ export function WritingCompositionView() {
     deleteWritingSubmission,
   } = useKoto();
   const isVi = uiLocale === 'vi';
-  const clampedLesson = Math.max(1, Math.min(25, activeLessonNumber));
+  const clampedLesson = Math.max(1, Math.min(74, activeLessonNumber));
   const prompts = useMemo(
     () => getLessonWritingPrompts(clampedLesson),
     [clampedLesson]
@@ -1618,7 +1618,7 @@ export function WritingCompositionView() {
       }>(
         {
           action: 'writing_evaluate',
-          jlptLevel: 'N5',
+          jlptLevel: activePrompt.lesson <= 25 ? 'N5' : activePrompt.lesson <= 50 ? 'N4' : 'N3',
           lessonNumber: activePrompt.lesson,
           requiredGrammar: activePrompt.targetGrammar,
           uiLocale,
@@ -1668,8 +1668,8 @@ export function WritingCompositionView() {
       <div>
         <div className="text-[11px] font-mono uppercase tracking-[0.14em] text-outline">
           {t(
-            '作文添削スタジオ · Luyện viết câu bám sát ngữ pháp từng bài (L01–50)',
-            '作文添削スタジオ · Lesson-Anchored Grammar Composition (L01–50)'
+            '作文添削スタジオ · Luyện viết câu bám sát ngữ pháp từng bài (L01–74)',
+            '作文添削スタジオ · Lesson-Anchored Grammar Composition (L01–74)'
           )}
         </div>
         <h1 className="font-serif text-3xl font-bold text-on-surface mt-1">
@@ -1947,7 +1947,7 @@ export function WritingCompositionView() {
                   : 'text-on-surface-variant'
               }`}
             >
-              {t(`Tất cả N5 (${writingSubmissions.length})`, `All N5 (${writingSubmissions.length})`)}
+              {t(`Tất cả N5–N3 (${writingSubmissions.length})`, `All N5–N3 (${writingSubmissions.length})`)}
             </button>
           </div>
         </div>
@@ -2263,7 +2263,7 @@ export function SettingsView() {
               {t('Số bài đã hoàn thành', 'Lessons Completed')}
             </div>
             <div className="font-mono font-semibold text-on-surface mt-0.5 tabular-nums">
-              {userAccount?.completedLessonsCount ?? 0} / 25
+              {userAccount?.completedLessonsCount ?? 0} / 74
             </div>
           </div>
         </div>

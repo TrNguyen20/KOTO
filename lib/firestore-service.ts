@@ -65,7 +65,7 @@ function sanitizeLessonStatsMap(
   raw: unknown
 ): Record<string, LessonStatRecord> {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
-  const entries = Object.entries(raw as Record<string, unknown>).slice(0, 50);
+  const entries = Object.entries(raw as Record<string, unknown>).slice(0, 74);
   const out: Record<string, LessonStatRecord> = {};
   for (const [key, val] of entries) {
     if (!val || typeof val !== 'object') continue;
@@ -121,7 +121,7 @@ function sanitizeSrsCardForFirestore(uid: string, card: SrsCardRecord): Omit<Srs
     meaning: (card.meaning || '').slice(0, 500),
     jlpt: validJlpt.includes(card.jlpt) ? card.jlpt : 'N5',
     context: (card.context || '').slice(0, 500),
-    lesson: Math.max(0, Math.min(50, Math.round(card.lesson || 0))),
+    lesson: Math.max(0, Math.min(74, Math.round(card.lesson || 0))),
     kind: validKinds.includes(card.kind) ? card.kind : 'vocab',
     reps: Math.max(0, Math.min(10000, Math.round(card.reps || 0))),
     intervalDays: Math.max(0, Math.min(36500, Math.round(card.intervalDays || 0))),
@@ -315,8 +315,8 @@ export async function saveUserProgressToFirestore(
   const payload: Omit<UserProgressPayload, 'updatedAt'> = {
     uid,
     activeJlpt: progress.activeJlpt,
-    activeLessonNumber: Math.max(1, Math.min(50, progress.activeLessonNumber)),
-    completedLessons: progress.completedLessons.slice(0, 50),
+    activeLessonNumber: Math.max(1, Math.min(74, progress.activeLessonNumber)),
+    completedLessons: progress.completedLessons.slice(0, 74),
     srsQueue: progress.srsQueue.slice(0, 500),
     srsReviewedCount: Math.max(0, Math.min(100000, progress.srsReviewedCount)),
     srsMasteredCount: Math.max(0, Math.min(100000, progress.srsMasteredCount)),
@@ -577,7 +577,7 @@ export async function upsertUserSenseiSession(
     uid,
     scenarioId: (session.scenarioId || 'lesson-practice').slice(0, 64),
     scenarioTitle: (session.scenarioTitle || 'AI Sensei Session').slice(0, 180),
-    lessonNumber: Math.max(0, Math.min(50, Math.round(session.lessonNumber || 1))),
+    lessonNumber: Math.max(0, Math.min(74, Math.round(session.lessonNumber || 1))),
     uiLocale: session.uiLocale === 'en' ? 'en' : 'vi',
     registerPolicy: (session.registerPolicy || 'Tokyo Casual Polite').slice(0, 80),
     completedGoalIds: (session.completedGoalIds ?? [])
@@ -678,7 +678,7 @@ export async function saveUserWritingSubmission(
   const safePayload = {
     id: safeId,
     uid,
-    lessonNumber: Math.max(1, Math.min(50, Math.round(sub.lessonNumber || 1))),
+    lessonNumber: Math.max(1, Math.min(74, Math.round(sub.lessonNumber || 1))),
     promptId: String(sub.promptId || 'prompt').slice(0, 64),
     promptTitle: String(sub.promptTitle || 'Composition').slice(0, 180),
     submissionText: String(sub.submissionText || '').slice(0, 2000),
@@ -880,7 +880,7 @@ export async function saveAdminSheetConfig(
 function sanitizeCustomVocabList(list: CustomVocabOverride[]): CustomVocabOverride[] {
   return (list ?? []).slice(0, 300).map((item) => ({
     id: String(item.id || 'custom-v').slice(0, 80),
-    lesson: Math.max(1, Math.min(50, Math.round(Number(item.lesson) || 1))),
+    lesson: Math.max(1, Math.min(74, Math.round(Number(item.lesson) || 1))),
     word: String(item.word || '').slice(0, 120),
     reading: String(item.reading || '').slice(0, 160),
     romaji: String(item.romaji || '').slice(0, 160),
@@ -900,7 +900,7 @@ function sanitizeCustomDrillList(list: CustomDrillOverride[]): CustomDrillOverri
     const safeIdx = Math.max(0, Math.min(Math.max(0, options.length - 1), Math.round(Number(item.correctIdx) || 0)));
     return {
       id: String(item.id || 'custom-d').slice(0, 80),
-      lesson: Math.max(1, Math.min(50, Math.round(Number(item.lesson) || 1))),
+      lesson: Math.max(1, Math.min(74, Math.round(Number(item.lesson) || 1))),
       prompt: String(item.prompt || '').slice(0, 320),
       en: String(item.en || '').slice(0, 320),
       options,

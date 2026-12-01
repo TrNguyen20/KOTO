@@ -4,7 +4,7 @@ export type MinnaLessonStatus = 'available' | 'coming-soon';
 
 export interface MinnaUnitMeta {
   unitNumber: number;
-  jlpt: 'N5' | 'N4';
+  jlpt: 'N5' | 'N4' | 'N3';
   titleJp: string;
   titleEn: string;
   titleVi: string;
@@ -14,7 +14,7 @@ export interface MinnaUnitMeta {
 
 export interface MinnaLessonMeta {
   lessonNumber: number;
-  jlpt: 'N5' | 'N4';
+  jlpt: 'N5' | 'N4' | 'N3';
   unitNumber: number;
   titleJp: string;
   titleEn: string;

@@ -501,8 +501,8 @@ export function AdminSheetsView() {
         setConfirmModal(null);
         showToast(
           tr(
-            'Đã sao lưu trọn vẹn 13 tab N5 lên Google Sheets!',
-            'All 13 KOTO N5 tabs pushed to Google Sheets!'
+            'Đã sao lưu trọn vẹn 13 tab (74 bài N5–N3) lên Google Sheets!',
+            'All 13 KOTO tabs (74 N5–N3 lessons) pushed to Google Sheets!'
           )
         );
       } catch (err) {
@@ -739,7 +739,7 @@ export function AdminSheetsView() {
           <div className="flex items-center gap-2">
             <BookMarked className="w-4 h-4 text-primary shrink-0" />
             <span className="font-semibold text-on-surface">
-              {tr('Bản ghi Tùy chỉnh Chương trình N5 (Firestore Override):', 'Active N5 Curriculum Overrides (Firestore):')}
+              {tr('Bản ghi Tùy chỉnh Chương trình (Firestore Override):', 'Active Curriculum Overrides (Firestore):')}
             </span>
           </div>
           <span className="font-mono text-[11px] text-on-surface-variant tabular-nums">
@@ -980,12 +980,12 @@ export function AdminSheetsView() {
               {tr('TB bài đạt chuẩn', 'Avg Mastered Lessons')}
             </div>
             <div className="text-lg font-mono font-bold text-on-surface tabular-nums mt-0.5">
-              {classTotals.avgMastered} / 25
+              {classTotals.avgMastered} / 74
             </div>
           </div>
           <div className="p-3 rounded-md bg-surface-container-low border border-on-surface/8">
             <div className="text-[10px] font-mono uppercase text-outline">
-              {tr('TB 4 trụ cột N5', 'Avg 4-Pillar Score')}
+              {tr('TB 4 trụ cột N5–N3', 'Avg 4-Pillar Score')}
             </div>
             <div className="text-lg font-mono font-bold text-primary tabular-nums mt-0.5">
               {classTotals.avg4Pillar}%
@@ -1016,7 +1016,7 @@ export function AdminSheetsView() {
                 <th className="py-2 pr-3">{tr('Học viên', 'Learner')}</th>
                 <th className="py-2 pr-3 text-right">{tr('Đạt chuẩn', 'Mastered')}</th>
                 <th className="py-2 pr-3 text-right">{tr('TB 4 Trụ cột', 'Avg 4-Pillar')}</th>
-                <th className="py-2 pr-3 text-right">{tr('Thi JLPT N5', 'Best / Avg Exam')}</th>
+                <th className="py-2 pr-3 text-right">{tr('Thi JLPT', 'Best / Avg Exam')}</th>
                 <th className="py-2 pr-3 text-right">{tr('SRS Thuộc / Hạn', 'SRS Mastered / Due')}</th>
                 <th className="py-2 pr-3 text-right">{tr('Sensei AI', 'Sensei Avg')}</th>
                 <th className="py-2 text-right">{tr('Phút tuần / Chuỗi', 'Week Min / Streak')}</th>
@@ -1030,7 +1030,7 @@ export function AdminSheetsView() {
                     <div className="text-[10px] font-mono text-outline">{row.email}</div>
                   </td>
                   <td className="py-2.5 pr-3 text-right font-mono tabular-nums">
-                    {row.masteredLessonsCount}/25 · L{String(row.activeLessonNumber).padStart(2, '0')}
+                    {row.masteredLessonsCount}/74 · L{String(row.activeLessonNumber).padStart(2, '0')}
                   </td>
                   <td className="py-2.5 pr-3 text-right font-mono font-semibold text-primary tabular-nums">
                     {row.avg4PillarPct}%
@@ -1165,7 +1165,7 @@ export function AdminSheetsView() {
                       </span>
                     </td>
                     <td className="py-2.5 pr-3 text-right font-mono tabular-nums">
-                      {row.account.completedLessonsCount} / 25
+                      {row.account.completedLessonsCount} / 74
                     </td>
                     <td className="py-2.5 pr-3 text-right font-mono tabular-nums">
                       L{String(row.account.activeLessonNumber).padStart(2, '0')}

@@ -271,7 +271,7 @@
     },
     "ExamAttempt": {
       "title": "ExamAttempt",
-      "description": "Recorded dynamic JLPT N5 mock exam or 5-minute sprint attempt with topic breakdown and missed question IDs.",
+      "description": "Recorded dynamic JLPT N5, N4, or N3 mock exam or 5-minute sprint attempt with topic breakdown and missed question IDs.",
       "type": "object",
       "properties": {
         "id": {
@@ -296,7 +296,7 @@
         },
         "scope": {
           "type": "string",
-          "enum": ["all-n5", "studied-only", "n4-unit6", "n4-unit7", "n4-unit8", "n4-unit9", "n4-unit10", "all-n4", "all-available"]
+          "enum": ["all-n5", "studied-only", "n4-unit6", "n4-unit7", "n4-unit8", "n4-unit9", "n4-unit10", "all-n4", "n3-unit11", "n3-unit12", "n3-unit13", "n3-unit14", "n3-unit15", "all-n3", "all-available"]
         },
         "correctCount": {
           "type": "number"

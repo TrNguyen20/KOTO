@@ -101,12 +101,22 @@ export function DashboardView() {
   const shortName = displayName.split(' ')[0] || displayName;
   const activeMeta = getLessonMeta(activeLessonNumber);
   const lessonCode = String(activeLessonNumber).padStart(2, '0');
-  const completedN5Count = completedLessons.filter((n) => n >= 1 && n <= 25).length;
-  const masteredN5Count = Object.entries(lessonStats).filter(([k, s]) => {
+  const completedTrackCount = completedLessons.filter((n) =>
+    activeMeta.jlpt === 'N3'
+      ? n >= 51 && n <= 74
+      : activeMeta.jlpt === 'N4'
+        ? n >= 26 && n <= 50
+        : n >= 1 && n <= 25
+  ).length;
+  const totalTrackCount = activeMeta.jlpt === 'N3' ? 24 : 25;
+  const masteredTrackCount = Object.entries(lessonStats).filter(([k, s]) => {
     const num = Number(k);
-    return num >= 1 && num <= 25 && s.mastered;
+    if (!s.mastered) return false;
+    if (activeMeta.jlpt === 'N3') return num >= 51 && num <= 74;
+    if (activeMeta.jlpt === 'N4') return num >= 26 && num <= 50;
+    return num >= 1 && num <= 25;
   }).length;
-  const n5MasteryPct = Math.round((completedN5Count / 25) * 100);
+  const trackMasteryPct = Math.round((completedTrackCount / totalTrackCount) * 100);
   const doneCount = studyTasks.filter((task) => task.done).length;
   const hasSavedLessonDraft = Object.values(lessonDraft).some((arr) =>
     arr.some((tileId) => tileId !== null)
@@ -189,7 +199,7 @@ export function DashboardView() {
           <div className="lg:col-span-8 space-y-4">
             <div className="flex flex-wrap items-center gap-2.5 text-xs">
               <span className="px-2.5 py-0.5 rounded-sm bg-primary-fixed text-primary font-semibold font-mono border border-primary/20">
-                {t('BÀI HỌC ĐANG CHỌN', 'ACTIVE MODULE')} · MINNA {activeMeta.jlpt === 'N5' ? 'I' : 'II'} ·{' '}
+                {t('BÀI HỌC ĐANG CHỌN', 'ACTIVE MODULE')} · MINNA {activeMeta.jlpt === 'N5' ? 'I' : activeMeta.jlpt === 'N4' ? 'II' : 'CHŪKYŪ'} ·{' '}
                 {t('CHƯƠNG', 'UNIT')} {String(activeMeta.unitNumber).padStart(2, '0')}
               </span>
               {hasSavedLessonDraft && (
@@ -245,19 +255,23 @@ export function DashboardView() {
             <div className="w-full max-w-[260px] rounded-lg bg-surface-container-low p-5 border border-on-surface/10 flex items-center justify-between gap-4">
               <div>
                 <div className="text-[11px] font-mono uppercase tracking-wider text-outline">
-                  {t('Tiến độ giáo trình N5', 'N5 Syllabus Mastery')}
+                  {t(`Tiến độ giáo trình ${activeMeta.jlpt}`, `${activeMeta.jlpt} Syllabus Mastery`)}
                 </div>
                 <div className="font-serif text-3xl font-bold text-on-surface mt-1 tabular-nums">
-                  {n5MasteryPct}%
+                  {trackMasteryPct}%
                 </div>
                 <div className="text-xs text-tertiary font-medium mt-1 tabular-nums">
-                  {completedN5Count}/25 {t('xong', 'done')} · {masteredN5Count}{' '}
+                  {completedTrackCount}/{totalTrackCount} {t('xong', 'done')} · {masteredTrackCount}{' '}
                   {t('đạt chuẩn', 'mastered')}
                 </div>
               </div>
               <div className="w-16 h-16 rounded-xs border-2 border-primary/80 flex flex-col items-center justify-center text-primary font-serif rotate-[-4deg] bg-surface-container-lowest shrink-0">
-                <span className="text-lg font-bold leading-none">基礎</span>
-                <span className="text-lg font-bold leading-none mt-0.5">初級</span>
+                <span className="text-lg font-bold leading-none">
+                  {activeMeta.jlpt === 'N3' ? '応用' : '基礎'}
+                </span>
+                <span className="text-lg font-bold leading-none mt-0.5">
+                  {activeMeta.jlpt === 'N3' ? '中級' : '初級'}
+                </span>
               </div>
             </div>
           </div>
@@ -350,7 +364,7 @@ export function DashboardView() {
             onClick={() => setRoute('learning-path')}
             className="mt-4 w-full py-2 rounded-md bg-surface-container-low hover:bg-surface-container text-xs font-semibold text-on-surface transition-colors cursor-pointer"
           >
-            {t('Mở toàn bộ lộ trình 50 bài →', 'Open Full Curriculum Blueprint →')}
+            {t('Mở toàn bộ lộ trình 74 bài →', 'Open Full Curriculum Blueprint →')}
           </button>
         </div>
 
@@ -623,7 +637,7 @@ export function DashboardView() {
                   {t('Xưởng Ngữ pháp', 'Grammar Studio')}
                 </span>
                 <span className="text-[11px] font-mono text-outline tabular-nums">
-                  {completedN5Count} / 25 {t('Bài', 'Units')}
+                  {completedLessons.length} / 74 {t('Bài', 'Units')}
                 </span>
               </div>
               <div className="font-serif text-xl font-bold text-on-surface">
@@ -631,8 +645,8 @@ export function DashboardView() {
               </div>
               <p className="text-xs text-on-surface-variant mt-1">
                 {t(
-                  'Đối chiếu tọa độ điểm đến vs. địa điểm diễn ra hành động qua 125 mẫu N5.',
-                  'Destination coordinate vs. active staging venue in motion clauses.'
+                  'Đối chiếu ngữ pháp & Dojo chia thể xuyên suốt 74 bài N5–N3.',
+                  'Contrastive grammar & Conjugation Dojo across all 74 N5–N3 lessons.'
                 )}
               </p>
             </div>
@@ -720,7 +734,7 @@ export function DashboardView() {
                   {t('Thư viện Đọc hiểu', 'Reading & Library')}
                 </span>
                 <span className="text-[11px] font-mono text-outline">
-                  {t('25 Bài đọc', 'Graded Readers')}
+                  {t('74 Bài đọc', '74 Readers')}
                 </span>
               </div>
               <div className="text-sm font-semibold text-on-surface">

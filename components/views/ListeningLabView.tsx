@@ -153,7 +153,7 @@ export function ListeningLabView() {
                   : 'text-on-surface-variant border-transparent'
               }`}
             >
-              {t('Bài Minna (L01–50)', 'Minna Lesson (L01–50)')}
+              {t('Bài Minna (L01–74)', 'Minna Lesson (L01–74)')}
             </button>
             <button
               type="button"
@@ -206,12 +206,12 @@ export function ListeningLabView() {
       {source === 'minna' && meta.status === 'coming-soon' ? (
         <div className="bg-surface-container-lowest rounded-lg border border-secondary/30 p-8 text-center space-y-2">
           <div className="text-xs font-mono uppercase text-secondary font-bold">
-            {t('Âm thanh N4 · Chặng 2', 'Milestone 2 N4 Audio')}
+            {t('Âm thanh N5–N3 · 74 Bài', 'Minna N5–N3 Audio · 74 Lessons')}
           </div>
           <p className="text-sm text-on-surface-variant">
             {t(
-              `Toàn bộ 50 bài Minna no Nihongo (N5 Bài 01–25 & N4 Bài 26–50) hiện đã có đầy đủ hội thoại nghe hiểu và âm vị cao độ.`,
-              `All 50 Minna no Nihongo lessons (N5 L01–25 & N4 L26–50) are live with listening dialogues and pitch moras.`
+              `Toàn bộ 74 bài Minna no Nihongo (N5 Bài 01–25, N4 Bài 26–50 & N3 Bài 51–74) hiện đã có đầy đủ hội thoại nghe hiểu và âm vị cao độ.`,
+              `All 74 Minna no Nihongo lessons (N5 L01–25, N4 L26–50 & N3 L51–74) are live with listening dialogues and pitch moras.`
             )}
           </p>
         </div>

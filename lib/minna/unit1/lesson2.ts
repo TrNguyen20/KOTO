@@ -213,10 +213,10 @@ export const LESSON_2: MinnaLessonPack = {
       pitchType: 'Atamadaka [1]',
       pitchMarker: '[カ]ード',
       example: {
-        segments: [{ text: 'これはテレホンカードですか。' }],
-        romaji: 'Kore wa terehon kaado desu ka.',
-        en: 'Is this a telephone card?',
-        vi: 'Đây có phải là thẻ điện thoại không?',
+        segments: [{ text: 'これはICカードですか。' }],
+        romaji: 'Kore wa IC kaado desu ka.',
+        en: 'Is this an IC card?',
+        vi: 'Đây có phải là thẻ IC không?',
       },
     },
     {
@@ -706,14 +706,14 @@ export const LESSON_2: MinnaLessonPack = {
       examples: [
         {
           segments: [
-            { text: 'それはテレホンカードですか。—いいえ、' },
+            { text: 'それはICカードですか。—いいえ、' },
             { text: '違', rt: 'ちが' },
             { text: 'います。名刺です。' },
           ],
-          plainText: 'それはテレホンカードですか。—いいえ、違います。名刺です。',
-          romaji: 'Sore wa terehon kaado desu ka. — Iie, chigaimasu. Meishi desu.',
-          en: 'Is that a phone card? — No, it isn’t. It’s a business card.',
-          vi: 'Cái đó là thẻ điện thoại phải không? — Không phải. Là danh thiếp.',
+          plainText: 'それはICカードですか。—いいえ、違います。名刺です。',
+          romaji: 'Sore wa IC kaado desu ka. — Iie, chigaimasu. Meishi desu.',
+          en: 'Is that an IC card? — No, it isn’t. It’s a business card.',
+          vi: 'Cái đó là thẻ IC phải không? — Không phải. Là danh thiếp.',
         },
       ],
       trap: {
@@ -846,9 +846,9 @@ export const LESSON_2: MinnaLessonPack = {
       quiz: [
         {
           id: 'l02-q5',
-          promptBefore: 'A (holding a card): これはテレホンカードですか。 B: いいえ、（　）は名刺です。',
+          promptBefore: 'A (holding a card): これはICカードですか。 B: いいえ、（　）は名刺です。',
           promptAfter: '',
-          en: 'A (holding a card): Is this a phone card? B: No, that is a business card.',
+          en: 'A (holding a card): Is this an IC card? B: No, that is a business card.',
           correctKey: 'それ',
           options: [
             { key: 'それ', label: 'それ', sub: 'Near listener A' },

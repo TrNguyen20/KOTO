@@ -243,17 +243,17 @@ export function InteractiveLessonView() {
           </div>
           <p className="text-xs text-outline leading-relaxed max-w-2xl">
             {t(
-              'Toàn bộ 25 bài N5 (Bài 01–25) và 25 bài N4 (Unit 6–10 · Bài 26–50) đã hoạt động đầy đủ 6 kỹ năng.',
-              'All 25 N5 lessons (L01–25) and all 25 N4 lessons (Units 6–10 · L26–50) are live across all 6 skills.'
+              'Toàn bộ 74 bài Minna (25 bài N5 · 25 bài N4 · 24 bài N3 Trung cấp) đã hoạt động đầy đủ 6 kỹ năng.',
+              'All 74 Minna lessons (25 N5 · 25 N4 · 24 N3 Chūkyū) are live across all 6 skills.'
             )}
           </p>
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              onClick={() => setActiveLessonNumber(50)}
+              onClick={() => setActiveLessonNumber(74)}
               className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-secondary text-on-secondary text-xs font-semibold cursor-pointer"
             >
-              <span>{t('Mở Bài 50 (Tổng kết N4)', 'Open N4 Capstone Lesson 50')}</span>
+              <span>{t('Mở Bài 74 (Tổng kết N3)', 'Open N3 Capstone Lesson 74')}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
             <button

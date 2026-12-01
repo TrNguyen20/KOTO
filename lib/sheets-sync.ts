@@ -75,13 +75,25 @@ export function extractSpreadsheetId(rawInput: string): string | null {
   return null;
 }
 
+async function safeReadJson<T = Record<string, unknown>>(res: Response): Promise<T> {
+  const text = await res.text();
+  if (!text) return {} as T;
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    return {
+      error: `Unexpected non-JSON response (HTTP ${res.status}).`,
+    } as T;
+  }
+}
+
 export async function listDriveSpreadsheets(
   accessToken: string
 ): Promise<{ id: string; name: string; webViewLink?: string; modifiedTime?: string }[]> {
   const res = await fetch('/api/drive', {
     headers: { Authorization: `Bearer ${accessToken}` },
   });
-  const data = await res.json();
+  const data = await safeReadJson<{ files?: { id: string; name: string; webViewLink?: string; modifiedTime?: string }[]; error?: string }>(res);
   if (!res.ok) {
     throw new Error(data.error || 'Failed to list Google Drive spreadsheets.');
   }
@@ -98,7 +110,13 @@ export async function inspectSpreadsheet(
       headers: { Authorization: `Bearer ${accessToken}` },
     }
   );
-  const data = await res.json();
+  const data = await safeReadJson<{
+    error?: string;
+    spreadsheetId?: string;
+    spreadsheetUrl?: string;
+    properties?: { title?: string };
+    sheets?: { properties?: { title?: string } }[];
+  }>(res);
   if (!res.ok) {
     throw new Error(data.error || 'Unable to inspect Google Sheet.');
   }
@@ -135,7 +153,12 @@ export async function createMasterSpreadsheet(
       tabTitles: [...KOTO_SHEET_TABS],
     }),
   });
-  const data = await res.json();
+  const data = await safeReadJson<{
+    error?: string;
+    spreadsheetId?: string;
+    spreadsheetUrl?: string;
+    properties?: { title?: string };
+  }>(res);
   if (!res.ok) {
     throw new Error(data.error || 'Unable to create Google Sheet.');
   }
@@ -168,7 +191,7 @@ export async function ensureKotoTabs(
       tabTitles: missingTabs,
     }),
   });
-  const data = await res.json();
+  const data = await safeReadJson<{ error?: string }>(res);
   if (!res.ok) {
     throw new Error(data.error || 'Unable to create missing KOTO sheet tabs.');
   }
@@ -691,7 +714,7 @@ export async function pushAllToGoogleSheets(
     }),
   });
   if (!clearRes.ok) {
-    const err = await clearRes.json();
+    const err = await safeReadJson<{ error?: string }>(clearRes);
     throw new Error(err.error || 'Failed to clear existing Google Sheet tabs.');
   }
 
@@ -709,7 +732,7 @@ export async function pushAllToGoogleSheets(
       valueRanges: writeData,
     }),
   });
-  const writeJson = await writeRes.json();
+  const writeJson = await safeReadJson<{ error?: string }>(writeRes);
   if (!writeRes.ok) {
     throw new Error(writeJson.error || 'Failed to push rows to Google Sheets.');
   }
@@ -751,7 +774,7 @@ export async function pullUsersFromGoogleSheets(
   const res = await fetch(`/api/sheets?${params.toString()}`, {
     headers: { Authorization: `Bearer ${accessToken}` },
   });
-  const data = await res.json();
+  const data = await safeReadJson<{ error?: string; valueRanges?: { values?: string[][] }[] }>(res);
   if (!res.ok) {
     throw new Error(data.error || 'Failed to read Users tab from Google Sheets.');
   }
@@ -837,7 +860,7 @@ export async function pullCurriculumFromGoogleSheets(
   const res = await fetch(`/api/sheets?${params.toString()}`, {
     headers: { Authorization: `Bearer ${accessToken}` },
   });
-  const data = await res.json();
+  const data = await safeReadJson<{ error?: string; valueRanges?: { values?: string[][] }[] }>(res);
   if (!res.ok) {
     throw new Error(data.error || 'Failed to read Vocab_Bank / Drills_Bank from Google Sheets.');
   }
@@ -897,7 +920,7 @@ export async function pullCurriculumFromGoogleSheets(
         const id = String(row[idIdx] ?? '').trim();
         const lesson = Number(row[lessonIdx]);
         const word = String(row[wordIdx] ?? '').trim();
-        if (!id || !word || !Number.isFinite(lesson) || lesson < 1 || lesson > 50) continue;
+        if (!id || !word || !Number.isFinite(lesson) || lesson < 1 || lesson > 74) continue;
 
         const candidate: CustomVocabOverride = {
           id,
@@ -957,7 +980,7 @@ export async function pullCurriculumFromGoogleSheets(
         const lesson = Number(row[lessonIdx]);
         const prompt = String(row[promptIdx] ?? '').trim();
         const options = parseOptionsCell(String(row[optIdx] ?? ''));
-        if (!id || !prompt || options.length < 2 || !Number.isFinite(lesson) || lesson < 1 || lesson > 50) {
+        if (!id || !prompt || options.length < 2 || !Number.isFinite(lesson) || lesson < 1 || lesson > 74) {
           continue;
         }
         const rawCorrect = corrIdx !== -1 ? Number(row[corrIdx]) : 0;
@@ -1017,7 +1040,7 @@ export async function pullLearnerAnalyticsFromGoogleSheets(
   const res = await fetch(`/api/sheets?${params.toString()}`, {
     headers: { Authorization: `Bearer ${accessToken}` },
   });
-  const data = await res.json();
+  const data = await safeReadJson<{ error?: string; valueRanges?: { values?: string[][] }[] }>(res);
   if (!res.ok) {
     throw new Error(data.error || 'Failed to read Learner_Analytics tab from Google Sheets.');
   }

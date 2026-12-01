@@ -1092,14 +1092,14 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
   }, [commandOpen, route, lastAudioText, speakJapanese, userAccount?.status]);
 
   const setActiveLessonNumber = useCallback((lessonNumber: number) => {
-    const clamped = Math.max(1, Math.min(50, lessonNumber));
+    const clamped = Math.max(1, Math.min(74, lessonNumber));
     setActiveLessonNumberState(clamped);
-    setActiveJlpt(clamped <= 25 ? 'N5' : 'N4');
+    setActiveJlpt(clamped <= 25 ? 'N5' : clamped <= 50 ? 'N4' : 'N3');
   }, []);
 
   const openVocab = useCallback(
     (id: string, lessonNumber?: number) => {
-      if (typeof lessonNumber === 'number' && lessonNumber >= 1 && lessonNumber <= 50) {
+      if (typeof lessonNumber === 'number' && lessonNumber >= 1 && lessonNumber <= 74) {
         setActiveLessonNumber(lessonNumber);
       }
       setSelectedVocabId(id);
@@ -1110,7 +1110,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
 
   const openKanji = useCallback(
     (char: string, lessonNumber?: number) => {
-      if (typeof lessonNumber === 'number' && lessonNumber >= 1 && lessonNumber <= 50) {
+      if (typeof lessonNumber === 'number' && lessonNumber >= 1 && lessonNumber <= 74) {
         setActiveLessonNumber(lessonNumber);
       }
       setSelectedKanjiChar(char);
@@ -1121,7 +1121,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
 
   const openGrammar = useCallback(
     (id: string, lessonNumber?: number) => {
-      if (typeof lessonNumber === 'number' && lessonNumber >= 1 && lessonNumber <= 50) {
+      if (typeof lessonNumber === 'number' && lessonNumber >= 1 && lessonNumber <= 74) {
         setActiveLessonNumber(lessonNumber);
       }
       setSelectedGrammarId(id);
@@ -1333,7 +1333,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
           front: v.word,
           reading: v.reading,
           meaning: `${v.meaningEn} · ${v.meaningVi}`,
-          jlpt: (lessonNumber <= 25 ? 'N5' : 'N4') as JlptLevel,
+          jlpt: (lessonNumber <= 25 ? 'N5' : lessonNumber <= 50 ? 'N4' : 'N3') as JlptLevel,
           context: v.example.romaji,
           lesson: lessonNumber,
           kind: 'vocab',

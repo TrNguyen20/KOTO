@@ -66,7 +66,7 @@ export function LessonSwitcherBar({
             <button
               type="button"
               onClick={() => {
-                if (activeLessonNumber <= 25) setActiveLessonNumber(26);
+                if (activeLessonNumber <= 25 || activeLessonNumber > 50) setActiveLessonNumber(26);
               }}
               className={`px-2.5 py-1 rounded-xs text-[11px] font-mono font-bold transition-colors cursor-pointer whitespace-nowrap ${
                 meta.jlpt === 'N4'
@@ -75,6 +75,19 @@ export function LessonSwitcherBar({
               }`}
             >
               {t('N4 (Bài 26–50)', 'N4 (L26–50)')}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (activeLessonNumber <= 50) setActiveLessonNumber(51);
+              }}
+              className={`px-2.5 py-1 rounded-xs text-[11px] font-mono font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                meta.jlpt === 'N3'
+                  ? 'bg-tertiary text-on-tertiary'
+                  : 'text-on-surface-variant hover:text-on-surface'
+              }`}
+            >
+              {t('N3 (Bài 51–74)', 'N3 (L51–74)')}
             </button>
           </div>
 
@@ -106,8 +119,8 @@ export function LessonSwitcherBar({
 
             <button
               type="button"
-              onClick={() => setActiveLessonNumber(Math.min(50, activeLessonNumber + 1))}
-              disabled={activeLessonNumber >= 50}
+              onClick={() => setActiveLessonNumber(Math.min(74, activeLessonNumber + 1))}
+              disabled={activeLessonNumber >= 74}
               aria-label={t('Bài tiếp theo', 'Next Lesson')}
               className="p-1.5 rounded-md border border-on-surface/12 bg-surface-container-low hover:bg-surface-container disabled:opacity-40 cursor-pointer"
             >
@@ -119,11 +132,13 @@ export function LessonSwitcherBar({
         {/* Lesson Status & Complete Toggle */}
         <div className="flex flex-wrap items-center justify-between lg:justify-end gap-2.5">
           <div className="text-xs text-outline font-mono tabular-nums">
-            Minna {meta.jlpt === 'N5' ? 'I' : 'II'} · {t('Chương', 'Unit')} {String(meta.unitNumber).padStart(2, '0')} ·{' '}
+            Minna {meta.jlpt === 'N5' ? 'I' : meta.jlpt === 'N4' ? 'II' : 'Chūkyū'} · {t('Chương', 'Unit')} {String(meta.unitNumber).padStart(2, '0')} ·{' '}
             <span className="text-on-surface font-semibold">
-              {meta.jlpt === 'N4'
-                ? `${completedLessons.filter((n) => n >= 26 && n <= 50).length}/25 N4`
-                : `${completedLessons.filter((n) => n >= 1 && n <= 25).length}/25 N5`}
+              {meta.jlpt === 'N3'
+                ? `${completedLessons.filter((n) => n >= 51 && n <= 74).length}/24 N3`
+                : meta.jlpt === 'N4'
+                  ? `${completedLessons.filter((n) => n >= 26 && n <= 50).length}/25 N4`
+                  : `${completedLessons.filter((n) => n >= 1 && n <= 25).length}/25 N5`}
             </span>
           </div>
 
