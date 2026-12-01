@@ -153,7 +153,7 @@ export function ListeningLabView() {
                   : 'text-on-surface-variant border-transparent'
               }`}
             >
-              {t('Bài Minna (L01–35)', 'Minna Lesson (L01–35)')}
+              {t('Bài Minna (L01–50)', 'Minna Lesson (L01–50)')}
             </button>
             <button
               type="button"
@@ -210,8 +210,8 @@ export function ListeningLabView() {
           </div>
           <p className="text-sm text-on-surface-variant">
             {t(
-              `Bản nghe cho Bài ${meta.lessonNumber} (N4) dự kiến ra mắt ở các đợt N4 tiếp theo (Unit 8–10). Hiện Bài 01–25 (N5) và Bài 26–35 (N4 Unit 6–7) đã có đầy đủ hội thoại nghe hiểu.`,
-              `Listening tracks for N4 Lesson ${meta.lessonNumber} are scheduled in upcoming N4 units (Units 8–10). Lessons 01–25 (N5) and 26–35 (N4 Units 6–7) are live now.`
+              `Toàn bộ 50 bài Minna no Nihongo (N5 Bài 01–25 & N4 Bài 26–50) hiện đã có đầy đủ hội thoại nghe hiểu và âm vị cao độ.`,
+              `All 50 Minna no Nihongo lessons (N5 L01–25 & N4 L26–50) are live with listening dialogues and pitch moras.`
             )}
           </p>
         </div>

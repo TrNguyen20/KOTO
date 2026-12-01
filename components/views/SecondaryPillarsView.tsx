@@ -1093,7 +1093,7 @@ export function ReadingLibraryView() {
                   : 'text-on-surface-variant hover:text-on-surface'
               }`}
             >
-              {t('Bài Minna (L01–35)', 'Minna Lesson (L01–35)')}
+              {t('Bài Minna (L01–50)', 'Minna Lesson (L01–50)')}
             </button>
             <button
               type="button"
@@ -1152,16 +1152,16 @@ export function ReadingLibraryView() {
               </div>
               <p className="text-xs text-outline leading-relaxed">
                 {t(
-                  'Bài đọc phân cấp và câu hỏi đọc hiểu cho N4 Bài 36–50 đang được hoàn thiện ở các đợt tiếp theo. Toàn bộ Bài 01–25 (N5) và Bài 26–35 (N4 Unit 6–7) hiện đã mở khóa đầy đủ.',
-                  'Graded reading passages for N4 Lessons 36–50 are scheduled in upcoming units. Lessons 01–25 (N5) and 26–35 (N4 Unit 6–7) are ready for study now.'
+                  'Toàn bộ 50 bài đọc phân cấp N5 (Bài 01–25) và N4 (Bài 26–50) hiện đã mở khóa đầy đủ.',
+                  'All 50 graded reading passages across N5 (L01–25) and N4 (L26–50) are unlocked and ready for study.'
                 )}
               </p>
               <button
                 type="button"
-                onClick={() => setActiveLessonNumber(25)}
+                onClick={() => setActiveLessonNumber(50)}
                 className="px-4 py-2 rounded-md bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container cursor-pointer"
               >
-                {t('Mở Bài 25 (Tổng kết N5)', 'Open Lesson 25 (N5 Capstone)')}
+                {t('Mở Bài 50 (Tổng kết N4)', 'Open Lesson 50 (N4 Capstone)')}
               </button>
             </div>
           ) : loading || !pack ? (
@@ -1668,8 +1668,8 @@ export function WritingCompositionView() {
       <div>
         <div className="text-[11px] font-mono uppercase tracking-[0.14em] text-outline">
           {t(
-            '作文添削スタジオ · Luyện viết câu bám sát ngữ pháp từng bài (L01–35)',
-            '作文添削スタジオ · Lesson-Anchored Grammar Composition (L01–35)'
+            '作文添削スタジオ · Luyện viết câu bám sát ngữ pháp từng bài (L01–50)',
+            '作文添削スタジオ · Lesson-Anchored Grammar Composition (L01–50)'
           )}
         </div>
         <h1 className="font-serif text-3xl font-bold text-on-surface mt-1">

@@ -504,7 +504,7 @@ export const MINNA_LESSONS_META: MinnaLessonMeta[] = [
     titleVi: 'Bài 36: Cố gắng (ようにする) & Trở nên (ようになる)',
     topicTag: 'Habits · Self-Improvement',
     grammarSummary: ['Vる ように (Purpose)', 'Vる ように なります', 'Vる ように しています'],
-    status: 'coming-soon',
+    status: 'available',
   },
   {
     lessonNumber: 37,
@@ -515,7 +515,7 @@ export const MINNA_LESSONS_META: MinnaLessonMeta[] = [
     titleVi: 'Bài 37: Thể Bị động (受身形)',
     topicTag: 'Events · Passive Perspective',
     grammarSummary: ['Passive Verbs (書かれる)', 'N に Vられる', 'N1 は N2 によって Vられる'],
-    status: 'coming-soon',
+    status: 'available',
   },
   {
     lessonNumber: 38,
@@ -526,7 +526,7 @@ export const MINNA_LESSONS_META: MinnaLessonMeta[] = [
     titleVi: 'Bài 38: Danh từ hóa động từ với の',
     topicTag: 'Hobbies · Nominalization',
     grammarSummary: ['Vる のが 好き/上手/速い', 'Vる のを 忘れました', 'Plain のは N です'],
-    status: 'coming-soon',
+    status: 'available',
   },
   {
     lessonNumber: 39,
@@ -537,7 +537,7 @@ export const MINNA_LESSONS_META: MinnaLessonMeta[] = [
     titleVi: 'Bài 39: Nguyên nhân cảm xúc (て) & Lý do nhẹ (ので)',
     topicTag: 'Feelings · Polite Apologies',
     grammarSummary: ['Vて / Adjて (Cause)', 'N で (Natural cause)', 'Plain ので (Polite reason)'],
-    status: 'coming-soon',
+    status: 'available',
   },
   {
     lessonNumber: 40,
@@ -548,7 +548,7 @@ export const MINNA_LESSONS_META: MinnaLessonMeta[] = [
     titleVi: 'Bài 40: Câu hỏi lồng (かどうか) & Làm thử (てみる)',
     topicTag: 'Inquiry · Uncertainty & Trials',
     grammarSummary: ['Question-word + か', '〜かどうか', 'Vて みます'],
-    status: 'coming-soon',
+    status: 'available',
   },
   {
     lessonNumber: 41,
@@ -559,7 +559,7 @@ export const MINNA_LESSONS_META: MinnaLessonMeta[] = [
     titleVi: 'Bài 41: Kính ngữ cho nhận (いただく・くださる・やる)',
     topicTag: 'Etiquette · Hierarchical Exchange',
     grammarSummary: ['いただきます / くださいます / やります', '〜て いただきます / くださいます', '〜て いただけますか'],
-    status: 'coming-soon',
+    status: 'available',
   },
   {
     lessonNumber: 42,
@@ -570,7 +570,7 @@ export const MINNA_LESSONS_META: MinnaLessonMeta[] = [
     titleVi: 'Bài 42: Mục đích (ために) & Công dụng (のに)',
     topicTag: 'Goals · Purpose & Utility',
     grammarSummary: ['Vる / Nの ために', 'Vる / N に (のに) 使います', '〜のに 必要 / 便利'],
-    status: 'coming-soon',
+    status: 'available',
   },
   {
     lessonNumber: 43,
@@ -581,7 +581,7 @@ export const MINNA_LESSONS_META: MinnaLessonMeta[] = [
     titleVi: 'Bài 43: Có vẻ sắp (そうです) & Đi rồi quay lại (てくる)',
     topicTag: 'Observation · Imminent Signs',
     grammarSummary: ['Vます / Adj そうです', 'Vて きます', '今にも 〜そうです'],
-    status: 'coming-soon',
+    status: 'available',
   },
   {
     lessonNumber: 44,
@@ -592,7 +592,7 @@ export const MINNA_LESSONS_META: MinnaLessonMeta[] = [
     titleVi: 'Bài 44: Quá mức (すぎる), Dễ/Khó (やすい・にくい)',
     topicTag: 'Degree · Everyday Decisions',
     grammarSummary: ['Vます / Adj すぎます', 'Vます やすい / にくい', 'N に します / Adj くします'],
-    status: 'coming-soon',
+    status: 'available',
   },
   {
     lessonNumber: 45,
@@ -603,7 +603,7 @@ export const MINNA_LESSONS_META: MinnaLessonMeta[] = [
     titleVi: 'Bài 45: Trường hợp (場合は) & Trái kỳ vọng (のに)',
     topicTag: 'Contingencies · Workplace Rules',
     grammarSummary: ['Vる / Vた / Nの 場合は', 'Plain のに (Even though)', 'Emergency Protocols'],
-    status: 'coming-soon',
+    status: 'available',
   },
   {
     lessonNumber: 46,
@@ -614,7 +614,7 @@ export const MINNA_LESSONS_META: MinnaLessonMeta[] = [
     titleVi: 'Bài 46: Đúng lúc (ところ), Vừa mới (ばかり) & Chắc chắn (はず)',
     topicTag: 'Timing · Exact Moments',
     grammarSummary: ['Vる / Vている / Vた ところです', 'Vた ばかりです', 'Plain はずです'],
-    status: 'coming-soon',
+    status: 'available',
   },
   {
     lessonNumber: 47,
@@ -625,7 +625,7 @@ export const MINNA_LESSONS_META: MinnaLessonMeta[] = [
     titleVi: 'Bài 47: Nghe nói (そうです) & Hình như (ようです)',
     topicTag: 'Reporting · Media & Inference',
     grammarSummary: ['〜によると 〜そうです (Hearsay)', 'Plain ようです (Inference)', '声・におい・音がします'],
-    status: 'coming-soon',
+    status: 'available',
   },
   {
     lessonNumber: 48,
@@ -636,7 +636,7 @@ export const MINNA_LESSONS_META: MinnaLessonMeta[] = [
     titleVi: 'Bài 48: Thể Sai khiến (使役形) & Xin phép làm',
     topicTag: 'Agency · Causative & Permission',
     grammarSummary: ['Causative Verbs (行かせる)', 'N に/を Vさせる', '〜させて いただけませんか'],
-    status: 'coming-soon',
+    status: 'available',
   },
   {
     lessonNumber: 49,
@@ -647,7 +647,7 @@ export const MINNA_LESSONS_META: MinnaLessonMeta[] = [
     titleVi: 'Bài 49: Tôn kính ngữ (Sonkeigo)',
     topicTag: 'Keigo · Respectful Elevation',
     grammarSummary: ['Special Sonkeigo (いらっしゃる・おっしゃる)', 'お + Vます + になります', 'お + Vます + ください'],
-    status: 'coming-soon',
+    status: 'available',
   },
   {
     lessonNumber: 50,
@@ -658,7 +658,7 @@ export const MINNA_LESSONS_META: MinnaLessonMeta[] = [
     titleVi: 'Bài 50: Khiêm nhường ngữ (Kenjougo) & Lịch sự trang trọng',
     topicTag: 'Keigo · Humble Business Hospitality',
     grammarSummary: ['Special Kenjougo (参る・申す・いたす)', 'お/ご + Vます + します', 'ございます / でございます'],
-    status: 'coming-soon',
+    status: 'available',
   },
 ];
 

@@ -54,7 +54,16 @@ export interface ExamAttemptRecord {
   uid: string;
   jlpt: JlptLevel;
   mode: 'mock' | 'sprint';
-  scope: 'all-n5' | 'studied-only' | 'n4-unit6' | 'n4-unit7' | 'all-available';
+  scope:
+    | 'all-n5'
+    | 'studied-only'
+    | 'n4-unit6'
+    | 'n4-unit7'
+    | 'n4-unit8'
+    | 'n4-unit9'
+    | 'n4-unit10'
+    | 'all-n4'
+    | 'all-available';
   correctCount: number;
   totalQuestions: number;
   percentage: number;

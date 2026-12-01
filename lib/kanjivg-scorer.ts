@@ -1,11 +1,17 @@
 import kanjivgN5Raw from '@/lib/kanjivg-n5.json';
 import kanjivgN4Unit6Raw from '@/lib/kanjivg-n4-unit6.json';
 import kanjivgN4Unit7Raw from '@/lib/kanjivg-n4-unit7.json';
+import kanjivgN4Unit8Raw from '@/lib/kanjivg-n4-unit8.json';
+import kanjivgN4Unit9Raw from '@/lib/kanjivg-n4-unit9.json';
+import kanjivgN4Unit10Raw from '@/lib/kanjivg-n4-unit10.json';
 
 const KANJIVG_MAP: Record<string, string[]> = {
   ...(kanjivgN5Raw as Record<string, string[]>),
   ...(kanjivgN4Unit6Raw as Record<string, string[]>),
   ...(kanjivgN4Unit7Raw as Record<string, string[]>),
+  ...(kanjivgN4Unit8Raw as Record<string, string[]>),
+  ...(kanjivgN4Unit9Raw as Record<string, string[]>),
+  ...(kanjivgN4Unit10Raw as Record<string, string[]>),
 };
 
 export interface CanvasPoint {

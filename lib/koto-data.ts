@@ -1518,7 +1518,7 @@ export const LEARNING_LEVELS = [
     jpSub: '日常の深化',
     progress: 0,
     modulesDone: '0/25',
-    remaining: '25 Remaining',
+    remaining: 'Units 6–10 Live',
     status: 'unlocked' as const,
     unitsCount: 5,
     lessonsCount: 25,

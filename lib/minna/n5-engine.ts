@@ -285,7 +285,16 @@ export function computeJlptN5ScaledBreakdown(
 
 export async function generateN5ExamQuestions(options: {
   mode: 'mock' | 'sprint';
-  scope: 'all-n5' | 'studied-only' | 'n4-unit6' | 'n4-unit7' | 'all-available';
+  scope:
+    | 'all-n5'
+    | 'studied-only'
+    | 'n4-unit6'
+    | 'n4-unit7'
+    | 'n4-unit8'
+    | 'n4-unit9'
+    | 'n4-unit10'
+    | 'all-n4'
+    | 'all-available';
   completedLessons: number[];
   activeLessonNumber: number;
   prioritizeMissedIds?: string[];
@@ -312,9 +321,17 @@ export async function generateN5ExamQuestions(options: {
         ? packs.filter((p) => p.lessonNumber >= 26 && p.lessonNumber <= 30)
         : options.scope === 'n4-unit7'
           ? packs.filter((p) => p.lessonNumber >= 31 && p.lessonNumber <= 35)
-          : options.scope === 'all-available'
-            ? packs
-            : packs.filter((p) => p.lessonNumber >= 1 && p.lessonNumber <= 25);
+          : options.scope === 'n4-unit8'
+            ? packs.filter((p) => p.lessonNumber >= 36 && p.lessonNumber <= 40)
+            : options.scope === 'n4-unit9'
+              ? packs.filter((p) => p.lessonNumber >= 41 && p.lessonNumber <= 45)
+              : options.scope === 'n4-unit10'
+                ? packs.filter((p) => p.lessonNumber >= 46 && p.lessonNumber <= 50)
+                : options.scope === 'all-n4'
+                  ? packs.filter((p) => p.lessonNumber >= 26 && p.lessonNumber <= 50)
+                  : options.scope === 'all-available'
+                    ? packs
+                    : packs.filter((p) => p.lessonNumber >= 1 && p.lessonNumber <= 25);
 
   const maxReplays = options.mode === 'mock' ? 2 : 3;
   const pool: DynamicExamQuestion[] = [];

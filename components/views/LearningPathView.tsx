@@ -109,7 +109,7 @@ export function LearningPathView() {
             </h1>
           </div>
           <span className="text-xs text-outline font-mono tabular-nums">
-            {t('N5 Đầy đủ (Bài 01–25) · N4 Unit 6–7 Đã mở (Bài 26–35)', 'N5 Full (L01–25) · N4 Units 6–7 Live (L26–35)')}
+            {t('N5 Đầy đủ (Bài 01–25) · N4 Đầy đủ (Bài 26–50)', 'N5 Full (L01–25) · N4 Full (L26–50)')}
           </span>
         </div>
 
@@ -128,7 +128,7 @@ export function LearningPathView() {
               lvl.id === 'N5'
                 ? `${masteredN5Count} ${t('đạt chuẩn (≥70%)', 'mastered (≥70%)')}`
                 : lvl.id === 'N4'
-                  ? t('Unit 6–7 (L26–35) Đã mở', 'Units 6–7 (L26–35) Live')
+                  ? t('Unit 6–10 (L26–50) Đã mở', 'Units 6–10 (L26–50) Live')
                   : lvl.remaining;
 
             return (
@@ -213,8 +213,8 @@ export function LearningPathView() {
                   )
                 : activeJlpt === 'N4'
                   ? t(
-                      'Mục lục 25 bài N4 (Bài 26–50) của Minna no Nihongo II về thể khả năng, ý định, bị động, sai khiến và kính ngữ.',
-                      'Complete 25-lesson syllabus index (Lessons 26–50) for Minna no Nihongo II covering potential, volitional, passive, causative, and keigo registers.'
+                      'Trọn bộ 25 bài N4 (Unit 6–10 · Bài 26–50) của Minna no Nihongo II đã mở đầy đủ 6 kỹ năng về thể khả năng, ý định, bị động, sai khiến và kính ngữ.',
+                      'All 25 N4 lessons (Units 6–10 · L26–50) for Minna no Nihongo II are live across 6 skills covering potential, volitional, passive, causative, and keigo registers.'
                     )
                   : selectedLevel.description}
             </p>
@@ -296,12 +296,12 @@ export function LearningPathView() {
                 <div className="p-4 rounded-lg bg-secondary-fixed/25 border border-secondary/25 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
                     <div className="text-[11px] font-mono font-bold text-secondary uppercase">
-                      {t('Mục lục Giai đoạn 2 · Bài 26–50', 'Milestone 2 Syllabus Index · Lessons 26–50')}
+                      {t('Trọn bộ N4 Minna II · Bài 26–50 (Đã mở 100%)', 'Complete N4 Minna II · Lessons 26–50 (100% Live)')}
                     </div>
                     <p className="text-xs text-on-surface mt-1 leading-relaxed">
                       {t(
-                        'Toàn bộ 25 bài N4 của Minna no Nihongo II đã được lập chỉ mục bên dưới. Cả 25 bài N5 (Minna I) hiện đang mở đầy đủ 6 kỹ năng.',
-                        'All 25 N4 lessons from Minna no Nihongo II are mapped below. Full N5 Lessons 01–25 are active now with complete 6-skill study packs.'
+                        'Toàn bộ 25 bài N4 (Unit 6–10 · Bài 26–50) đã hoạt động đầy đủ 6 kỹ năng kèm KanjiVG và phòng luyện chia thể.',
+                        'All 25 N4 lessons (Units 6–10 · L26–50) are fully active across all 6 skills with KanjiVG strokes and Conjugation Dojo.'
                       )}
                     </p>
                   </div>
@@ -360,14 +360,10 @@ export function LearningPathView() {
 
                       <div className="text-right">
                         <div className="text-xs font-mono font-semibold text-on-surface tabular-nums">
-                          {unit.jlpt === 'N5'
-                            ? `${unitDone}/${lessons.length} ${t('Xong', 'Done')} · ${unitMastered} ${t('Đạt chuẩn', 'Mastered')}`
-                            : `${t('B', 'L')}${unit.lessonRange[0]}–${unit.lessonRange[1]}`}
+                          {`${unitDone}/${lessons.length} ${t('Xong', 'Done')} · ${unitMastered} ${t('Đạt chuẩn', 'Mastered')}`}
                         </div>
                         <div className="text-[11px] text-outline">
-                          {unit.jlpt === 'N5'
-                            ? t('Đạt chuẩn = ≥70% trung bình 4 kỹ năng', 'Mastered = ≥70% across 4 pillars')
-                            : t('Đã lập chỉ mục', 'Syllabus Mapped')}
+                          {t('Đạt chuẩn = ≥70% trung bình 4 kỹ năng', 'Mastered = ≥70% across 4 pillars')}
                         </div>
                       </div>
                     </div>

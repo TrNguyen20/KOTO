@@ -454,9 +454,9 @@ export function ConjugationDrillLab({
               }}
               className="w-full px-3 py-1.5 rounded-md bg-surface-container-low border border-on-surface/15 text-xs font-semibold text-on-surface outline-none focus:border-primary"
             >
-              <option value="all">{t('Toàn bộ N5 + N4 (L04–35)', 'All N5 + N4 (L04–35)')}</option>
+              <option value="all">{t('Toàn bộ N5 + N4 (L04–50)', 'All N5 + N4 (L04–50)')}</option>
               <option value="n5">{t('Chỉ N5 (Bài 04–25)', 'N5 Core Only (L04–25)')}</option>
-              <option value="n4">{t('Chỉ N4 Unit 6–7 (Bài 26–35)', 'N4 Unit 6–7 Only (L26–35)')}</option>
+              <option value="n4">{t('Chỉ N4 Unit 6–10 (Bài 26–50)', 'N4 Unit 6–10 Only (L26–50)')}</option>
               <option value="up-to-lesson">
                 {t(`Theo tiến độ (Đến Bài ${Math.max(8, effectiveLesson)})`, `Up to Lesson ${Math.max(8, effectiveLesson)}`)}
               </option>

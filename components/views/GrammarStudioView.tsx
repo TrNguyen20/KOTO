@@ -169,7 +169,7 @@ export function GrammarStudioView() {
                   : 'text-on-surface-variant border-transparent'
               }`}
             >
-              {t('Bài Minna (L01–35)', 'Minna Lesson (L01–35)')}
+              {t('Bài Minna (L01–50)', 'Minna Lesson (L01–50)')}
             </button>
             <button
               type="button"
@@ -241,12 +241,12 @@ export function GrammarStudioView() {
           {meta.status === 'coming-soon' ? (
             <div className="bg-surface-container-lowest rounded-lg border border-secondary/30 p-8 text-center space-y-2">
               <div className="text-xs font-mono uppercase text-secondary font-bold">
-                {t('Giáo trình N4 · Chặng 2', 'Milestone 2 N4 Syllabus')}
+                {t('Giáo trình N5 & N4 · Đầy đủ 50 bài', 'Minna N5 & N4 · All 50 Lessons')}
               </div>
               <p className="text-sm text-on-surface-variant">
                 {t(
-                  `Gói ngữ pháp cho Bài ${meta.lessonNumber} (${meta.titleJp}) nằm trong các đợt mở rộng N4 tiếp theo (Unit 8–10). Các mẫu trọng tâm: ${meta.grammarSummary.join(' · ')}. Hiện Bài 01–35 đã sẵn sàng.`,
-                  `Full grammar packs for Lesson ${meta.lessonNumber} (${meta.titleJp}) are queued in Units 8–10. Target formulas: ${meta.grammarSummary.join(' · ')}. Lessons 01–35 are live now.`
+                  `Toàn bộ 50 bài Minna no Nihongo (N5 Bài 01–25 & N4 Bài 26–50) đã sẵn sàng. Mẫu câu Bài ${meta.lessonNumber}: ${meta.grammarSummary.join(' · ')}.`,
+                  `All 50 Minna no Nihongo lessons (N5 L01–25 & N4 L26–50) are live. Lesson ${meta.lessonNumber} targets: ${meta.grammarSummary.join(' · ')}.`
                 )}
               </p>
             </div>

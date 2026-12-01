@@ -586,6 +586,156 @@ const CURATED_LESSON_PROMPTS: Record<number, Omit<LessonWritingPrompt, 'id' | 'l
       sampleStarter: '春になればきれいな花が咲きます。日本語は練習すればするほど上手になります。静かな島なら沖縄がおすすめです。',
     },
   ],
+  36: [
+    {
+      title: 'Efforts & New Habits (〜ようになる・〜ようにする)',
+      instructionEn: 'Describe one Japanese skill you became able to do (〜ようになりました) and one daily health or study effort you practice (〜ようにしています).',
+      instructionVi: 'Mô tả một kỹ năng tiếng Nhật bạn đã làm được (〜ようになりました) và một thói quen bạn đang cố gắng duy trì mỗi ngày (〜ようにしています).',
+      targetGrammar: ['Vる／Vない ようになります', 'Vる／Vない ようにしています', 'Vる ように（目的）'],
+      suggestedVocab: ['慣れます', '増えます', '聞こえます', '運動'],
+      sampleStarter: '毎日日本人の音声を聞いているので、少しずつ聞き取れるようになりました。病気にならないように、毎日歩くようにしています。',
+    },
+  ],
+  37: [
+    {
+      title: 'Passive Voice & Cultural Facts (受身形・〜によって)',
+      instructionEn: 'Write one personal passive sentence (〜に褒められました／叱られました) and one cultural/historical fact using 〜によって.',
+      instructionVi: 'Viết một câu bị động cá nhân (〜に褒められました/叱られました) và một sự thật văn hóa dùng 〜によって.',
+      targetGrammar: ['N に V（受身）られます', 'N1 は N2 によって Vられます', 'N で 作られます'],
+      suggestedVocab: ['褒めます', '叱ります', '翻訳します', '描きます'],
+      sampleStarter: '日本語のスピーチが上手だったので、先生に褒められました。有名な漫画は才能のある作家によって描かれました。',
+    },
+  ],
+  38: [
+    {
+      title: 'Nominalizing Actions with の (〜のが好き・〜のを忘れました)',
+      instructionEn: 'Write what hobby you enjoy doing using 〜のが好きです, and one slip-up using 〜のを忘れました.',
+      instructionVi: 'Viết về sở thích của bạn với 〜のが好きです và một lần quên làm việc gì đó với 〜のを忘れました.',
+      targetGrammar: ['Vる のが 好き/上手です', 'Vる のを 忘れました', 'Plain のは N です'],
+      suggestedVocab: ['星', '写真', '充電', '確認'],
+      sampleStarter: '私は夜空の星を見るのが大好きです。昨日、撮影に行く前にカメラを充電するのを忘れてしまいました。',
+    },
+  ],
+  39: [
+    {
+      title: 'Causes of Feelings & Polite Reasons (〜て／〜で・〜ので)',
+      instructionEn: 'Explain an emotional reaction using Vて/Adjて (安心しました・驚きました) and write a polite apology or excuse with 〜ので.',
+      instructionVi: 'Diễn đạt cảm xúc theo nguyên nhân dùng Vて/Adjて và viết một lời xin lỗi/trình bày lý do lịch sự bằng 〜ので.',
+      targetGrammar: ['Vて / Adjて（原因）', 'N で（災害・事故）', 'Plain ので（丁寧な理由）'],
+      suggestedVocab: ['遅れます', '驚きます', '台風', '安心'],
+      sampleStarter: '台風で電車が止まったので、会議に遅れてしまいました。友達が無事だと聞いて、本当に安心しました。',
+    },
+  ],
+  40: [
+    {
+      title: 'Embedded Questions & Trying Out (〜かどうか・〜てみる)',
+      instructionEn: 'Write one uncertain question using 〜かどうか分かりません (or Question-word + か) and one thing you want to try with 〜てみます.',
+      instructionVi: 'Viết một câu hỏi lồng dùng 〜かどうか分かりません và một trải nghiệm bạn muốn làm thử bằng 〜てみます.',
+      targetGrammar: ['疑問詞＋か 分かりません', '〜かどうか 確かめます', 'Vて みます'],
+      suggestedVocab: ['確かめます', '登ります', '量ります', '間違い'],
+      sampleStarter: '来週、友達が富士山に登るかどうかまだ分かりません。天気がいい日に一度山頂まで登ってみたいです。',
+    },
+  ],
+  41: [
+    {
+      title: 'Polite Giving & Receiving (いただく・くださる・ていただけますか)',
+      instructionEn: 'Write thank-you notes expressing what a teacher or boss did for you using くださいました / いただきました, plus a polite request with 〜ていただけますか.',
+      instructionVi: 'Viết lời cảm ơn thầy cô hoặc cấp trên bằng くださいました / いただきました kèm một câu nhờ vả lịch sự 〜ていただけますか.',
+      targetGrammar: ['〜を いただきました / くださいました', 'Vて いただきました / くださいました', 'Vて いただけますか'],
+      suggestedVocab: ['お祝い', '万年筆', '届けます', '先生'],
+      sampleStarter: '卒業のお祝いに、先生から万年筆をいただきました。お時間があるとき、この手紙を読んでいただけますか。',
+    },
+  ],
+  42: [
+    {
+      title: 'Goals & Utility (〜ために・〜のに使います)',
+      instructionEn: 'Share a future goal using Vる/Nの ために and describe a useful tool or app using 〜のに 便利です / 使います.',
+      instructionVi: 'Chia sẻ mục tiêu tương lai bằng 〜ために và mô tả một ứng dụng/dụng cụ hữu ích bằng 〜のに 便利です / 使います.',
+      targetGrammar: ['Vる／Nの ために', 'Vる／N に（のに）使います', 'Vる のに 便利・必要です'],
+      suggestedVocab: ['将来', '貯金', '費用', 'アプリ'],
+      sampleStarter: '将来自分の店を開くために、毎月貯金しています。この家計簿アプリは、毎日の費用を計算するのにとても便利です。',
+    },
+  ],
+  43: [
+    {
+      title: 'Visual Signs & Errands (〜そうです・〜てきます)',
+      instructionEn: 'Describe two things you notice visually with 〜そうです (e.g., rain about to fall, food looking delicious) and a quick errand with 〜てきます.',
+      instructionVi: 'Miêu tả hai dấu hiệu quan sát trực tiếp bằng 〜そうです và một việc đi ra ngoài làm rồi quay lại bằng 〜てきます.',
+      targetGrammar: ['Vます そうです（今にも）', 'Adj そうです', 'Vて きます'],
+      suggestedVocab: ['降りそう', 'おいしそう', '倒れそう', '買ってくる'],
+      sampleStarter: '雲が黒くて、今にも雨が降りそうです。駅前のスーパーでパンと水を買ってきます。',
+    },
+  ],
+  44: [
+    {
+      title: 'Excess, Ease & Decisions (〜すぎる・〜やすい/にくい・〜にする)',
+      instructionEn: 'Mention something you overdid with 〜すぎました, compare ease/difficulty with 〜やすい/にくい, and state a personal decision with 〜にします.',
+      instructionVi: 'Kể một việc làm quá mức với 〜すぎました, một nhận xét dễ/khó với 〜やすい/にくい và một lựa chọn quyết định dùng 〜にします.',
+      targetGrammar: ['Vます／Adj すぎます', 'Vます やすい／にくい', 'N に します／Adj くします'],
+      suggestedVocab: ['食べすぎ', '使いやすい', '味付け', '薄くします'],
+      sampleStarter: '昨日は晩ご飯を食べすぎました。この部屋は明るくて住みやすいです。健康のために、料理の味を薄くします。',
+    },
+  ],
+  45: [
+    {
+      title: 'Emergencies & Unfulfilled Expectations (〜場合は・〜のに)',
+      instructionEn: 'Write one rule or instruction starting with 〜場合は and one disappointing contrast sentence using Plain 〜のに.',
+      instructionVi: 'Viết một quy tắc xử lý tình huống với 〜場合は và một câu biểu thị kết quả trái mong đợi dùng 〜のに.',
+      targetGrammar: ['Vる／Vた／Nの 場合は', 'Plain のに（逆接）', '〜ことになっています'],
+      suggestedVocab: ['火災', '避難', '遅刻', '目覚まし'],
+      sampleStarter: '火災ベルが鳴った場合は、階段で外へ避難してください。昨夜早く寝たのに、今朝は遅刻してしまいました。',
+    },
+  ],
+  46: [
+    {
+      title: 'Exact Aspect & Certainty (〜ところです・〜ばかり・〜はずです)',
+      instructionEn: 'Write one sentence with ところです (about to / doing / just finished), one with Vたばかり, and one confident deduction using はずです.',
+      instructionVi: 'Viết câu diễn tả đúng thời điểm bằng ところです, hành động vừa mới làm với たばかり và suy đoán chắc chắn với はずです.',
+      targetGrammar: ['Vる／Vている／Vた ところです', 'Vた ばかりです', 'Plain はずです'],
+      suggestedVocab: ['出かけるところ', '焼きたて', '宅配便', '届くはず'],
+      sampleStarter: '今ちょうど昼ご飯を食べているところです。先週日本へ来たばかりですが、もうすぐ宅配便が届くはずです。',
+    },
+  ],
+  47: [
+    {
+      title: 'Hearsay & Sensory Inference (〜によると〜そうです・〜ようです)',
+      instructionEn: 'Report news you heard using 〜によると〜そうです, and make an inference from sensory clues using 〜ようです and 〜がします.',
+      instructionVi: 'Thuật lại tin tức nghe được qua nguồn tin (〜によると〜そうです) kèm một phán đoán từ dấu hiệu thực tế (〜ようです / 〜がします).',
+      targetGrammar: ['〜によると 〜そうです（伝聞）', 'Plain ようです（推量）', '音・におい・声がします'],
+      suggestedVocab: ['天気予報', 'ニュース', '完成', 'におい'],
+      sampleStarter: '天気予報によると、明日は午後から晴れるそうです。コーヒーのいいにおいがしますから、店が開いたようです。',
+    },
+  ],
+  48: [
+    {
+      title: 'Causative & Asking Permission (使役形・〜させていただけませんか)',
+      instructionEn: 'Write about something your parent/teacher made or let you do using Causative (させました/せてくれました), and make a polite permission request with 〜させていただけませんか.',
+      instructionVi: 'Viết về việc bố mẹ/thầy cô bắt làm hoặc cho phép làm bằng Thể Sai khiến, kèm một câu xin phép lịch sự 〜させていただけませんか.',
+      targetGrammar: ['N に/を V（使役）させます', 'Vさせて くれます', 'Vさせて いただけませんか'],
+      suggestedVocab: ['厳しい', '自由', '留学', '許します'],
+      sampleStarter: '父は私に好きな大学を自由に選ばせてくれました。来月、会社の会議を見学させていただけませんか。',
+    },
+  ],
+  49: [
+    {
+      title: 'Respectful Honorifics (尊敬語: いらっしゃる・お〜になる)',
+      instructionEn: 'Describe a manager’s or professor’s actions respectfully using Sonkeigo (いらっしゃる, おっしゃる, お＋Vます＋になります, お〜ください).',
+      instructionVi: 'Miêu tả hành động của sếp hoặc giáo sư bằng Tôn kính ngữ (いらっしゃる, おっしゃる, お＋Vます＋になります, お〜ください).',
+      targetGrammar: ['いらっしゃる・おっしゃる・召し上がる', 'お＋Vます＋になります', 'お＋Vます＋ください'],
+      suggestedVocab: ['社長', 'お客様', 'お帰り', 'お席'],
+      sampleStarter: '社長はもう会議室にいらっしゃいます。お客様、どうぞこちらのお席におかけになって、お茶を召し上がってください。',
+    },
+  ],
+  50: [
+    {
+      title: 'Humble Business Etiquette & N4 Capstone (謙譲語: 参る・申す・お〜する)',
+      instructionEn: 'Write a short polite business greeting or thank-you message to a mentor using Kenjougo (参ります, 申します, お/ご〜いたします, 存じます).',
+      instructionVi: 'Viết một lời chào công sở hoặc thư cảm ơn trang trọng gửi thầy/sếp bằng Khiêm nhường ngữ (参ります, 申します, お/ご〜いたします, 存じます).',
+      targetGrammar: ['参る・申す・伺う・存じる', 'お/ご＋Vます＋します/いたします', 'ございます・でございます'],
+      suggestedVocab: ['案内', 'ご指導', '感謝', 'お礼'],
+      sampleStarter: 'はじめまして、ナムと申します。これまで先生にご指導いただき、心から感謝いたしております。来週お礼に伺います。',
+    },
+  ],
 };
 
 export function getLessonWritingPrompts(lessonNumber: number): LessonWritingPrompt[] {

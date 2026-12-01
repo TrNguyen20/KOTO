@@ -94,7 +94,7 @@ export function KanjiStudioView() {
 
         <div className="flex flex-wrap gap-1.5 p-1 rounded-md bg-surface-container border border-on-surface/10">
           {[
-            { id: 'minna' as const, label: t('Bài Minna (L01–35)', 'Minna Lesson (L01–35)') },
+            { id: 'minna' as const, label: t('Bài Minna (L01–50)', 'Minna Lesson (L01–50)') },
             { id: 'dissection' as const, label: t('Phân tích nét', 'Dissection') },
             { id: 'strokes' as const, label: t('Tập viết nét', 'Stroke Sandbox') },
             { id: 'lexicon' as const, label: t('Từ ghép', 'Compounds') },
@@ -131,8 +131,8 @@ export function KanjiStudioView() {
               </div>
               <p className="text-sm text-on-surface-variant">
                 {t(
-                  `Bộ Kanji N4 cho Bài ${meta.lessonNumber} sẽ được mở trong các đợt N4 tiếp theo (Unit 8–10). Hiện Bài 01–25 (N5) và Bài 26–35 (N4 Unit 6–7) đã sẵn sàng kèm nét vẽ KanjiVG.`,
-                  `N4 Kanji decks for Lesson ${meta.lessonNumber} are queued for upcoming N4 units (Units 8–10). Lessons 01–25 (N5) and 26–35 (N4 Units 6–7) are live with KanjiVG strokes.`
+                  `Toàn bộ 300+ chữ Kanji Minna N5 (Bài 01–25) và N4 (Bài 26–50) hiện đã sẵn sàng kèm nét vẽ KanjiVG cục bộ.`,
+                  `All 300+ Minna N5 (L01–25) and N4 (L26–50) Kanji decks are live with local KanjiVG stroke data.`
                 )}
               </p>
             </div>

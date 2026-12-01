@@ -205,14 +205,14 @@ export function InteractiveLessonView() {
       {/* Shared 50-Lesson Switcher + 6-Skill Links */}
       <LessonSwitcherBar showSkillLinks showCompleteToggle />
 
-      {/* N4 Milestone 2 Preview State (Lessons 31–50) */}
+      {/* Fallback Blueprint State if lesson status is ever preview */}
       {meta.status === 'coming-soon' ? (
         <div className="bg-surface-container-lowest rounded-lg border border-secondary/30 p-8 space-y-5">
           <div className="flex items-center gap-2 text-xs font-mono font-bold text-secondary uppercase">
             <Lock className="w-4 h-4" />
             <span>
               {t(
-                'Lộ trình N4 · Minna no Nihongo II (Sắp mở khóa)',
+                'Lộ trình N4 · Minna no Nihongo II',
                 'Milestone 2 Syllabus Preview · Minna no Nihongo II (N4)'
               )}
             </span>
@@ -243,17 +243,17 @@ export function InteractiveLessonView() {
           </div>
           <p className="text-xs text-outline leading-relaxed max-w-2xl">
             {t(
-              'Hiện toàn bộ 25 bài N5 (Bài 01–25) và Unit 6–7 N4 (Bài 26–35) đã hoạt động đầy đủ 6 kỹ năng. Các bài N4 tiếp theo (Bài 36–50) sẽ được mở rộng theo các đợt kế tiếp.',
-              'All 25 N5 lessons (L01–25) and N4 Unit 6–7 (L26–35) are live across all 6 skills. Remaining N4 units (L36–50) will unlock in subsequent batches.'
+              'Toàn bộ 25 bài N5 (Bài 01–25) và 25 bài N4 (Unit 6–10 · Bài 26–50) đã hoạt động đầy đủ 6 kỹ năng.',
+              'All 25 N5 lessons (L01–25) and all 25 N4 lessons (Units 6–10 · L26–50) are live across all 6 skills.'
             )}
           </p>
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              onClick={() => setActiveLessonNumber(31)}
+              onClick={() => setActiveLessonNumber(50)}
               className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-secondary text-on-secondary text-xs font-semibold cursor-pointer"
             >
-              <span>{t('Học N4 Bài 31 (Mới mở)', 'Open N4 Lesson 31')}</span>
+              <span>{t('Mở Bài 50 (Tổng kết N4)', 'Open N4 Capstone Lesson 50')}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
             <button

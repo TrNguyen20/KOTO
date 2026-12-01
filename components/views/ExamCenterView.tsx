@@ -29,7 +29,16 @@ import { computeLessonMasteryBreakdown } from '@/lib/koto-srs';
 
 type ExamTab = 'arena' | 'telemetry' | 'weakness' | 'history';
 type ExamMode = 'sprint' | 'mock';
-type ExamScope = 'all-n5' | 'n4-unit6' | 'n4-unit7' | 'all-available' | 'studied-only';
+type ExamScope =
+  | 'all-n5'
+  | 'n4-unit6'
+  | 'n4-unit7'
+  | 'n4-unit8'
+  | 'n4-unit9'
+  | 'n4-unit10'
+  | 'all-n4'
+  | 'all-available'
+  | 'studied-only';
 
 const MODE_CONFIG: Record<
   ExamMode,
@@ -214,7 +223,7 @@ export function ExamCenterView() {
 
       stopSpeaking();
       recordExamAttempt({
-        jlpt: scope === 'n4-unit6' || scope === 'n4-unit7' ? 'N4' : 'N5',
+        jlpt: scope.startsWith('n4-') || scope === 'all-n4' ? 'N4' : 'N5',
         mode,
         scope,
         correctCount,
@@ -642,8 +651,8 @@ export function ExamCenterView() {
               </p>
               <p className="font-mono text-[11px] text-outline">
                 {t(
-                  `Kho đề 4 kỹ năng: 250 Bài tập + 125 Ngữ pháp + 85 Đọc hiểu (読解) + 75 Nghe hiểu (聴解) · ${masteredN5Count}/25 bài Thành thạo`,
-                  `4-Skill Exam Pool: 250 Drills + 125 Grammar + 85 Reading (読解) + 75 Listening (聴解) · ${masteredN5Count}/25 Mastered`
+                  `Kho đề 4 kỹ năng (50 bài): 250+ Bài tập + 150+ Ngữ pháp + 150 Đọc hiểu (読解) + 150 Nghe hiểu (聴解) · ${masteredN5Count}/25 N5 Thành thạo`,
+                  `50-Lesson 4-Skill Pool: 250+ Drills + 150+ Grammar + 150 Reading (読解) + 150 Listening (聴解) · ${masteredN5Count}/25 N5 Mastered`
                 )}
               </p>
             </div>
@@ -783,9 +792,17 @@ export function ExamCenterView() {
                               ? t('N4 Unit 6 (L26–30)', 'N4 Unit 6 (L26–30)')
                               : att.scope === 'n4-unit7'
                                 ? t('N4 Unit 7 (L31–35)', 'N4 Unit 7 (L31–35)')
-                                : att.scope === 'all-available'
-                                  ? t('Tất cả 35 bài (N5+N4)', 'All 35 Lessons (N5+N4)')
-                                  : t('Đề toàn bộ N5 (25 bài)', 'All 25 N5')}
+                                : att.scope === 'n4-unit8'
+                                  ? t('N4 Unit 8 (L36–40)', 'N4 Unit 8 (L36–40)')
+                                  : att.scope === 'n4-unit9'
+                                    ? t('N4 Unit 9 (L41–45)', 'N4 Unit 9 (L41–45)')
+                                    : att.scope === 'n4-unit10'
+                                      ? t('N4 Unit 10 (L46–50)', 'N4 Unit 10 (L46–50)')
+                                      : att.scope === 'all-n4'
+                                        ? t('Toàn bộ 25 bài N4 (L26–50)', 'All 25 N4 (L26–50)')
+                                        : att.scope === 'all-available'
+                                          ? t('Tất cả 50 bài (N5+N4)', 'All 50 Lessons (N5+N4)')
+                                          : t('Đề toàn bộ N5 (25 bài)', 'All 25 N5')}
                         </span>
                       </div>
                       <div className="text-xs text-outline tabular-nums">
@@ -866,7 +883,11 @@ export function ExamCenterView() {
                     [
                       {
                         id: 'all-n5',
-                        label: t('Toàn bộ 25 bài N5', 'All 25 N5 Lessons'),
+                        label: t('Toàn bộ 25 bài N5', 'All 25 N5 (L01–25)'),
+                      },
+                      {
+                        id: 'all-n4',
+                        label: t('Toàn bộ 25 bài N4', 'All 25 N4 (L26–50)'),
                       },
                       {
                         id: 'n4-unit6',
@@ -877,8 +898,20 @@ export function ExamCenterView() {
                         label: t('N4 Unit 7 (L31–35)', 'N4 Unit 7 (L31–35)'),
                       },
                       {
+                        id: 'n4-unit8',
+                        label: t('N4 Unit 8 (L36–40)', 'N4 Unit 8 (L36–40)'),
+                      },
+                      {
+                        id: 'n4-unit9',
+                        label: t('N4 Unit 9 (L41–45)', 'N4 Unit 9 (L41–45)'),
+                      },
+                      {
+                        id: 'n4-unit10',
+                        label: t('N4 Unit 10 (L46–50)', 'N4 Unit 10 (L46–50)'),
+                      },
+                      {
                         id: 'all-available',
-                        label: t('Tất cả 35 bài (N5+N4)', 'All 35 (N5+N4)'),
+                        label: t('Tất cả 50 bài (N5+N4)', 'All 50 (N5+N4)'),
                       },
                       {
                         id: 'studied-only',
@@ -929,7 +962,7 @@ export function ExamCenterView() {
               <div className="text-[11px] font-mono text-outline tabular-nums">
                 {t(
                   `Kho đề: ${poolSize} câu từ ${coveredCount} bài · Đã trả lời ${currentAnsweredCount}/${questions.length}`,
-                  `Pool: ${poolSize} N5 items across ${coveredCount} ${
+                  `Pool: ${poolSize} items across ${coveredCount} ${
                     coveredCount === 1 ? 'lesson' : 'lessons'
                   } · Answered ${currentAnsweredCount}/${questions.length}`
                 )}
@@ -1175,7 +1208,9 @@ export function ExamCenterView() {
                           </span>
                         </span>
                         <span className="text-[10px] text-outline uppercase">
-                          {t('Bài đọc JLPT N5', 'Dokkai Passage')}
+                          {activeQuestion.lesson > 25
+                            ? t('Bài đọc JLPT N4', 'N4 Dokkai Passage')
+                            : t('Bài đọc JLPT N5', 'N5 Dokkai Passage')}
                         </span>
                       </div>
                       <div className="space-y-1.5 font-serif text-base leading-relaxed text-on-surface">

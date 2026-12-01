@@ -258,7 +258,7 @@ service cloud.firestore {
       data.uid == userId &&
       data.jlpt in ['N5', 'N4', 'N3', 'N2', 'N1'] &&
       data.mode in ['mock', 'sprint'] &&
-      data.scope in ['all-n5', 'studied-only', 'n4-unit6', 'n4-unit7', 'all-available'] &&
+      data.scope in ['all-n5', 'studied-only', 'n4-unit6', 'n4-unit7', 'n4-unit8', 'n4-unit9', 'n4-unit10', 'all-n4', 'all-available'] &&
       data.correctCount is number && data.correctCount >= 0 && data.correctCount <= 200 &&
       data.totalQuestions is number && data.totalQuestions >= 1 && data.totalQuestions <= 200 &&
       data.percentage is number && data.percentage >= 0 && data.percentage <= 100 &&
