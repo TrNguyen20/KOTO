@@ -132,3 +132,70 @@ export function checkUidRateLimit(uid: string): RateLimitDecision {
     retryAfterSec: 0,
   };
 }
+
+const MAX_TTS_PER_MINUTE = 60;
+const MAX_TTS_PER_DAY = 1200;
+const ttsRateBuckets = new Map<string, RateBucket>();
+
+export function checkTtsRateLimit(uid: string): RateLimitDecision {
+  const now = Date.now();
+
+  if (ttsRateBuckets.size > 2000) {
+    for (const [key, b] of ttsRateBuckets.entries()) {
+      if (b.dayResetAt <= now) {
+        ttsRateBuckets.delete(key);
+      }
+    }
+  }
+
+  let bucket = ttsRateBuckets.get(uid);
+  if (!bucket) {
+    bucket = {
+      minuteCount: 0,
+      minuteResetAt: now + MINUTE_WINDOW_MS,
+      dayCount: 0,
+      dayResetAt: now + DAY_WINDOW_MS,
+    };
+  }
+
+  if (now >= bucket.minuteResetAt) {
+    bucket.minuteCount = 0;
+    bucket.minuteResetAt = now + MINUTE_WINDOW_MS;
+  }
+  if (now >= bucket.dayResetAt) {
+    bucket.dayCount = 0;
+    bucket.dayResetAt = now + DAY_WINDOW_MS;
+  }
+
+  if (bucket.minuteCount >= MAX_TTS_PER_MINUTE) {
+    ttsRateBuckets.set(uid, bucket);
+    return {
+      allowed: false,
+      remainingMinute: 0,
+      remainingDay: Math.max(0, MAX_TTS_PER_DAY - bucket.dayCount),
+      retryAfterSec: Math.max(1, Math.ceil((bucket.minuteResetAt - now) / 1000)),
+    };
+  }
+
+  if (bucket.dayCount >= MAX_TTS_PER_DAY) {
+    ttsRateBuckets.set(uid, bucket);
+    return {
+      allowed: false,
+      remainingMinute: 0,
+      remainingDay: 0,
+      retryAfterSec: Math.max(1, Math.ceil((bucket.dayResetAt - now) / 1000)),
+    };
+  }
+
+  bucket.minuteCount += 1;
+  bucket.dayCount += 1;
+  ttsRateBuckets.set(uid, bucket);
+
+  return {
+    allowed: true,
+    remainingMinute: Math.max(0, MAX_TTS_PER_MINUTE - bucket.minuteCount),
+    remainingDay: Math.max(0, MAX_TTS_PER_DAY - bucket.dayCount),
+    retryAfterSec: 0,
+  };
+}
+

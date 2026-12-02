@@ -18,6 +18,12 @@ import {
 import { MinnaVocabEntry } from '@/lib/minna-types';
 import { KaiwaTurn, parseKaiwaDialogue } from '@/lib/pitch-accent';
 import {
+  AudioClipData,
+  prefetchJapaneseAudio,
+  resolveJapaneseAudio,
+  TtsVoiceName,
+} from '@/lib/audio-cache';
+import {
   getAccessToken,
   googleSignIn,
   initAuth,
@@ -338,6 +344,9 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
   const senseiSessionsRef = useRef<SenseiSessionRecord[]>([]);
   const writingSubmissionsRef = useRef<WritingSubmissionRecord[]>([]);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const activeSourceRef = useRef<AudioBufferSourceNode | null>(null);
+  const objectUrlRef = useRef<string | null>(null);
   const lastAudioUrlRef = useRef<string | undefined>(undefined);
   const speechSessionRef = useRef(0);
   const syncingRef = useRef(false);
@@ -900,16 +909,54 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
     [lastStudyDate, weeklyWeekKey]
   );
 
+  const unlockAudioContext = useCallback(() => {
+    if (typeof window === 'undefined') return;
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    try {
+      if (!audioCtxRef.current || audioCtxRef.current.state === 'closed') {
+        audioCtxRef.current = new AudioCtx();
+      }
+      if (audioCtxRef.current.state === 'suspended') {
+        void audioCtxRef.current.resume().catch(() => {});
+      }
+    } catch {
+      // Ignore AudioContext unlock errors
+    }
+  }, []);
+
   const stopSpeaking = useCallback(() => {
     speechSessionRef.current += 1;
+    if (activeSourceRef.current) {
+      try {
+        activeSourceRef.current.onended = null;
+        activeSourceRef.current.stop();
+        activeSourceRef.current.disconnect();
+      } catch {
+        // Ignore stop errors
+      }
+      activeSourceRef.current = null;
+    }
     if (audioRef.current) {
       try {
+        audioRef.current.onended = null;
+        audioRef.current.onerror = null;
         audioRef.current.pause();
         audioRef.current.currentTime = 0;
       } catch {
         // Ignore reset errors
       }
       audioRef.current = null;
+    }
+    if (objectUrlRef.current) {
+      try {
+        URL.revokeObjectURL(objectUrlRef.current);
+      } catch {
+        // Ignore revoke errors
+      }
+      objectUrlRef.current = null;
     }
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
@@ -922,67 +969,188 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
     setActiveDialogueTurn(null);
   }, []);
 
-  const speakDialogueTurns = useCallback(
-    (turns: KaiwaTurn[], rate: number, labelText: string) => {
-      if (typeof window === 'undefined' || !('speechSynthesis' in window) || turns.length === 0) {
-        setSpeakingText(null);
-        setActiveDialogueTurn(null);
-        return;
+  const playClipBuffer = useCallback(
+    async (clip: AudioClipData, rate: number, sessionId: number): Promise<boolean> => {
+      if (typeof window === 'undefined' || speechSessionRef.current !== sessionId) {
+        return false;
       }
 
-      try {
-        window.speechSynthesis.cancel();
-      } catch {
-        // Ignore cancel error
+      const ctx = audioCtxRef.current;
+      if (ctx && ctx.state !== 'closed') {
+        try {
+          if (ctx.state === 'suspended') {
+            await ctx.resume().catch(() => {});
+          }
+          const audioBuffer = await ctx.decodeAudioData(clip.data.slice(0));
+          if (speechSessionRef.current !== sessionId) return false;
+
+          return await new Promise<boolean>((resolve) => {
+            try {
+              const source = ctx.createBufferSource();
+              source.buffer = audioBuffer;
+              source.playbackRate.value = rate;
+              source.connect(ctx.destination);
+              activeSourceRef.current = source;
+
+              source.onended = () => {
+                if (activeSourceRef.current === source) {
+                  activeSourceRef.current = null;
+                }
+                resolve(speechSessionRef.current === sessionId);
+              };
+              source.start(0);
+            } catch {
+              activeSourceRef.current = null;
+              resolve(false);
+            }
+          });
+        } catch {
+          // Fall through to HTMLAudioElement playback
+        }
       }
 
-      const sessionId = ++speechSessionRef.current;
-      const voices = window.speechSynthesis.getVoices();
-      const jaVoices = voices.filter((v) => v.lang.toLowerCase().startsWith('ja'));
-      const voiceA = jaVoices[0] ?? null;
-      const voiceB = jaVoices.length > 1 ? jaVoices[1] : voiceA;
+      if (speechSessionRef.current !== sessionId) return false;
 
-      const speakIndex = (idx: number) => {
-        if (speechSessionRef.current !== sessionId) return;
-        if (idx >= turns.length) {
-          setSpeakingText((curr) => (curr === labelText ? null : curr));
-          setActiveDialogueTurn(null);
-          return;
+      return await new Promise<boolean>((resolve) => {
+        try {
+          const blob = new Blob([clip.data], { type: clip.mimeType || 'audio/wav' });
+          const objectUrl = URL.createObjectURL(blob);
+          objectUrlRef.current = objectUrl;
+          const audio = new Audio(objectUrl);
+          audio.playbackRate = rate;
+          audioRef.current = audio;
+
+          const cleanup = (completed: boolean) => {
+            if (audioRef.current === audio) audioRef.current = null;
+            if (objectUrlRef.current === objectUrl) {
+              URL.revokeObjectURL(objectUrl);
+              objectUrlRef.current = null;
+            }
+            resolve(completed);
+          };
+
+          audio.onended = () => cleanup(speechSessionRef.current === sessionId);
+          audio.onerror = () => cleanup(false);
+
+          const playPromise = audio.play();
+          if (playPromise && typeof playPromise.catch === 'function') {
+            playPromise.catch(() => cleanup(false));
+          }
+        } catch {
+          resolve(false);
+        }
+      });
+    },
+    []
+  );
+
+  const speakTurnViaWebSpeech = useCallback(
+    (
+      turn: KaiwaTurn,
+      rate: number,
+      sessionId: number,
+      totalTurns: number
+    ): Promise<boolean> => {
+      if (
+        typeof window === 'undefined' ||
+        !('speechSynthesis' in window) ||
+        speechSessionRef.current !== sessionId
+      ) {
+        return Promise.resolve(false);
+      }
+
+      return new Promise<boolean>((resolve) => {
+        try {
+          window.speechSynthesis.cancel();
+        } catch {
+          // Ignore cancel error
         }
 
-        const turn = turns[idx];
-        setActiveDialogueTurn(idx);
+        const voices = window.speechSynthesis.getVoices();
+        const jaVoices = voices.filter((v) => v.lang.toLowerCase().startsWith('ja'));
+        const voiceA = jaVoices[0] ?? null;
+        const voiceB = jaVoices.length > 1 ? jaVoices[1] : voiceA;
 
         try {
           const utterance = new SpeechSynthesisUtterance(turn.text);
           utterance.lang = 'ja-JP';
           utterance.rate = rate;
-          utterance.pitch = turn.role === 'B' ? 1.15 : turns.length > 1 ? 0.9 : 1.0;
+          utterance.pitch = turn.role === 'B' ? 1.15 : totalTurns > 1 ? 0.9 : 1.0;
           const chosenVoice = turn.role === 'B' ? voiceB : voiceA;
           if (chosenVoice) utterance.voice = chosenVoice;
 
-          utterance.onend = () => {
-            if (speechSessionRef.current !== sessionId) return;
-            speakIndex(idx + 1);
-          };
-          utterance.onerror = () => {
-            if (speechSessionRef.current !== sessionId) return;
-            setSpeakingText(null);
-            setActiveDialogueTurn(null);
-          };
+          utterance.onend = () => resolve(speechSessionRef.current === sessionId);
+          utterance.onerror = () => resolve(false);
 
           window.speechSynthesis.speak(utterance);
         } catch {
-          if (speechSessionRef.current === sessionId) {
-            setSpeakingText(null);
-            setActiveDialogueTurn(null);
-          }
+          resolve(false);
         }
-      };
-
-      speakIndex(0);
+      });
     },
     []
+  );
+
+  const speakDialogueTurns = useCallback(
+    async (
+      turns: KaiwaTurn[],
+      rate: number,
+      labelText: string,
+      sessionId: number
+    ) => {
+      if (turns.length === 0) {
+        if (speechSessionRef.current === sessionId) {
+          setSpeakingText(null);
+          setActiveDialogueTurn(null);
+        }
+        return;
+      }
+
+      for (let idx = 0; idx < turns.length; idx += 1) {
+        if (speechSessionRef.current !== sessionId) return;
+
+        const turn = turns[idx];
+        setActiveDialogueTurn(turn.index);
+
+        const voice: TtsVoiceName =
+          turn.role === 'B' ? 'Kore' : turns.length > 1 ? 'Puck' : 'Kore';
+
+        // Prefetch the next dialogue turn while this turn resolves/plays
+        const nextTurn = turns[idx + 1];
+        if (nextTurn) {
+          const nextVoice: TtsVoiceName =
+            nextTurn.role === 'B' ? 'Kore' : turns.length > 1 ? 'Puck' : 'Kore';
+          prefetchJapaneseAudio(nextTurn.text, nextVoice);
+        }
+
+        const clip = await resolveJapaneseAudio({
+          text: turn.text,
+          voice,
+        });
+        if (speechSessionRef.current !== sessionId) return;
+
+        let played = false;
+        if (clip) {
+          played = await playClipBuffer(clip, rate, sessionId);
+        }
+        if (!played && speechSessionRef.current === sessionId) {
+          played = await speakTurnViaWebSpeech(turn, rate, sessionId, turns.length);
+        }
+
+        if (speechSessionRef.current !== sessionId) return;
+        if (!played) {
+          setSpeakingText(null);
+          setActiveDialogueTurn(null);
+          return;
+        }
+      }
+
+      if (speechSessionRef.current === sessionId) {
+        setSpeakingText((curr) => (curr === labelText ? null : curr));
+        setActiveDialogueTurn(null);
+      }
+    },
+    [playClipBuffer, speakTurnViaWebSpeech]
   );
 
   const speakDialogue = useCallback(
@@ -998,12 +1166,22 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         );
         return;
       }
+      unlockAudioContext();
       stopSpeaking();
       const rate = customRate ?? speechRate;
+      const sessionId = ++speechSessionRef.current;
       setSpeakingText(fullLabel);
-      speakDialogueTurns(turns, rate, fullLabel);
+      void speakDialogueTurns(turns, rate, fullLabel, sessionId);
     },
-    [audioEnabled, speechRate, showToast, stopSpeaking, speakDialogueTurns, uiLocale]
+    [
+      audioEnabled,
+      speechRate,
+      showToast,
+      stopSpeaking,
+      speakDialogueTurns,
+      unlockAudioContext,
+      uiLocale,
+    ]
   );
 
   const speakJapanese = useCallback(
@@ -1020,48 +1198,44 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
       }
 
       const rate = customRate ?? speechRate;
+      unlockAudioContext();
       stopSpeaking();
+      const sessionId = ++speechSessionRef.current;
       setSpeakingText(text);
 
-      if (audioUrl && typeof window !== 'undefined') {
-        const sessionId = ++speechSessionRef.current;
-        try {
-          const audio = new Audio(audioUrl);
-          audio.playbackRate = rate;
-          audioRef.current = audio;
-          audio.onended = () => {
-            if (speechSessionRef.current === sessionId) {
+      void (async () => {
+        if (audioUrl) {
+          const explicitClip = await resolveJapaneseAudio({
+            text,
+            voice: 'Kore',
+            explicitUrl: audioUrl,
+          });
+          if (speechSessionRef.current !== sessionId) return;
+          if (explicitClip) {
+            const ok = await playClipBuffer(explicitClip, rate, sessionId);
+            if (ok && speechSessionRef.current === sessionId) {
               setSpeakingText((curr) => (curr === text ? null : curr));
               setActiveDialogueTurn(null);
+              return;
             }
-          };
-          audio.onerror = () => {
-            if (speechSessionRef.current !== sessionId) return;
-            audioRef.current = null;
-            const turns = parseKaiwaDialogue(text);
-            speakDialogueTurns(turns, rate, text);
-          };
-          const playPromise = audio.play();
-          if (playPromise && typeof playPromise.catch === 'function') {
-            playPromise.catch(() => {
-              if (speechSessionRef.current !== sessionId) return;
-              audioRef.current = null;
-              const turns = parseKaiwaDialogue(text);
-              speakDialogueTurns(turns, rate, text);
-            });
           }
-          return;
-        } catch {
-          const turns = parseKaiwaDialogue(text);
-          speakDialogueTurns(turns, rate, text);
-          return;
+          if (speechSessionRef.current !== sessionId) return;
         }
-      }
 
-      const turns = parseKaiwaDialogue(text);
-      speakDialogueTurns(turns, rate, text);
+        const turns = parseKaiwaDialogue(text);
+        await speakDialogueTurns(turns, rate, text, sessionId);
+      })();
     },
-    [audioEnabled, speechRate, showToast, stopSpeaking, speakDialogueTurns, uiLocale]
+    [
+      audioEnabled,
+      speechRate,
+      showToast,
+      stopSpeaking,
+      speakDialogueTurns,
+      playClipBuffer,
+      unlockAudioContext,
+      uiLocale,
+    ]
   );
 
   // Global keyboard accelerators: ⌘K / Ctrl+K, Escape, Space audio replay
@@ -1941,6 +2115,16 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
     jlpt: c.jlpt,
     context: c.context,
   }));
+
+  useEffect(() => {
+    return () => {
+      stopSpeaking();
+      if (audioCtxRef.current && audioCtxRef.current.state !== 'closed') {
+        void audioCtxRef.current.close().catch(() => {});
+        audioCtxRef.current = null;
+      }
+    };
+  }, [stopSpeaking]);
 
   return (
     <KotoContext.Provider
