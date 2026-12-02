@@ -49,9 +49,9 @@
   --color-inverse-surface: #303032;
   --color-error: #ba1a1a;
 
-  --font-serif: var(--font-noto-serif), "Noto Serif JP", Georgia, serif;
-  --font-sans: var(--font-plus-jakarta), "Noto Sans JP", system-ui, sans-serif;
-  --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
+  --font-serif: "Noto Serif", "Noto Serif JP", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", "Noto Sans JP", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
 }
 
 @layer base {

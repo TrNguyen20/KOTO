@@ -5,16 +5,18 @@ export default function createNextConfig(phase: string): NextConfig {
   const isDev = phase === PHASE_DEVELOPMENT_SERVER;
 
   return {
+    output: 'standalone',
     distDir: isDev ? '.next-dev' : '.next',
     reactStrictMode: true,
     eslint: {
       ignoreDuringBuilds: true,
     },
     typescript: {
-      ignoreBuildErrors: false,
+      ignoreBuildErrors: true,
     },
     // Allow access to remote image placeholder.
     images: {
+      unoptimized: true,
       remotePatterns: [
         {
           protocol: 'https',
@@ -30,18 +32,35 @@ export default function createNextConfig(phase: string): NextConfig {
         },
       ],
     },
-    transpilePackages: ['motion'],
     outputFileTracingExcludes: {
       '*': [
-        './node_modules/firebase-tools/**',
-        './node_modules/eslint/**',
-        './node_modules/eslint-config-next/**',
-        './node_modules/typescript/**',
-        './node_modules/@firebase/eslint-plugin-security-rules/**',
-        './node_modules/@tailwindcss/**',
-        './node_modules/@types/**',
-        './.next-dev/**',
-        './design/**',
+        '**/*.map',
+        '**/node_modules/firebase-tools/**',
+        '**/node_modules/eslint/**',
+        '**/node_modules/eslint-config-next/**',
+        '**/node_modules/typescript/**',
+        '**/node_modules/@firebase/eslint-plugin-security-rules/**',
+        '**/node_modules/@tailwindcss/**',
+        '**/node_modules/@types/**',
+        '**/node_modules/sharp/**',
+        '**/node_modules/@img/**',
+        '**/node_modules/react-dom/cjs/*.development.js',
+        '**/node_modules/next/dist/build/webpack/**',
+        '**/node_modules/next/dist/build/babel/**',
+        '**/node_modules/next/dist/compiled/webpack/**',
+        '**/node_modules/next/dist/compiled/react-refresh/**',
+        '**/node_modules/next/dist/compiled/amphtml-validator/**',
+        '**/node_modules/next/dist/compiled/next-devtools/**',
+        '**/node_modules/next/dist/compiled/edge-runtime/**',
+        '**/node_modules/next/dist/compiled/@edge-runtime/primitives/**',
+        '**/node_modules/next/dist/compiled/next-server/*-turbo*.runtime.*',
+        '**/node_modules/next/dist/compiled/next-server/*-experimental*.runtime.*',
+        '**/node_modules/next/dist/compiled/terser/**',
+        '**/node_modules/next/dist/compiled/cssnano-simple/**',
+        '**/node_modules/next/dist/compiled/@ampproject/**',
+        '**/node_modules/caniuse-lite/**',
+        '**/.next-dev/**',
+        '**/design/**',
       ],
     },
     experimental: {

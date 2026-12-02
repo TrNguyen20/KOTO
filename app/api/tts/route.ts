@@ -1,5 +1,3 @@
-export const runtime = 'edge';
-
 import { GoogleGenAI } from '@google/genai';
 import { NextRequest, NextResponse } from 'next/server';
 import { checkTtsRateLimit, verifyFirebaseBearerToken } from '@/lib/sensei-auth';
