@@ -10,6 +10,7 @@ import {
   getActiveCurriculumOverrides,
   loadBaseMinnaLessonPack,
 } from '@/lib/minna/loader';
+import { ExamScope, stripOptionEnglishGloss } from '@/lib/minna/jlpt-standards';
 
 export interface N5SearchEntry {
   key: string;
@@ -37,10 +38,12 @@ export interface DynamicExamQuestion {
   promptEn: string;
   promptVi?: string;
   options: string[];
+  optionsClean: string[];
   correctIdx: number;
   explanation: string;
   explanationVi?: string;
   grammarId?: string;
+  passageId?: string;
   passageTitle?: string;
   passageTitleVi?: string;
   passageLines?: { plain: string; romaji: string; vi: string; en: string }[];
@@ -286,22 +289,7 @@ export function computeJlptN5ScaledBreakdown(
 
 export async function generateN5ExamQuestions(options: {
   mode: 'mock' | 'sprint';
-  scope:
-    | 'all-n5'
-    | 'studied-only'
-    | 'n4-unit6'
-    | 'n4-unit7'
-    | 'n4-unit8'
-    | 'n4-unit9'
-    | 'n4-unit10'
-    | 'all-n4'
-    | 'n3-unit11'
-    | 'n3-unit12'
-    | 'n3-unit13'
-    | 'n3-unit14'
-    | 'n3-unit15'
-    | 'all-n3'
-    | 'all-available';
+  scope: ExamScope;
   completedLessons: number[];
   activeLessonNumber: number;
   prioritizeMissedIds?: string[];
@@ -352,7 +340,7 @@ export async function generateN5ExamQuestions(options: {
                                 ? packs
                                 : packs.filter((p) => p.lessonNumber >= 1 && p.lessonNumber <= 25);
 
-  const maxReplays = options.mode === 'mock' ? 2 : 3;
+  const maxReplays = options.mode === 'mock' ? 1 : 3;
   const pool: DynamicExamQuestion[] = [];
   const readingPassagesPool: DynamicExamQuestion[][] = [];
 
@@ -370,6 +358,7 @@ export async function generateN5ExamQuestions(options: {
         promptEn: `${meta.titleEn} — ${d.en}`,
         promptVi: `${meta.titleVi} — ${d.en}`,
         options: d.options,
+        optionsClean: d.options.map((opt) => stripOptionEnglishGloss(opt)),
         correctIdx: d.correctIdx,
         explanation: d.explanation,
       });
@@ -390,6 +379,7 @@ export async function generateN5ExamQuestions(options: {
           promptEn: q.en,
           promptVi: q.en,
           options: q.options.map((o) => `${o.label}${o.sub ? ` — ${o.sub}` : ''}`),
+          optionsClean: q.options.map((o) => o.label),
           correctIdx,
           explanation: q.explanation,
           grammarId: g.id,
@@ -405,6 +395,7 @@ export async function generateN5ExamQuestions(options: {
         vi: s.vi,
         en: s.en,
       }));
+      const passageId = `passage_L${pack.lessonNumber}`;
       const group: DynamicExamQuestion[] = [];
       for (const rq of rQuestions) {
         const correctIdx = Math.max(
@@ -420,9 +411,11 @@ export async function generateN5ExamQuestions(options: {
           promptEn: rq.prompt,
           promptVi: rq.promptVi || rq.prompt,
           options: rq.options.map((o) => o.label),
+          optionsClean: rq.options.map((o) => stripOptionEnglishGloss(o.label)),
           correctIdx,
           explanation: rq.explanation,
           explanationVi: rq.explanationVi || rq.explanation,
+          passageId,
           passageTitle: `${pack.reading.title} (${pack.reading.titleEn})`,
           passageTitleVi: `${pack.reading.title} (${pack.reading.titleVi})`,
           passageLines,
@@ -449,6 +442,7 @@ export async function generateN5ExamQuestions(options: {
         promptEn: `${seg.speaker} — Listen carefully and choose the best answer.`,
         promptVi: `${seg.speaker} — Nghe đoạn hội thoại và chọn đáp án đúng nhất.`,
         options: seg.comprehension.options.map((o) => o.label),
+        optionsClean: seg.comprehension.options.map((o) => stripOptionEnglishGloss(o.label)),
         correctIdx,
         explanation: `${seg.plain} (${seg.en})`,
         explanationVi: `${seg.plain} — ${seg.vi}`,
@@ -548,10 +542,32 @@ export async function generateN5ExamQuestions(options: {
     reading: 2,
     listening: 3,
   };
-  chosen.sort((a, b) => sectionOrder[a.kind] - sectionOrder[b.kind]);
+  chosen.sort((a, b) => {
+    const secDiff = sectionOrder[a.kind] - sectionOrder[b.kind];
+    if (secDiff !== 0) return secDiff;
+    if (a.kind === 'reading' && b.kind === 'reading') {
+      return (a.passageId ?? '').localeCompare(b.passageId ?? '');
+    }
+    return 0;
+  });
+
+  // Shuffle answer option order for every question while keeping optionsClean and correctIdx synchronized
+  const shuffledQuestions = chosen.map((q) => {
+    const indices = q.options.map((_, idx) => idx);
+    for (let i = indices.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [indices[i], indices[j]] = [indices[j], indices[i]];
+    }
+    return {
+      ...q,
+      options: indices.map((i) => q.options[i]),
+      optionsClean: indices.map((i) => q.optionsClean[i] ?? q.options[i]),
+      correctIdx: Math.max(0, indices.indexOf(q.correctIdx)),
+    };
+  });
 
   return {
-    questions: chosen,
+    questions: shuffledQuestions,
     coveredLessons: selectedPacks.map((p) => p.lessonNumber),
     poolSize: pool.length,
   };

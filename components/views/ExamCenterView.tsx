@@ -18,59 +18,105 @@ import {
   Square,
   BookOpen,
   Headphones,
+  Lock,
+  ArrowRight,
+  EyeOff,
+  AlertTriangle,
 } from 'lucide-react';
 import { useKoto } from '@/context/KotoContext';
+import { DynamicExamQuestion, generateN5ExamQuestions } from '@/lib/minna/n5-engine';
 import {
-  computeJlptN5ScaledBreakdown,
-  DynamicExamQuestion,
-  generateN5ExamQuestions,
-} from '@/lib/minna/n5-engine';
+  computeJlptScaledBreakdown,
+  evaluateStoredExamAttempt,
+  ExamJlptLevel,
+  ExamScope,
+  getLessonJlptLevel,
+  isFullLevelScope,
+  JLPT_STANDARDS,
+  JlptSectionSpec,
+  resolveScopeJlptLevel,
+  summarizeExamAttemptsByLevel,
+} from '@/lib/minna/jlpt-standards';
 import { computeLessonMasteryBreakdown } from '@/lib/koto-srs';
 
 type ExamTab = 'arena' | 'telemetry' | 'weakness' | 'history';
 type ExamMode = 'sprint' | 'mock';
-type ExamScope =
-  | 'all-n5'
-  | 'n4-unit6'
-  | 'n4-unit7'
-  | 'n4-unit8'
-  | 'n4-unit9'
-  | 'n4-unit10'
-  | 'all-n4'
-  | 'n3-unit11'
-  | 'n3-unit12'
-  | 'n3-unit13'
-  | 'n3-unit14'
-  | 'n3-unit15'
-  | 'all-n3'
-  | 'all-available'
-  | 'studied-only';
+type ScopeCategory = 'N5' | 'N4' | 'N3' | 'MIXED';
+
+interface ActiveExamSection {
+  spec: JlptSectionSpec;
+  questionIndices: number[];
+}
 
 const MODE_CONFIG: Record<
   ExamMode,
   { labelEn: string; labelVi: string; count: number; seconds: number; badgeEn: string; badgeVi: string }
 > = {
   sprint: {
-    labelEn: '5-Min Sprint (10 Items)',
-    labelVi: 'Luyện nhanh 5 phút (10 câu)',
+    labelEn: '5-Min Sprint (10Q)',
+    labelVi: 'Luyện nhanh 5p (10 câu)',
     count: 10,
     seconds: 300,
     badgeEn: '5-Min Sprint',
-    badgeVi: 'Luyện nhanh 5 phút',
+    badgeVi: 'Luyện nhanh 5p',
   },
   mock: {
-    labelEn: 'JLPT Mock (30 Items)',
+    labelEn: 'JLPT Mock (30Q)',
     labelVi: 'Thi thử JLPT (30 câu)',
     count: 30,
-    seconds: 1200,
-    badgeEn: 'Mock Exam',
-    badgeVi: 'Đề thi thử',
+    seconds: 1800,
+    badgeEn: 'JLPT Mock',
+    badgeVi: 'Thi thử JLPT',
   },
 };
 
+const SCOPE_OPTIONS_BY_CATEGORY: Record<
+  ScopeCategory,
+  { id: ExamScope; labelVi: string; labelEn: string }[]
+> = {
+  N5: [{ id: 'all-n5', labelVi: 'Toàn bộ 25 bài N5 (L01–25)', labelEn: 'All 25 N5 Lessons (L01–25)' }],
+  N4: [
+    { id: 'all-n4', labelVi: 'Toàn bộ 25 bài N4 (L26–50)', labelEn: 'All 25 N4 (L26–50)' },
+    { id: 'n4-unit6', labelVi: 'Unit 6 (L26–30)', labelEn: 'Unit 6 (L26–30)' },
+    { id: 'n4-unit7', labelVi: 'Unit 7 (L31–35)', labelEn: 'Unit 7 (L31–35)' },
+    { id: 'n4-unit8', labelVi: 'Unit 8 (L36–40)', labelEn: 'Unit 8 (L36–40)' },
+    { id: 'n4-unit9', labelVi: 'Unit 9 (L41–45)', labelEn: 'Unit 9 (L41–45)' },
+    { id: 'n4-unit10', labelVi: 'Unit 10 (L46–50)', labelEn: 'Unit 10 (L46–50)' },
+  ],
+  N3: [
+    { id: 'all-n3', labelVi: 'Toàn bộ 24 bài N3 (L51–74)', labelEn: 'All 24 N3 (L51–74)' },
+    { id: 'n3-unit11', labelVi: 'Unit 11 (L51–55)', labelEn: 'Unit 11 (L51–55)' },
+    { id: 'n3-unit12', labelVi: 'Unit 12 (L56–60)', labelEn: 'Unit 12 (L56–60)' },
+    { id: 'n3-unit13', labelVi: 'Unit 13 (L61–65)', labelEn: 'Unit 13 (L61–65)' },
+    { id: 'n3-unit14', labelVi: 'Unit 14 (L66–70)', labelEn: 'Unit 14 (L66–70)' },
+    { id: 'n3-unit15', labelVi: 'Unit 15 (L71–74)', labelEn: 'Unit 15 (L71–74)' },
+  ],
+  MIXED: [
+    { id: 'studied-only', labelVi: 'Chỉ bài đã học', labelEn: 'Studied Lessons Only' },
+    { id: 'all-available', labelVi: 'Tất cả 74 bài (N5–N3)', labelEn: 'All 74 Lessons (N5–N3)' },
+  ],
+};
+
+function getCategoryForScope(scope: ExamScope): ScopeCategory {
+  if (scope === 'all-n5') return 'N5';
+  if (scope === 'all-n4' || scope.startsWith('n4-')) return 'N4';
+  if (scope === 'all-n3' || scope.startsWith('n3-')) return 'N3';
+  return 'MIXED';
+}
+
+function formatScopeLabel(scope: string, isVi: boolean): string {
+  for (const cat of Object.values(SCOPE_OPTIONS_BY_CATEGORY)) {
+    const match = cat.find((item) => item.id === scope);
+    if (match) return isVi ? match.labelVi : match.labelEn;
+  }
+  return scope;
+}
+
 export function ExamCenterView() {
   const {
+    activeJlpt,
     addSrsCard,
+    addSrsCardsBatch,
     openGrammar,
     openMinnaLesson,
     setRoute,
@@ -78,7 +124,6 @@ export function ExamCenterView() {
     speakJapanese,
     stopSpeaking,
     speakingText,
-    examBestScore,
     examAttempts,
     recordExamAttempt,
     completedLessons,
@@ -95,6 +140,7 @@ export function ExamCenterView() {
   const [tab, setTab] = useState<ExamTab>('arena');
   const [mode, setMode] = useState<ExamMode>('sprint');
   const [scope, setScope] = useState<ExamScope>('all-n5');
+  const [scopeCategory, setScopeCategory] = useState<ScopeCategory>('N5');
   const [prioritizeMissed, setPrioritizeMissed] = useState(true);
 
   const [questions, setQuestions] = useState<DynamicExamQuestion[]>([]);
@@ -108,11 +154,57 @@ export function ExamCenterView() {
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [flaggedIds, setFlaggedIds] = useState<Record<string, boolean>>({});
   const [listeningPlays, setListeningPlays] = useState<Record<string, number>>({});
+
+  // Sequential section timer & lock state (enforced in 'mock' mode)
+  const [activeSectionPos, setActiveSectionPos] = useState(0);
+  const [lockedSectionPositions, setLockedSectionPositions] = useState<number[]>([]);
+  const [confirmAdvanceSection, setConfirmAdvanceSection] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(MODE_CONFIG.sprint.seconds);
 
   const endTimeMsRef = useRef<number | null>(null);
-  const startedAtMsRef = useRef<number>(0);
+  const sectionStartedAtMsRef = useRef<number>(0);
+  const accumulatedDurationSecRef = useRef<number>(0);
   const submittingRef = useRef(false);
+
+  const selectedLevel: ExamJlptLevel = useMemo(
+    () => resolveScopeJlptLevel(scope, activeJlpt),
+    [scope, activeJlpt]
+  );
+  const levelStandard = JLPT_STANDARDS[selectedLevel];
+  const levelSummaries = useMemo(
+    () => summarizeExamAttemptsByLevel(examAttempts),
+    [examAttempts]
+  );
+  const activeLevelSummary = levelSummaries[selectedLevel];
+
+  const examSections: ActiveExamSection[] = useMemo(() => {
+    const built: ActiveExamSection[] = [];
+    for (const spec of levelStandard.sections) {
+      const indices: number[] = [];
+      questions.forEach((q, idx) => {
+        if (spec.kinds.includes(q.kind)) {
+          indices.push(idx);
+        }
+      });
+      if (indices.length > 0) {
+        built.push({ spec, questionIndices: indices });
+      }
+    }
+    return built;
+  }, [levelStandard.sections, questions]);
+
+  const isStrictMockActive = examRunning && mode === 'mock';
+  const currentSection = examSections[activeSectionPos] ?? null;
+
+  const questionSectionPosMap = useMemo(() => {
+    const map: Record<number, number> = {};
+    examSections.forEach((sec, secPos) => {
+      sec.questionIndices.forEach((qIdx) => {
+        map[qIdx] = secPos;
+      });
+    });
+    return map;
+  }, [examSections]);
 
   const recentMissedIds = useMemo(() => {
     const ids = new Set<string>();
@@ -133,7 +225,9 @@ export function ExamCenterView() {
     ) => {
       stopSpeaking();
       setLoadingExam(true);
+      setConfirmAdvanceSection(false);
       try {
+        const targetLevel = resolveScopeJlptLevel(targetScope, activeJlpt);
         const res = await generateN5ExamQuestions({
           mode: targetMode,
           scope: targetScope,
@@ -142,6 +236,7 @@ export function ExamCenterView() {
           prioritizeMissedIds: useMissedPriority ? recentMissedIds : [],
           desiredCount: MODE_CONFIG[targetMode].count,
         });
+
         setQuestions(res.questions);
         setPoolSize(res.poolSize);
         setCoveredCount(res.coveredLessons.length);
@@ -150,13 +245,26 @@ export function ExamCenterView() {
         setFlaggedIds({});
         setListeningPlays({});
         setExamDone(false);
-        const totalSec = MODE_CONFIG[targetMode].seconds;
-        setSecondsLeft(totalSec);
+        setActiveSectionPos(0);
+        setLockedSectionPositions([]);
+        accumulatedDurationSecRef.current = 0;
+
+        let initialSeconds = MODE_CONFIG[targetMode].seconds;
+        if (targetMode === 'mock') {
+          const firstNonEmptySection = JLPT_STANDARDS[targetLevel].sections.find((spec) =>
+            res.questions.some((q) => spec.kinds.includes(q.kind))
+          );
+          if (firstNonEmptySection) {
+            initialSeconds = firstNonEmptySection.mockSeconds;
+          }
+        }
+        setSecondsLeft(initialSeconds);
 
         if (autoStart) {
           submittingRef.current = false;
-          startedAtMsRef.current = performance.now();
-          endTimeMsRef.current = startedAtMsRef.current + totalSec * 1000;
+          const now = performance.now();
+          sectionStartedAtMsRef.current = now;
+          endTimeMsRef.current = now + initialSeconds * 1000;
           setExamRunning(true);
         } else {
           setExamRunning(false);
@@ -166,7 +274,7 @@ export function ExamCenterView() {
         setLoadingExam(false);
       }
     },
-    [completedLessons, activeLessonNumber, recentMissedIds, stopSpeaking]
+    [activeJlpt, completedLessons, activeLessonNumber, recentMissedIds, stopSpeaking]
   );
 
   // Prepare an initial preview deck once on mount
@@ -174,28 +282,42 @@ export function ExamCenterView() {
   useEffect(() => {
     if (initializedRef.current) return;
     initializedRef.current = true;
-    void buildFreshExam('sprint', 'all-n5', true, false);
-  }, [buildFreshExam]);
+    const initialScope: ExamScope =
+      activeJlpt === 'N3' ? 'all-n3' : activeJlpt === 'N4' ? 'all-n4' : 'all-n5';
+    setScope(initialScope);
+    setScopeCategory(getCategoryForScope(initialScope));
+    void buildFreshExam('sprint', initialScope, true, false);
+  }, [activeJlpt, buildFreshExam]);
 
   const finishAndGrade = useCallback(
     (timedOut = false) => {
       if (submittingRef.current || examDone || questions.length === 0) return;
       submittingRef.current = true;
+      setConfirmAdvanceSection(false);
 
-      const totalSec = MODE_CONFIG[mode].seconds;
-      let remaining = 0;
+      const now = performance.now();
+      const currentSectionElapsed =
+        sectionStartedAtMsRef.current > 0
+          ? Math.max(0, Math.round((now - sectionStartedAtMsRef.current) / 1000))
+          : 0;
+
       if (endTimeMsRef.current !== null && !timedOut) {
-        remaining = Math.max(
-          0,
-          Math.ceil((endTimeMsRef.current - performance.now()) / 1000)
-        );
+        const remaining = Math.max(0, Math.ceil((endTimeMsRef.current - now) / 1000));
+        setSecondsLeft(remaining);
+      } else {
+        setSecondsLeft(0);
       }
-      setSecondsLeft(remaining);
+
       endTimeMsRef.current = null;
       setExamRunning(false);
       setExamDone(true);
+      setLockedSectionPositions([]);
 
-      const durationSec = Math.max(1, totalSec - remaining);
+      const durationSec = Math.max(
+        1,
+        Math.min(14400, accumulatedDurationSecRef.current + currentSectionElapsed)
+      );
+
       let correctCount = 0;
       const missedQuestionIds: string[] = [];
       const topicStats: Record<string, { correct: number; total: number }> = {};
@@ -224,17 +346,12 @@ export function ExamCenterView() {
       }
 
       const percentage = Math.round((correctCount / questions.length) * 100);
-      const breakdown = computeJlptN5ScaledBreakdown(questions, answers);
+      const breakdown = computeJlptScaledBreakdown(selectedLevel, questions, answers);
       const scaledScore = breakdown.totalScaled;
 
       stopSpeaking();
       recordExamAttempt({
-        jlpt:
-          scope.startsWith('n3-') || scope === 'all-n3'
-            ? 'N3'
-            : scope.startsWith('n4-') || scope === 'all-n4'
-              ? 'N4'
-              : 'N5',
+        jlpt: selectedLevel,
         mode,
         scope,
         correctCount,
@@ -246,20 +363,99 @@ export function ExamCenterView() {
         missedQuestionIds,
       });
 
-      const badgeText = isVi ? MODE_CONFIG[mode].badgeVi : MODE_CONFIG[mode].badgeEn;
+      const verdictLabel =
+        breakdown.verdict === 'PASS'
+          ? t('合格 Đạt chuẩn', '合格 Passed')
+          : breakdown.verdict === 'FAIL_CUTOFF'
+            ? t(
+                `不合格 Trượt điểm liệt (${breakdown.failedCutoffSections
+                  .map((s) => (isVi ? s.spec.shortLabelVi : s.spec.shortLabelEn))
+                  .join(', ')})`,
+                `不合格 Cutoff Fail (${breakdown.failedCutoffSections
+                  .map((s) => s.spec.shortLabelEn)
+                  .join(', ')})`
+              )
+            : t(`不合格 Chưa đạt chuẩn ${breakdown.passScore}`, `不合格 Below ${breakdown.passScore}`);
+
       showToast(
         timedOut
           ? t(
-              `Hết giờ — Chấm ${correctCount}/${questions.length} (${scaledScore}/180 điểm).`,
-              `Time expired — Graded ${correctCount}/${questions.length} (${scaledScore}/180 pts).`
+              `Hết giờ — ${scaledScore}/180 điểm · ${verdictLabel}`,
+              `Time expired — ${scaledScore}/180 pts · ${verdictLabel}`
             )
           : t(
-              `Đã chấm ${badgeText}: ${correctCount}/${questions.length} (${scaledScore}/180 điểm)!`,
-              `${badgeText} graded: ${correctCount}/${questions.length} (${scaledScore}/180 pts)!`
+              `Đã chấm JLPT ${selectedLevel}: ${scaledScore}/180 điểm · ${verdictLabel}`,
+              `JLPT ${selectedLevel} graded: ${scaledScore}/180 pts · ${verdictLabel}`
             )
       );
     },
-    [examDone, questions, mode, scope, answers, recordExamAttempt, showToast, isVi, t, stopSpeaking]
+    [
+      examDone,
+      questions,
+      selectedLevel,
+      mode,
+      scope,
+      answers,
+      recordExamAttempt,
+      showToast,
+      isVi,
+      t,
+      stopSpeaking,
+    ]
+  );
+
+  const advanceToNextSection = useCallback(
+    (timedOut = false) => {
+      if (!examRunning || examDone) return;
+      stopSpeaking();
+      setConfirmAdvanceSection(false);
+
+      const now = performance.now();
+      const currentElapsed =
+        sectionStartedAtMsRef.current > 0
+          ? Math.max(0, Math.round((now - sectionStartedAtMsRef.current) / 1000))
+          : 0;
+      accumulatedDurationSecRef.current += currentElapsed;
+
+      const nextPos = activeSectionPos + 1;
+      if (mode === 'mock' && nextPos < examSections.length) {
+        setLockedSectionPositions((prev) =>
+          prev.includes(activeSectionPos) ? prev : [...prev, activeSectionPos]
+        );
+        const nextSection = examSections[nextPos];
+        const nextSeconds = nextSection.spec.mockSeconds;
+        setActiveSectionPos(nextPos);
+        setActiveIdx(nextSection.questionIndices[0] ?? 0);
+        setSecondsLeft(nextSeconds);
+        sectionStartedAtMsRef.current = now;
+        endTimeMsRef.current = now + nextSeconds * 1000;
+
+        showToast(
+          timedOut
+            ? t(
+                `Hết giờ tiết trước — Chuyển sang ${nextSection.spec.labelVi}`,
+                `Section time expired — Moving to ${nextSection.spec.labelEn}`
+              )
+            : t(
+                `Đã khóa tiết cũ · Bắt đầu ${nextSection.spec.labelVi}`,
+                `Previous section locked · Started ${nextSection.spec.labelEn}`
+              )
+        );
+      } else {
+        finishAndGrade(timedOut);
+      }
+    },
+    [
+      examRunning,
+      examDone,
+      stopSpeaking,
+      activeSectionPos,
+      mode,
+      examSections,
+      showToast,
+      t,
+      finishAndGrade,
+    ]
   );
 
   useEffect(() => {
@@ -272,11 +468,23 @@ export function ExamCenterView() {
       );
       setSecondsLeft(remaining);
       if (remaining <= 0) {
-        finishAndGrade(true);
+        if (mode === 'mock' && activeSectionPos + 1 < examSections.length) {
+          advanceToNextSection(true);
+        } else {
+          finishAndGrade(true);
+        }
       }
     }, 250);
     return () => clearInterval(timer);
-  }, [examRunning, examDone, finishAndGrade]);
+  }, [
+    examRunning,
+    examDone,
+    mode,
+    activeSectionPos,
+    examSections.length,
+    advanceToNextSection,
+    finishAndGrade,
+  ]);
 
   const formatTimer = (sec: number) => {
     const m = Math.floor(sec / 60);
@@ -291,19 +499,129 @@ export function ExamCenterView() {
     0
   );
   const currentBreakdown = useMemo(
-    () => computeJlptN5ScaledBreakdown(questions, answers),
-    [questions, answers]
+    () => computeJlptScaledBreakdown(selectedLevel, questions, answers),
+    [selectedLevel, questions, answers]
   );
 
-  // Telemetry Calculations from real user progress
-  const completedN5Count = completedLessons.filter((n) => n >= 1 && n <= 25).length;
-  const masteredN5Count = useMemo(
+  // Check if active reading passage spans multiple consecutive questions
+  const sharedPassageRange = useMemo(() => {
+    if (!activeQuestion?.passageId) return null;
+    const indices: number[] = [];
+    questions.forEach((q, idx) => {
+      if (q.passageId === activeQuestion.passageId) indices.push(idx + 1);
+    });
+    if (indices.length <= 1) return null;
+    return {
+      first: indices[0],
+      last: indices[indices.length - 1],
+    };
+  }, [activeQuestion, questions]);
+
+  // Listening constraints inside strict mock mode
+  const isListeningSectionActive =
+    isStrictMockActive && activeQuestion?.kind === 'listening';
+  const listeningCompletedForActive =
+    !isListeningSectionActive ||
+    (activeQuestion
+      ? (listeningPlays[activeQuestion.id] ?? 0) >= 1 ||
+        typeof answers[activeQuestion.id] === 'number'
+      : true);
+
+  const canNavigateToQuestionIndex = useCallback(
+    (targetIdx: number): boolean => {
+      if (!isStrictMockActive) return true;
+      const targetSecPos = questionSectionPosMap[targetIdx] ?? 0;
+      if (targetSecPos !== activeSectionPos) return false;
+      if (lockedSectionPositions.includes(targetSecPos)) return false;
+      if (currentSection?.spec.id === 'listening' && targetIdx < activeIdx) {
+        return false;
+      }
+      if (
+        currentSection?.spec.id === 'listening' &&
+        targetIdx > activeIdx &&
+        !listeningCompletedForActive
+      ) {
+        return false;
+      }
+      return true;
+    },
+    [
+      isStrictMockActive,
+      questionSectionPosMap,
+      activeSectionPos,
+      lockedSectionPositions,
+      currentSection,
+      activeIdx,
+      listeningCompletedForActive,
+    ]
+  );
+
+  // Section boundary calculations for Prev/Next buttons
+  const currentSectionIndices = currentSection?.questionIndices ?? [];
+  const firstIdxInActiveSection =
+    isStrictMockActive && currentSectionIndices.length > 0
+      ? currentSectionIndices[0]
+      : 0;
+  const lastIdxInActiveSection =
+    isStrictMockActive && currentSectionIndices.length > 0
+      ? currentSectionIndices[currentSectionIndices.length - 1]
+      : Math.max(0, questions.length - 1);
+
+  const prevDisabled =
+    activeIdx <= firstIdxInActiveSection || isListeningSectionActive;
+  const nextDisabled =
+    activeIdx >= lastIdxInActiveSection ||
+    (isListeningSectionActive && !listeningCompletedForActive);
+
+  // Missed + flagged cards for post-exam bulk SM-2 export
+  const missedOrFlaggedQuestions = useMemo(() => {
+    if (!examDone) return [];
+    return questions.filter(
+      (q) => answers[q.id] !== q.correctIdx || Boolean(flaggedIds[q.id])
+    );
+  }, [examDone, questions, answers, flaggedIds]);
+
+  const luckyGuessCount = useMemo(() => {
+    if (!examDone) return 0;
+    return questions.filter(
+      (q) => answers[q.id] === q.correctIdx && Boolean(flaggedIds[q.id])
+    ).length;
+  }, [examDone, questions, answers, flaggedIds]);
+
+  const handleBulkExportToSrs = useCallback(() => {
+    if (missedOrFlaggedQuestions.length === 0) return;
+    addSrsCardsBatch(
+      missedOrFlaggedQuestions.map((q) => ({
+        sourceId: q.id,
+        front: q.audioText || q.prompt,
+        reading: q.options[q.correctIdx] ?? '',
+        meaning: q.promptEn,
+        jlpt: getLessonJlptLevel(q.lesson),
+        context: q.explanationVi || q.explanation,
+        lesson: q.lesson,
+        kind: q.kind === 'grammar' ? 'grammar' : 'vocab',
+      }))
+    );
+  }, [missedOrFlaggedQuestions, addSrsCardsBatch]);
+
+  // Level-scoped lesson mastery calculations for KPI & Telemetry
+  const levelLessonBounds =
+    selectedLevel === 'N3'
+      ? { min: 51, max: 74, total: 24 }
+      : selectedLevel === 'N4'
+        ? { min: 26, max: 50, total: 25 }
+        : { min: 1, max: 25, total: 25 };
+
+  const completedLevelCount = completedLessons.filter(
+    (n) => n >= levelLessonBounds.min && n <= levelLessonBounds.max
+  ).length;
+  const masteredLevelCount = useMemo(
     () =>
       Object.entries(lessonStats).filter(([k, stat]) => {
         const num = Number(k);
-        return num >= 1 && num <= 25 && stat.mastered;
+        return num >= levelLessonBounds.min && num <= levelLessonBounds.max && stat.mastered;
       }).length,
-    [lessonStats]
+    [lessonStats, levelLessonBounds.min, levelLessonBounds.max]
   );
 
   const skillSpectrum = useMemo(() => {
@@ -329,8 +647,8 @@ export function ExamCenterView() {
         ? Math.round((srsMasteredCount / Math.max(10, srsCards.length)) * 100)
         : 0;
     const vocabScore = Math.max(avg(drillScores), srsVocabPct);
-    const kanjiLessonPct = Math.round((completedN5Count / 25) * 100);
-    const examReadiness = Math.round((examBestScore / 180) * 100);
+    const levelLessonPct = Math.round((completedLevelCount / levelLessonBounds.total) * 100);
+    const examReadiness = Math.round((activeLevelSummary.bestScore / 180) * 100);
 
     return [
       {
@@ -339,8 +657,10 @@ export function ExamCenterView() {
         color: 'bg-tertiary',
       },
       {
-        label: isVi ? 'Kanji & Tiến độ bài (漢字・進捗)' : 'Kanji & Lesson Progress (漢字・進捗)',
-        pct: kanjiLessonPct,
+        label: isVi
+          ? `Kanji & Tiến độ ${selectedLevel} (漢字・進捗)`
+          : `Kanji & ${selectedLevel} Progress (漢字・進捗)`,
+        pct: levelLessonPct,
         color: 'bg-tertiary',
       },
       {
@@ -349,7 +669,9 @@ export function ExamCenterView() {
         color: 'bg-primary',
       },
       {
-        label: isVi ? 'Điểm Thi thử cao nhất (模擬試験)' : 'Mock Exam Peak (模擬試験)',
+        label: isVi
+          ? `Điểm Thi thử ${selectedLevel} cao nhất (模擬試験)`
+          : `${selectedLevel} Mock Peak (模擬試験)`,
         pct: examReadiness,
         color: 'bg-secondary',
       },
@@ -364,7 +686,16 @@ export function ExamCenterView() {
         color: 'bg-primary',
       },
     ];
-  }, [lessonStats, srsCards.length, srsMasteredCount, completedN5Count, examBestScore, isVi]);
+  }, [
+    lessonStats,
+    srsCards.length,
+    srsMasteredCount,
+    completedLevelCount,
+    levelLessonBounds.total,
+    activeLevelSummary.bestScore,
+    selectedLevel,
+    isVi,
+  ]);
 
   // Dynamic Weakness Matrix built from lessonStats, examAttempts topicStats, and SM-2 lapses
   const weaknessItems = useMemo(() => {
@@ -378,7 +709,6 @@ export function ExamCenterView() {
       onAction: () => void;
     }[] = [];
 
-    // 1. Lessons with attempted stats below 70% mastery
     const weakLessons = Object.entries(lessonStats)
       .map(([k, stat]) => ({
         lesson: Number(k),
@@ -417,10 +747,10 @@ export function ExamCenterView() {
       });
     }
 
-    // 2. Weak exam topics aggregated across recent exam attempts
     const topicAgg: Record<string, { correct: number; total: number }> = {};
     for (const att of examAttempts.slice(0, 5)) {
       for (const [topicKey, counts] of Object.entries(att.topicStats ?? {})) {
+        if (!topicKey.startsWith('L')) continue;
         if (!topicAgg[topicKey]) topicAgg[topicKey] = { correct: 0, total: 0 };
         topicAgg[topicKey].correct += counts.correct;
         topicAgg[topicKey].total += counts.total;
@@ -434,7 +764,7 @@ export function ExamCenterView() {
         correct: c.correct,
         total: c.total,
       }))
-      .filter((topic) => topic.pct < 75 && topic.total > 0)
+      .filter((topic) => topic.pct < 75 && topic.total > 0 && !Number.isNaN(topic.lessonNum))
       .sort((a, b) => a.pct - b.pct)
       .slice(0, 3);
 
@@ -456,7 +786,6 @@ export function ExamCenterView() {
       });
     }
 
-    // 3. Fragile SM-2 cards (lapses > 0 or low easeFactor)
     const fragileCards = srsCards.filter((c) => c.lapses > 0 || c.easeFactor < 2.2);
     if (fragileCards.length > 0) {
       items.push({
@@ -479,8 +808,25 @@ export function ExamCenterView() {
     return items;
   }, [lessonStats, examAttempts, srsCards, openMinnaLesson, setRoute, isVi]);
 
-  const examPct = Math.round((examBestScore / 180) * 100);
-  const latestAttempt = examAttempts[0] ?? null;
+  const levelBestScore = activeLevelSummary.bestScore;
+  const levelBestPct = Math.round((levelBestScore / 180) * 100);
+  const levelBestVerdict = activeLevelSummary.bestDiagnostic?.verdict;
+  const latestLevelAttempt = activeLevelSummary.latestAttempt;
+
+  const displayedOptions = useMemo(() => {
+    if (!activeQuestion) return [];
+    return isStrictMockActive
+      ? activeQuestion.optionsClean
+      : activeQuestion.options;
+  }, [activeQuestion, isStrictMockActive]);
+
+  const handleSelectCategory = (cat: ScopeCategory) => {
+    if (examRunning) return;
+    setScopeCategory(cat);
+    const defaultScope = SCOPE_OPTIONS_BY_CATEGORY[cat][0].id;
+    setScope(defaultScope);
+    void buildFreshExam(mode, defaultScope, prioritizeMissed, false);
+  };
 
   return (
     <div className="space-y-6">
@@ -489,8 +835,8 @@ export function ExamCenterView() {
         <div>
           <div className="text-[11px] font-mono uppercase tracking-[0.14em] text-outline">
             {t(
-              '模擬試験センター · Sinh đề N5/N4 động & Phân tích Điểm yếu',
-              '模擬試験センター · Dynamic N5/N4 Exam Engine & Weakness Analytics'
+              '模擬試験センター · Hệ thống Thi thử JLPT N5/N4/N3 Chuẩn Quy cách',
+              '模擬試験センター · Official-Standard JLPT N5/N4/N3 Exam Engine'
             )}
           </div>
           <h1 className="font-serif text-3xl font-bold text-on-surface mt-1">
@@ -533,55 +879,95 @@ export function ExamCenterView() {
         </div>
       </div>
 
-      {/* Top Readiness Banner + 3 KPI Cards */}
+      {/* Top Dynamic Readiness Banner + 3 KPI Cards */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <div className="lg:col-span-6 bg-surface-container-lowest rounded-lg border border-on-surface/10 p-5 flex items-center justify-between gap-4">
-          <div className="space-y-1">
+          <div className="space-y-1 min-w-0">
             <div className="text-[10px] font-mono uppercase tracking-widest text-primary font-bold">
-              {t('Điểm JLPT N5 cao nhất', 'JLPT N5 Best Score')}
+              {t(`Điểm JLPT ${selectedLevel} cao nhất`, `JLPT ${selectedLevel} Best Score`)}
+              {activeLevelSummary.bestAttempt && (
+                <span className="text-outline font-normal ml-1.5">
+                  ·{' '}
+                  {isFullLevelScope(activeLevelSummary.bestAttempt.scope) &&
+                  activeLevelSummary.bestAttempt.mode === 'mock'
+                    ? t('Đề chuẩn cấp độ', 'Official Mock')
+                    : t('Đề luyện theo Unit/Nhanh', 'Unit / Sprint')}
+                </span>
+              )}
             </div>
             <div className="font-serif text-3xl font-bold text-on-surface tabular-nums">
-              {examBestScore}{' '}
+              {levelBestScore}{' '}
               <span className="text-base font-normal text-outline">
                 / 180 {t('điểm', 'pts')}
               </span>
             </div>
-            <p className="text-xs text-tertiary font-semibold">
-              {examBestScore === 0
+            <p
+              className={`text-xs font-semibold ${
+                levelBestVerdict === 'FAIL_CUTOFF'
+                  ? 'text-error'
+                  : levelBestVerdict === 'PASS'
+                    ? 'text-tertiary'
+                    : 'text-on-surface-variant'
+              }`}
+            >
+              {levelBestScore === 0
                 ? t(
-                    'Chưa có bài thi nào được chấm · Mức đỗ: 80 điểm',
-                    'No graded exam recorded yet · Pass threshold: 80 pts'
+                    `Chưa có bài thi ${selectedLevel} nào được chấm · Mức đỗ: ${levelStandard.passScore} điểm`,
+                    `No graded ${selectedLevel} exam yet · Pass threshold: ${levelStandard.passScore} pts`
                   )
-                : examBestScore >= 80
+                : levelBestVerdict === 'PASS'
                   ? t(
-                      `Vượt mức đỗ 80 điểm (+${examBestScore - 80} điểm)`,
-                      `+${examBestScore - 80} pts above 80-pt passing threshold`
+                      `Đạt chuẩn ${selectedLevel} (+${levelBestScore - levelStandard.passScore} điểm trên mức đỗ ${levelStandard.passScore}) · Đủ điểm liệt`,
+                      `Passed ${selectedLevel} (+${levelBestScore - levelStandard.passScore} above ${levelStandard.passScore}) · All cutoffs met`
                     )
-                  : t(
-                      `Cần thêm ${80 - examBestScore} điểm để đạt chuẩn đỗ 80`,
-                      `${80 - examBestScore} pts needed to reach 80-pt passing threshold`
-                    )}
+                  : levelBestVerdict === 'FAIL_CUTOFF'
+                    ? t(
+                        `Tổng ≥ ${levelStandard.passScore} nhưng TRƯỢT ĐIỂM LIỆT: ${activeLevelSummary.bestDiagnostic?.failedCutoffSections
+                          .map((s) => (isVi ? s.spec.shortLabelVi : s.spec.shortLabelEn))
+                          .join(', ')}`,
+                        `Total ≥ ${levelStandard.passScore} but FAILED SECTIONAL CUTOFF: ${activeLevelSummary.bestDiagnostic?.failedCutoffSections
+                          .map((s) => s.spec.shortLabelEn)
+                          .join(', ')}`
+                      )
+                    : t(
+                        `Cần thêm ${Math.max(0, levelStandard.passScore - levelBestScore)} điểm để đạt chuẩn đỗ ${levelStandard.passScore} (${selectedLevel})`,
+                        `${Math.max(0, levelStandard.passScore - levelBestScore)} pts needed to reach ${selectedLevel} pass threshold (${levelStandard.passScore})`
+                      )}
             </p>
           </div>
-          <div className="w-16 h-16 rounded-xs border-2 border-primary/80 flex flex-col items-center justify-center font-serif text-primary rotate-[-4deg] bg-primary-fixed/15 shrink-0">
-            <span className="text-base font-bold">{examBestScore >= 80 ? '合格' : '準備'}</span>
-            <span className="text-[10px] font-mono tabular-nums">{examPct}%</span>
+          <div
+            className={`w-16 h-16 rounded-xs border-2 flex flex-col items-center justify-center font-serif rotate-[-4deg] shrink-0 ${
+              levelBestVerdict === 'PASS'
+                ? 'border-tertiary/80 text-tertiary bg-tertiary-fixed/20'
+                : levelBestVerdict === 'FAIL_CUTOFF'
+                  ? 'border-error/80 text-error bg-error-container/30'
+                  : 'border-primary/80 text-primary bg-primary-fixed/15'
+            }`}
+          >
+            <span className="text-base font-bold">
+              {levelBestVerdict === 'PASS'
+                ? '合格'
+                : levelBestVerdict === 'FAIL_CUTOFF'
+                  ? '追試'
+                  : '準備'}
+            </span>
+            <span className="text-[10px] font-mono tabular-nums">{levelBestPct}%</span>
           </div>
         </div>
 
         <div className="lg:col-span-2 bg-surface-container-lowest rounded-lg border border-on-surface/10 p-5">
           <div className="text-[10px] font-mono uppercase text-outline">
-            {t('Lần thi gần nhất', 'Latest Attempt')}
+            {t(`Lần thi ${selectedLevel} gần nhất`, `Latest ${selectedLevel} Attempt`)}
           </div>
           <div className="font-mono text-2xl font-bold text-on-surface mt-1 tabular-nums">
-            {latestAttempt
-              ? `${latestAttempt.correctCount} / ${latestAttempt.totalQuestions}`
+            {latestLevelAttempt
+              ? `${latestLevelAttempt.correctCount} / ${latestLevelAttempt.totalQuestions}`
               : '0 / 10'}
           </div>
           <div className="text-xs text-tertiary mt-1 tabular-nums">
-            {latestAttempt
-              ? `${latestAttempt.percentage}% · ${
-                  latestAttempt.mode === 'mock'
+            {latestLevelAttempt
+              ? `${activeLevelSummary.latestDiagnostic?.totalScaled ?? latestLevelAttempt.scaledScore}/180 · ${
+                  latestLevelAttempt.mode === 'mock'
                     ? t('Thi thử', 'Mock')
                     : t('Nhanh 5p', 'Sprint')
                 }`
@@ -591,13 +977,13 @@ export function ExamCenterView() {
 
         <div className="lg:col-span-2 bg-surface-container-lowest rounded-lg border border-on-surface/10 p-5">
           <div className="text-[10px] font-mono uppercase text-outline">
-            {t('Chuẩn Thành thạo N5', 'N5 Mastery Gate')}
+            {t(`Chuẩn Thành thạo ${selectedLevel}`, `${selectedLevel} Mastery Gate`)}
           </div>
           <div className="font-mono text-2xl font-bold text-on-surface mt-1 tabular-nums">
-            {masteredN5Count} / 25
+            {masteredLevelCount} / {levelLessonBounds.total}
           </div>
           <div className="text-xs text-secondary mt-1 tabular-nums">
-            {t(`${completedN5Count} bài đã đánh dấu xong`, `${completedN5Count} marked complete`)}
+            {t(`${completedLevelCount} bài đã hoàn thành`, `${completedLevelCount} marked complete`)}
           </div>
         </div>
 
@@ -640,30 +1026,31 @@ export function ExamCenterView() {
           <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-6 space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="font-serif text-lg font-bold text-on-surface">
-                {t('Đánh giá mức sẵn sàng N5', 'Readiness Baseline')}
+                {t(`Đánh giá mức sẵn sàng ${selectedLevel}`, `${selectedLevel} Readiness Baseline`)}
               </h2>
               <span className="inline-flex items-center gap-1 text-xs font-semibold text-tertiary tabular-nums">
-                <TrendingUp className="w-3.5 h-3.5" /> {examPct}% {t('Đỉnh', 'Peak')}
+                <TrendingUp className="w-3.5 h-3.5" /> {levelBestPct}% {t('Đỉnh', 'Peak')}
               </span>
             </div>
             <div className="p-4 rounded-md bg-surface-container-low text-xs text-on-surface-variant leading-relaxed space-y-2">
               <p>
-                {examBestScore === 0
+                {levelBestScore === 0
                   ? t(
-                      'Hãy làm thử Đề thi JLPT N5 (30 câu) hoặc Luyện nhanh 5 phút (10 câu) ở tab Đấu trường Thi để ghi nhận mốc điểm đầu tiên.',
-                      'Launch a Dynamic Mock Exam (30 items) or 5-Min Sprint (10 items) in Mock Arena to record your first official benchmark.'
+                      `Hãy làm thử Đề thi JLPT ${selectedLevel} (30 câu) hoặc Luyện nhanh 5 phút (10 câu) ở tab Đấu trường Thi để ghi nhận mốc điểm ${selectedLevel} đầu tiên.`,
+                      `Launch a JLPT ${selectedLevel} Mock Exam (30Q) or 5-Min Sprint (10Q) in Mock Arena to record your first ${selectedLevel} benchmark.`
                     )
                   : t(
-                      `Điểm quy đổi cao nhất của bạn qua ${examAttempts.length} lần thi đã lưu là ${examBestScore} / 180 (${examPct}%).`,
-                      `Your highest recorded scale score across ${examAttempts.length} saved exam ${
-                        examAttempts.length === 1 ? 'attempt' : 'attempts'
-                      } is ${examBestScore} / 180 (${examPct}%).`
+                      `Điểm quy đổi cao nhất của bạn ở cấp độ ${selectedLevel} qua ${activeLevelSummary.attemptsCount} lần thi là ${levelBestScore} / 180 (Ngưỡng đỗ: ${levelStandard.passScore}).`,
+                      `Your highest recorded ${selectedLevel} score across ${activeLevelSummary.attemptsCount} attempts is ${levelBestScore} / 180 (Pass threshold: ${levelStandard.passScore}).`
                     )}
               </p>
               <p className="font-mono text-[11px] text-outline">
+                {isVi ? levelStandard.officialMinutesNoteVi : levelStandard.officialMinutesNoteEn}
+              </p>
+              <p className="font-mono text-[11px] text-outline">
                 {t(
-                  `Kho đề 4 kỹ năng (50 bài): 250+ Bài tập + 150+ Ngữ pháp + 150 Đọc hiểu (読解) + 150 Nghe hiểu (聴解) · ${masteredN5Count}/25 N5 Thành thạo`,
-                  `50-Lesson 4-Skill Pool: 250+ Drills + 150+ Grammar + 150 Reading (読解) + 150 Listening (聴解) · ${masteredN5Count}/25 N5 Mastered`
+                  `Kho đề 74 bài (N5–N3): ${masteredLevelCount}/${levelLessonBounds.total} bài ${selectedLevel} đã đạt chuẩn Thành thạo`,
+                  `74-Lesson Pool (N5–N3): ${masteredLevelCount}/${levelLessonBounds.total} ${selectedLevel} lessons mastered`
                 )}
               </p>
             </div>
@@ -779,9 +1166,13 @@ export function ExamCenterView() {
                   ? new Date(att.createdAtMs).toLocaleString(isVi ? 'vi-VN' : 'en-US')
                   : t('Vừa xong', 'Just now');
                 const weakTopics = Object.entries(att.topicStats ?? {})
-                  .filter(([, s]) => s.total > 0 && s.correct < s.total)
+                  .filter(([k, s]) => k.startsWith('L') && s.total > 0 && s.correct < s.total)
                   .map(([k, s]) => `${k} (${s.correct}/${s.total})`)
                   .slice(0, 4);
+
+                const diag = evaluateStoredExamAttempt(att);
+                const displayScore = diag.hasSectionData ? diag.totalScaled : att.scaledScore;
+                const fullScopeFlag = isFullLevelScope(att.scope);
 
                 return (
                   <div
@@ -789,49 +1180,37 @@ export function ExamCenterView() {
                     className="p-4 rounded-md bg-surface-container-low border border-outline-variant/15 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                   >
                     <div className="space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-semibold text-on-surface">
-                          JLPT {att.jlpt} ·{' '}
+                      <div className="flex flex-wrap items-center gap-2 text-sm">
+                        <span className="font-semibold text-on-surface">
+                          JLPT {diag.level} ·{' '}
                           {att.mode === 'mock'
-                            ? t('Đề thi thử (30 câu)', 'Dynamic Mock (30Q)')
+                            ? t('Thi thử JLPT (30 câu)', 'JLPT Mock (30Q)')
                             : t('Luyện nhanh 5p (10 câu)', '5-Min Sprint (10Q)')}
                         </span>
                         <span className="text-[11px] font-mono text-outline">
-                          {att.scope === 'studied-only'
-                            ? t('Chỉ bài đã học', 'Studied Lessons')
-                            : att.scope === 'n3-unit11'
-                              ? t('N3 Unit 11 (L51–55)', 'N3 Unit 11 (L51–55)')
-                              : att.scope === 'n3-unit12'
-                                ? t('N3 Unit 12 (L56–60)', 'N3 Unit 12 (L56–60)')
-                                : att.scope === 'n3-unit13'
-                                  ? t('N3 Unit 13 (L61–65)', 'N3 Unit 13 (L61–65)')
-                                  : att.scope === 'n3-unit14'
-                                    ? t('N3 Unit 14 (L66–70)', 'N3 Unit 14 (L66–70)')
-                                    : att.scope === 'n3-unit15'
-                                      ? t('N3 Unit 15 (L71–74)', 'N3 Unit 15 (L71–74)')
-                                      : att.scope === 'all-n3'
-                                        ? t('Toàn bộ 24 bài N3 (L51–74)', 'All 24 N3 (L51–74)')
-                                        : att.scope === 'n4-unit6'
-                                          ? t('N4 Unit 6 (L26–30)', 'N4 Unit 6 (L26–30)')
-                                          : att.scope === 'n4-unit7'
-                                            ? t('N4 Unit 7 (L31–35)', 'N4 Unit 7 (L31–35)')
-                                            : att.scope === 'n4-unit8'
-                                              ? t('N4 Unit 8 (L36–40)', 'N4 Unit 8 (L36–40)')
-                                              : att.scope === 'n4-unit9'
-                                                ? t('N4 Unit 9 (L41–45)', 'N4 Unit 9 (L41–45)')
-                                                : att.scope === 'n4-unit10'
-                                                  ? t('N4 Unit 10 (L46–50)', 'N4 Unit 10 (L46–50)')
-                                                  : att.scope === 'all-n4'
-                                                    ? t('Toàn bộ 25 bài N4 (L26–50)', 'All 25 N4 (L26–50)')
-                                                    : att.scope === 'all-available'
-                                                      ? t('Tất cả 74 bài (N5–N3)', 'All 74 Lessons (N5–N3)')
-                                                      : t('Đề toàn bộ N5 (25 bài)', 'All 25 N5')}
+                          · {formatScopeLabel(att.scope, isVi)}
+                          {fullScopeFlag && att.mode === 'mock'
+                            ? t(' · Chuẩn cấp độ', ' · Official Scope')
+                            : ''}
                         </span>
                       </div>
                       <div className="text-xs text-outline tabular-nums">
                         {dateStr} · {att.correctCount}/{att.totalQuestions} ({att.percentage}%) ·{' '}
                         {formatTimer(att.durationSec)} {t('đã làm', 'elapsed')}
                       </div>
+                      {diag.hasSectionData && diag.sectionResults.length > 0 && (
+                        <div className="text-[11px] font-mono text-on-surface-variant tabular-nums">
+                          {diag.sectionResults
+                            .filter((s) => s.applicable)
+                            .map(
+                              (s) =>
+                                `${isVi ? s.spec.shortLabelVi : s.spec.shortLabelEn}: ${s.scaled}/${s.spec.maxScore}${
+                                  !s.passedCutoff ? ' (Liệt)' : ''
+                                }`
+                            )
+                            .join(' · ')}
+                        </div>
+                      )}
                       {weakTopics.length > 0 && (
                         <div className="text-[11px] font-mono text-primary">
                           {t('Cần xem lại:', 'Review:')} {weakTopics.join(' · ')}
@@ -840,16 +1219,22 @@ export function ExamCenterView() {
                     </div>
                     <div className="text-left sm:text-right shrink-0">
                       <div className="font-mono text-base font-bold text-primary tabular-nums">
-                        {att.scaledScore} / 180
+                        {displayScore} / 180
                       </div>
                       <div
                         className={`text-[10px] font-mono font-bold uppercase ${
-                          att.scaledScore >= 80 ? 'text-tertiary' : 'text-secondary'
+                          diag.verdict === 'PASS'
+                            ? 'text-tertiary'
+                            : diag.verdict === 'FAIL_CUTOFF'
+                              ? 'text-error'
+                              : 'text-secondary'
                         }`}
                       >
-                        {att.scaledScore >= 80
-                          ? t('✓ Đạt chuẩn (≥80)', '✓ Passed (≥80)')
-                          : t('Đang tiến bộ', 'In Progress')}
+                        {diag.verdict === 'PASS'
+                          ? t(`✓ Đạt chuẩn (≥${diag.passScore})`, `✓ Passed (≥${diag.passScore})`)
+                          : diag.verdict === 'FAIL_CUTOFF'
+                            ? t('✕ Trượt điểm liệt', '✕ Sectional Cutoff Fail')
+                            : t(`Chưa đạt (<${diag.passScore})`, `Below (${diag.passScore})`)}
                       </div>
                     </div>
                   </div>
@@ -862,23 +1247,28 @@ export function ExamCenterView() {
 
       {tab === 'arena' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Left 5 Cols: Generator Controls + Question Map */}
+          {/* Left 5 Cols: Generator Controls + Section-Grouped Question Map */}
           <div className="lg:col-span-5 space-y-5">
             <div className="bg-surface-container-lowest rounded-lg border border-primary/30 p-5 space-y-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Award className="w-4 h-4 text-primary" />
-                  <h2 className="font-serif text-base font-bold text-on-surface">
-                    {t('Máy sinh đề JLPT N5/N4/N3 động', 'Dynamic JLPT Exam Generator')}
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Award className="w-4 h-4 text-primary shrink-0" />
+                  <h2 className="font-serif text-base font-bold text-on-surface truncate">
+                    {t('Máy sinh đề JLPT N5/N4/N3', 'Dynamic JLPT Exam Generator')}
                   </h2>
                 </div>
-                <span className="inline-flex items-center gap-1 font-mono text-xs font-bold text-primary tabular-nums">
+                <div className="flex items-center gap-1.5 shrink-0 font-mono text-xs font-bold text-primary tabular-nums">
                   <Timer className="w-3.5 h-3.5" />
-                  {formatTimer(secondsLeft)}
-                </span>
+                  <span>{formatTimer(secondsLeft)}</span>
+                  {isStrictMockActive && examSections.length > 1 && (
+                    <span className="text-[10px] text-outline font-normal">
+                      ({activeSectionPos + 1}/{examSections.length})
+                    </span>
+                  )}
+                </div>
               </div>
 
-              {/* Mode + Scope Controls */}
+              {/* Mode Toggle + Level Category + Unit Selector */}
               <div className="space-y-2.5">
                 <div className="grid grid-cols-2 gap-1.5 p-1 rounded-md bg-surface-container border border-on-surface/10">
                   {(['sprint', 'mock'] as const).map((m) => (
@@ -890,7 +1280,8 @@ export function ExamCenterView() {
                         setMode(m);
                         void buildFreshExam(m, scope, prioritizeMissed, false);
                       }}
-                      className={`py-1.5 px-2 rounded-sm text-xs font-semibold cursor-pointer disabled:opacity-60 whitespace-nowrap ${
+                      title={isVi ? MODE_CONFIG[m].labelVi : MODE_CONFIG[m].labelEn}
+                      className={`min-w-0 py-2 px-2.5 rounded-sm text-xs font-semibold cursor-pointer disabled:opacity-60 whitespace-nowrap truncate transition-colors ${
                         mode === m
                           ? 'bg-primary text-on-primary'
                           : 'text-on-surface-variant hover:text-on-surface'
@@ -901,71 +1292,41 @@ export function ExamCenterView() {
                   ))}
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 p-1 rounded-md bg-surface-container border border-on-surface/10">
+                {/* Level Filter Tabs (prevents crowded 15-button grid overlap) */}
+                <div className="grid grid-cols-4 gap-1 p-1 rounded-md bg-surface-container border border-on-surface/10">
                   {(
                     [
-                      {
-                        id: 'all-n5',
-                        label: t('Toàn bộ 25 bài N5', 'All 25 N5 (L01–25)'),
-                      },
-                      {
-                        id: 'all-n4',
-                        label: t('Toàn bộ 25 bài N4', 'All 25 N4 (L26–50)'),
-                      },
-                      {
-                        id: 'all-n3',
-                        label: t('Toàn bộ 24 bài N3', 'All 24 N3 (L51–74)'),
-                      },
-                      {
-                        id: 'n4-unit6',
-                        label: t('N4 Unit 6 (L26–30)', 'N4 Unit 6 (L26–30)'),
-                      },
-                      {
-                        id: 'n4-unit7',
-                        label: t('N4 Unit 7 (L31–35)', 'N4 Unit 7 (L31–35)'),
-                      },
-                      {
-                        id: 'n4-unit8',
-                        label: t('N4 Unit 8 (L36–40)', 'N4 Unit 8 (L36–40)'),
-                      },
-                      {
-                        id: 'n4-unit9',
-                        label: t('N4 Unit 9 (L41–45)', 'N4 Unit 9 (L41–45)'),
-                      },
-                      {
-                        id: 'n4-unit10',
-                        label: t('N4 Unit 10 (L46–50)', 'N4 Unit 10 (L46–50)'),
-                      },
-                      {
-                        id: 'n3-unit11',
-                        label: t('N3 Unit 11 (L51–55)', 'N3 Unit 11 (L51–55)'),
-                      },
-                      {
-                        id: 'n3-unit12',
-                        label: t('N3 Unit 12 (L56–60)', 'N3 Unit 12 (L56–60)'),
-                      },
-                      {
-                        id: 'n3-unit13',
-                        label: t('N3 Unit 13 (L61–65)', 'N3 Unit 13 (L61–65)'),
-                      },
-                      {
-                        id: 'n3-unit14',
-                        label: t('N3 Unit 14 (L66–70)', 'N3 Unit 14 (L66–70)'),
-                      },
-                      {
-                        id: 'n3-unit15',
-                        label: t('N3 Unit 15 (L71–74)', 'N3 Unit 15 (L71–74)'),
-                      },
-                      {
-                        id: 'all-available',
-                        label: t('Tất cả 74 bài (N5–N3)', 'All 74 (N5–N3)'),
-                      },
-                      {
-                        id: 'studied-only',
-                        label: t('Chỉ bài đã học', 'Studied Only'),
-                      },
+                      { id: 'N5' as const, label: 'JLPT N5' },
+                      { id: 'N4' as const, label: 'JLPT N4' },
+                      { id: 'N3' as const, label: 'JLPT N3' },
+                      { id: 'MIXED' as const, label: t('Tổng hợp', 'Mixed') },
                     ] as const
-                  ).map((s) => (
+                  ).map((cat) => (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      disabled={examRunning}
+                      onClick={() => handleSelectCategory(cat.id)}
+                      className={`min-w-0 py-1.5 px-2 rounded-sm text-xs font-mono font-bold cursor-pointer disabled:opacity-60 whitespace-nowrap truncate transition-colors ${
+                        scopeCategory === cat.id
+                          ? 'bg-surface-container-lowest text-primary border border-on-surface/15'
+                          : 'text-on-surface-variant hover:text-on-surface border border-transparent'
+                      }`}
+                    >
+                      {cat.label}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Scope / Unit Options for Active Level Category */}
+                <div
+                  className={`grid gap-1.5 p-1.5 rounded-md bg-surface-container-low border border-on-surface/10 ${
+                    SCOPE_OPTIONS_BY_CATEGORY[scopeCategory].length === 1
+                      ? 'grid-cols-1'
+                      : 'grid-cols-2'
+                  }`}
+                >
+                  {SCOPE_OPTIONS_BY_CATEGORY[scopeCategory].map((s) => (
                     <button
                       key={s.id}
                       type="button"
@@ -974,18 +1335,19 @@ export function ExamCenterView() {
                         setScope(s.id);
                         void buildFreshExam(mode, s.id, prioritizeMissed, false);
                       }}
-                      className={`py-1.5 px-2 rounded-sm text-xs font-semibold cursor-pointer disabled:opacity-60 whitespace-nowrap ${
+                      title={isVi ? s.labelVi : s.labelEn}
+                      className={`min-w-0 py-2 px-2.5 rounded-sm text-xs font-semibold cursor-pointer disabled:opacity-60 whitespace-nowrap truncate text-left transition-colors ${
                         scope === s.id
-                          ? 'bg-surface-container-lowest text-primary border border-on-surface/15'
-                          : 'text-on-surface-variant hover:text-on-surface'
+                          ? 'bg-surface-container-lowest text-primary border border-primary/30'
+                          : 'text-on-surface-variant hover:text-on-surface border border-transparent'
                       }`}
                     >
-                      {s.label}
+                      {isVi ? s.labelVi : s.labelEn}
                     </button>
                   ))}
                 </div>
 
-                <label className="flex items-center justify-between px-3 py-2 rounded-md bg-surface-container-low border border-outline-variant/15 text-xs cursor-pointer">
+                <label className="flex items-center justify-between gap-2 px-3 py-2 rounded-md bg-surface-container-low border border-outline-variant/15 text-xs cursor-pointer">
                   <span className="text-on-surface-variant">
                     {t(
                       `Ưu tiên câu từng làm sai (${recentMissedIds.length})`,
@@ -1001,9 +1363,30 @@ export function ExamCenterView() {
                       setPrioritizeMissed(next);
                       void buildFreshExam(mode, scope, next, false);
                     }}
-                    className="accent-primary"
+                    className="accent-primary shrink-0"
                   />
                 </label>
+              </div>
+
+              {/* Official Standard Summary for Active Level */}
+              <div className="p-3 rounded-md bg-surface-container-low border border-on-surface/8 text-[11px] space-y-1">
+                <div className="font-mono font-bold text-on-surface">
+                  {t(
+                    `Quy cách JLPT ${selectedLevel} · Đỗ ≥ ${levelStandard.passScore}/180`,
+                    `JLPT ${selectedLevel} Standard · Pass ≥ ${levelStandard.passScore}/180`
+                  )}
+                </div>
+                <div className="text-on-surface-variant">
+                  {isVi ? levelStandard.officialMinutesNoteVi : levelStandard.officialMinutesNoteEn}
+                </div>
+                {mode === 'mock' && (
+                  <div className="text-primary font-medium">
+                    {t(
+                      'Chế độ Thi thử: Ẩn dịch & Furigana · Khóa tiết tuần tự · Nghe 1 lượt',
+                      'Exam Simulation: Translations & Furigana hidden · Section lock · 1 listening play'
+                    )}
+                  </div>
+                )}
               </div>
 
               <div className="text-[11px] font-mono text-outline tabular-nums">
@@ -1020,7 +1403,7 @@ export function ExamCenterView() {
                   type="button"
                   disabled={loadingExam}
                   onClick={() => void buildFreshExam(mode, scope, prioritizeMissed, true)}
-                  className="w-full py-2.5 rounded-md bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+                  className="w-full py-2.5 px-4 rounded-md bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 whitespace-nowrap"
                 >
                   {loadingExam ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1037,59 +1420,235 @@ export function ExamCenterView() {
               )}
 
               {examRunning && !examDone && (
-                <button
-                  type="button"
-                  onClick={() => finishAndGrade(false)}
-                  className="w-full py-2.5 rounded-md bg-tertiary text-on-tertiary text-xs font-semibold hover:opacity-95 cursor-pointer"
-                >
-                  {t(
-                    `Nộp bài & Chấm điểm (Đã làm ${currentAnsweredCount}/${questions.length})`,
-                    `Submit & Grade (${currentAnsweredCount}/${questions.length} Answered)`
+                <div className="space-y-2.5">
+                  {/* Section Advancement Control in Mock Mode */}
+                  {isStrictMockActive && activeSectionPos + 1 < examSections.length && (
+                    <div className="space-y-2">
+                      {!confirmAdvanceSection ? (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmAdvanceSection(true)}
+                          className="w-full py-2 px-3 rounded-md bg-secondary text-on-secondary text-xs font-semibold hover:opacity-95 flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <span>
+                            {t(
+                              `Chuyển sang ${examSections[activeSectionPos + 1].spec.shortLabelVi}`,
+                              `Advance to ${examSections[activeSectionPos + 1].spec.shortLabelEn}`
+                            )}
+                          </span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </button>
+                      ) : (
+                        <div className="p-3 rounded-md bg-primary-fixed/30 border border-primary/30 space-y-2 text-xs">
+                          <p className="text-on-surface font-medium leading-relaxed">
+                            {t(
+                              `Xác nhận chuyển sang "${examSections[activeSectionPos + 1].spec.labelVi}"? Bạn sẽ không thể quay lại sửa câu ở tiết hiện tại.`,
+                              `Confirm moving to "${examSections[activeSectionPos + 1].spec.labelEn}"? You cannot return to edit this section.`
+                            )}
+                          </p>
+                          <div className="grid grid-cols-2 gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setConfirmAdvanceSection(false)}
+                              className="py-1.5 px-2 rounded-sm bg-surface-container-lowest border border-on-surface/15 text-on-surface font-semibold cursor-pointer"
+                            >
+                              {t('Ở lại kiểm tra', 'Stay Here')}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => advanceToNextSection(false)}
+                              className="py-1.5 px-2 rounded-sm bg-primary text-on-primary font-semibold cursor-pointer"
+                            >
+                              {t('Khóa tiết & Chuyển', 'Lock & Advance')}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
                   )}
-                </button>
+
+                  <button
+                    type="button"
+                    onClick={() => finishAndGrade(false)}
+                    className="w-full py-2.5 px-4 rounded-md bg-tertiary text-on-tertiary text-xs font-semibold hover:opacity-95 cursor-pointer"
+                  >
+                    {t(
+                      `Nộp bài & Chấm điểm (Đã làm ${currentAnsweredCount}/${questions.length})`,
+                      `Submit & Grade (${currentAnsweredCount}/${questions.length} Answered)`
+                    )}
+                  </button>
+                </div>
               )}
 
               {examDone && (
                 <div className="space-y-3">
-                  <div className="p-3.5 rounded-md bg-tertiary-fixed/35 border border-tertiary/25 text-xs space-y-2">
-                    <div className="font-mono font-bold text-tertiary tabular-nums">
-                      {t('Tổng điểm:', 'Total:')} {currentCorrectCount} / {questions.length} (
-                      {questions.length > 0
-                        ? Math.round((currentCorrectCount / questions.length) * 100)
-                        : 0}
-                      % · {currentBreakdown.totalScaled} / 180 {t('điểm', 'pts')})
-                    </div>
-                    <div className="grid grid-cols-2 gap-2 pt-1">
-                      <div className="p-2 rounded-xs bg-surface-container-lowest border border-on-surface/10">
-                        <div className="text-[10px] font-mono text-outline uppercase">
-                          {t('Từ vựng·Ngữ pháp·Đọc', 'Lang & Reading')}
+                  {/* 3-State Verdict Card */}
+                  <div
+                    className={`p-3.5 rounded-md border text-xs space-y-2.5 ${
+                      currentBreakdown.verdict === 'PASS'
+                        ? 'bg-tertiary-fixed/35 border-tertiary/30'
+                        : currentBreakdown.verdict === 'FAIL_CUTOFF'
+                          ? 'bg-error-container/35 border-error/35'
+                          : 'bg-primary-fixed/25 border-primary/25'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div
+                          className={`font-mono font-bold text-sm ${
+                            currentBreakdown.verdict === 'PASS'
+                              ? 'text-tertiary'
+                              : currentBreakdown.verdict === 'FAIL_CUTOFF'
+                                ? 'text-error'
+                                : 'text-primary'
+                          }`}
+                        >
+                          {currentBreakdown.verdict === 'PASS'
+                            ? t(`合格 · ĐẠT CHUẨN JLPT ${selectedLevel}`, `合格 · PASSED JLPT ${selectedLevel}`)
+                            : currentBreakdown.verdict === 'FAIL_CUTOFF'
+                              ? t(
+                                  `不合格 · TRƯỢT DO ĐIỂM LIỆT`,
+                                  `不合格 · FAILED BY SECTIONAL CUTOFF`
+                                )
+                              : t(
+                                  `不合格 · THIẾU ${Math.max(0, currentBreakdown.passScore - currentBreakdown.totalScaled)} ĐIỂM ĐỂ ĐỖ`,
+                                  `不合格 · ${Math.max(0, currentBreakdown.passScore - currentBreakdown.totalScaled)} PTS SHORT OF PASS`
+                                )}
                         </div>
                         <div className="font-mono font-bold text-on-surface tabular-nums mt-0.5">
-                          {currentBreakdown.langReadScaled} / 120
-                          <span className="text-[10px] font-normal text-outline ml-1">
-                            ({currentBreakdown.langReadCorrect}/{currentBreakdown.langReadTotal})
-                          </span>
-                        </div>
-                      </div>
-                      <div className="p-2 rounded-xs bg-surface-container-lowest border border-on-surface/10">
-                        <div className="text-[10px] font-mono text-outline uppercase">
-                          {t('Nghe hiểu (聴解)', 'Listening (聴解)')}
-                        </div>
-                        <div className="font-mono font-bold text-secondary tabular-nums mt-0.5">
-                          {currentBreakdown.listeningScaled} / 60
-                          <span className="text-[10px] font-normal text-outline ml-1">
-                            ({currentBreakdown.listeningCorrect}/{currentBreakdown.listeningTotal})
+                          {t('Tổng điểm:', 'Total:')} {currentBreakdown.totalScaled} / 180{' '}
+                          <span className="font-normal text-outline">
+                            ({currentCorrectCount}/{questions.length} ·{' '}
+                            {questions.length > 0
+                              ? Math.round((currentCorrectCount / questions.length) * 100)
+                              : 0}
+                            % · {t(`Chuẩn đỗ ${currentBreakdown.passScore}`, `Pass ${currentBreakdown.passScore}`)})
                           </span>
                         </div>
                       </div>
                     </div>
-                    <div className="text-on-surface-variant">
-                      {t(
-                        'Nhấn vào từng câu ở bên dưới để xem giải thích chi tiết, đọc script nghe hiểu và ghim câu sai vào thẻ SM-2.',
-                        'Click any question chip below to dissect explanations, view listening scripts, and pin misses to SM-2 SRS.'
-                      )}
+
+                    {currentBreakdown.failedCutoffSections.length > 0 && (
+                      <div className="p-2.5 rounded-sm bg-error-container/60 border border-error/30 text-on-error-container font-semibold">
+                        {t(
+                          `Trượt điểm liệt ở: ${currentBreakdown.failedCutoffSections
+                            .map(
+                              (s) =>
+                                `${s.spec.shortLabelVi} (${s.scaled}/${s.spec.maxScore} < sàn ${s.spec.minPass})`
+                            )
+                            .join(' · ')}`,
+                          `Cutoff failed in: ${currentBreakdown.failedCutoffSections
+                            .map(
+                              (s) =>
+                                `${s.spec.shortLabelEn} (${s.scaled}/${s.spec.maxScore} < min ${s.spec.minPass})`
+                            )
+                            .join(' · ')}`
+                        )}
+                      </div>
+                    )}
+
+                    {/* Dynamic 2-col (N5/N4) or 3-col (N3) Sectional Breakdown */}
+                    <div
+                      className={`grid gap-2 pt-0.5 ${
+                        currentBreakdown.sectionResults.length >= 3
+                          ? 'grid-cols-1 sm:grid-cols-3'
+                          : 'grid-cols-2'
+                      }`}
+                    >
+                      {currentBreakdown.sectionResults.map((sec) => (
+                        <div
+                          key={sec.spec.id}
+                          className={`p-2 rounded-xs bg-surface-container-lowest border space-y-1 ${
+                            sec.applicable && !sec.passedCutoff
+                              ? 'border-error/45'
+                              : 'border-on-surface/10'
+                          }`}
+                        >
+                          <div className="text-[10px] font-mono text-outline uppercase truncate">
+                            {isVi ? sec.spec.shortLabelVi : sec.spec.shortLabelEn}
+                          </div>
+                          <div
+                            className={`font-mono font-bold tabular-nums ${
+                              sec.applicable && !sec.passedCutoff
+                                ? 'text-error'
+                                : 'text-on-surface'
+                            }`}
+                          >
+                            {sec.scaled} / {sec.spec.maxScore}
+                            <span className="text-[10px] font-normal text-outline ml-1">
+                              ({sec.correct}/{sec.total})
+                            </span>
+                          </div>
+                          <div
+                            className={`text-[10px] font-mono font-semibold ${
+                              !sec.applicable
+                                ? 'text-outline'
+                                : sec.passedCutoff
+                                  ? 'text-tertiary'
+                                  : 'text-error'
+                            }`}
+                          >
+                            {!sec.applicable
+                              ? t('Không có câu', 'N/A')
+                              : sec.passedCutoff
+                                ? t(`✓ Đạt sàn ≥${sec.spec.minPass}`, `✓ ≥${sec.spec.minPass}`)
+                                : t(`✕ Liệt <${sec.spec.minPass}`, `✕ <${sec.spec.minPass}`)}
+                          </div>
+                          {sec.applicable && !sec.passedCutoff && (
+                            <button
+                              type="button"
+                              onClick={() => setRoute(sec.spec.remediationRoute)}
+                              className="w-full mt-1 py-1 px-1.5 rounded-xs bg-error text-on-error text-[10px] font-semibold cursor-pointer truncate"
+                            >
+                              {isVi ? sec.spec.remediationLabelVi : sec.spec.remediationLabelEn}
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+
+                    {luckyGuessCount > 0 && (
+                      <div className="flex items-center gap-1.5 text-[11px] font-medium text-secondary">
+                        <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                        <span>
+                          {t(
+                            `Phát hiện ${luckyGuessCount} câu "Đúng nhưng gắn cờ" (cần củng cố để tránh mất điểm khi thi thật).`,
+                            `${luckyGuessCount} flagged item(s) were answered correctly — review to eliminate guesswork.`
+                          )}
+                        </span>
+                      </div>
+                    )}
+
+                    {/* Bulk SM-2 Export Button */}
+                    {missedOrFlaggedQuestions.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleBulkExportToSrs}
+                        className="w-full py-2 px-3 rounded-sm bg-secondary text-on-secondary text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer hover:opacity-95"
+                      >
+                        <Layers className="w-3.5 h-3.5" />
+                        <span>
+                          {t(
+                            `Nạp tất cả ${missedOrFlaggedQuestions.length} câu Sai & Gắn cờ vào SM-2`,
+                            `Add All ${missedOrFlaggedQuestions.length} Missed & Flagged to SM-2`
+                          )}
+                        </span>
+                      </button>
+                    )}
+
+                    <div className="text-[11px] text-on-surface-variant">
+                      {!isFullLevelScope(scope)
+                        ? t(
+                            'Lưu ý: Bạn đang thi khoanh vùng theo Unit/Bài đã học. Hãy thử "Toàn bộ cấp độ" để đánh giá chuẩn kỳ thi thật.',
+                            'Note: Unit/custom scope tested. Try an All-Level mock exam for official readiness.'
+                          )
+                        : t(
+                            'Nhấn vào từng câu ở bên dưới để xem giải thích chi tiết và script nghe hiểu.',
+                            'Click any question chip below to review explanations and listening scripts.'
+                          )}
                     </div>
                   </div>
+
                   <button
                     type="button"
                     onClick={() => void buildFreshExam(mode, scope, prioritizeMissed, true)}
@@ -1107,72 +1666,129 @@ export function ExamCenterView() {
               )}
             </div>
 
-            {/* Dynamic Question Chip Map */}
-            <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-5 space-y-3">
+            {/* Section-Grouped Question Chip Map */}
+            <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-5 space-y-4">
               <div className="flex items-center justify-between">
                 <h3 className="font-serif text-base font-bold text-on-surface">
-                  {t('Bản đồ câu hỏi', 'Question Navigator')}
+                  {t('Bản đồ câu hỏi theo Tiết', 'Section Question Map')}
                 </h3>
                 <span className="text-[11px] font-mono text-outline tabular-nums">
                   {questions.length} {t('câu', 'Items')}
                 </span>
               </div>
+
               <div className="flex flex-wrap gap-2 text-[10px] font-mono text-outline">
                 <span>語 = {t('Từ vựng', 'Vocab')}</span>
                 <span>文 = {t('Ngữ pháp', 'Grammar')}</span>
                 <span>読 = {t('Đọc hiểu', 'Reading')}</span>
                 <span>聴 = {t('Nghe hiểu', 'Listening')}</span>
               </div>
-              <div className="grid grid-cols-5 sm:grid-cols-6 gap-1.5">
-                {questions.map((q, idx) => {
-                  const selected = idx === activeIdx;
-                  const answered = typeof answers[q.id] === 'number';
-                  const isCorrect = answered && answers[q.id] === q.correctIdx;
-                  const isFlagged = Boolean(flaggedIds[q.id]);
-                  const kindTag =
-                    q.kind === 'reading'
-                      ? '読'
-                      : q.kind === 'listening'
-                        ? '聴'
-                        : q.kind === 'grammar'
-                          ? '文'
-                          : '語';
 
-                  let chipCls = 'bg-surface-container-low border-on-surface/12 text-on-surface-variant';
-                  let marker = kindTag;
-                  if (examDone) {
-                    if (isCorrect) {
-                      chipCls = 'bg-tertiary-fixed/60 border-tertiary/30 text-tertiary';
-                      marker = '✓';
-                    } else {
-                      chipCls = 'bg-error-container border-error/30 text-on-error-container';
-                      marker = '✕';
-                    }
-                  } else if (isFlagged) {
-                    chipCls = 'bg-secondary-fixed border-secondary/35 text-secondary';
-                    marker = '⚑';
-                  } else if (answered) {
-                    chipCls = 'bg-primary-fixed/40 border-primary/35 text-primary';
-                    marker = '•';
-                  }
+              <div className="space-y-3">
+                {examSections.map((sec, secPos) => {
+                  const isSectionLocked =
+                    isStrictMockActive &&
+                    (lockedSectionPositions.includes(secPos) || secPos !== activeSectionPos);
+                  const isSectionActive = isStrictMockActive && secPos === activeSectionPos;
 
                   return (
-                    <button
-                      key={q.id}
-                      type="button"
-                      onClick={() => {
-                        stopSpeaking();
-                        setActiveIdx(idx);
-                      }}
-                      className={`h-8 px-1 rounded-sm font-mono text-[11px] font-bold transition-all cursor-pointer tabular-nums flex items-center justify-center gap-0.5 border ${
-                        selected ? 'ring-2 ring-on-surface ring-offset-1 ' : ''
-                      }${chipCls}`}
+                    <div
+                      key={sec.spec.id}
+                      className={`p-3 rounded-md border space-y-2 ${
+                        isSectionActive
+                          ? 'bg-primary-fixed/10 border-primary/30'
+                          : isSectionLocked
+                            ? 'bg-surface-container/60 border-on-surface/8 opacity-75'
+                            : 'bg-surface-container-low/60 border-on-surface/10'
+                      }`}
                     >
-                      <span>{idx + 1}</span>
-                      <span className="text-[9px] opacity-80" aria-hidden="true">
-                        {marker}
-                      </span>
-                    </button>
+                      <div className="flex items-center justify-between gap-2 text-[11px] font-mono">
+                        <span className="font-bold text-on-surface truncate">
+                          {isVi ? sec.spec.labelVi : sec.spec.labelEn}
+                        </span>
+                        {isStrictMockActive && (
+                          <span className="inline-flex items-center gap-1 shrink-0 text-[10px]">
+                            {isSectionActive ? (
+                              <span className="text-primary font-bold">
+                                {t('Đang thi', 'Active')}
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-0.5 text-outline">
+                                <Lock className="w-3 h-3" />
+                                {lockedSectionPositions.includes(secPos)
+                                  ? t('Đã khóa', 'Locked')
+                                  : t('Chưa mở', 'Pending')}
+                              </span>
+                            )}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-5 sm:grid-cols-6 gap-1.5">
+                        {sec.questionIndices.map((qIdx) => {
+                          const q = questions[qIdx];
+                          if (!q) return null;
+                          const selected = qIdx === activeIdx;
+                          const answered = typeof answers[q.id] === 'number';
+                          const isCorrect = answered && answers[q.id] === q.correctIdx;
+                          const isFlagged = Boolean(flaggedIds[q.id]);
+                          const canClick = canNavigateToQuestionIndex(qIdx);
+                          const kindTag =
+                            q.kind === 'reading'
+                              ? '読'
+                              : q.kind === 'listening'
+                                ? '聴'
+                                : q.kind === 'grammar'
+                                  ? '文'
+                                  : '語';
+
+                          let chipCls =
+                            'bg-surface-container-lowest border-on-surface/12 text-on-surface-variant';
+                          let marker = kindTag;
+
+                          if (examDone) {
+                            if (isCorrect && isFlagged) {
+                              chipCls = 'bg-secondary-fixed border-secondary/45 text-secondary';
+                              marker = '✓?';
+                            } else if (isCorrect) {
+                              chipCls = 'bg-tertiary-fixed/60 border-tertiary/30 text-tertiary';
+                              marker = '✓';
+                            } else {
+                              chipCls =
+                                'bg-error-container border-error/30 text-on-error-container';
+                              marker = '✕';
+                            }
+                          } else if (isFlagged) {
+                            chipCls = 'bg-secondary-fixed border-secondary/35 text-secondary';
+                            marker = '⚑';
+                          } else if (answered) {
+                            chipCls = 'bg-primary-fixed/40 border-primary/35 text-primary';
+                            marker = '•';
+                          }
+
+                          return (
+                            <button
+                              key={q.id}
+                              type="button"
+                              disabled={!canClick}
+                              onClick={() => {
+                                if (!canClick) return;
+                                stopSpeaking();
+                                setActiveIdx(qIdx);
+                              }}
+                              className={`h-8 px-1 rounded-sm font-mono text-[11px] font-bold transition-all tabular-nums flex items-center justify-center gap-0.5 border disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer ${
+                                selected ? 'ring-2 ring-on-surface ring-offset-1 ' : ''
+                              }${chipCls}`}
+                            >
+                              <span>{qIdx + 1}</span>
+                              <span className="text-[9px] opacity-80" aria-hidden="true">
+                                {marker}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
                   );
                 })}
               </div>
@@ -1180,7 +1796,11 @@ export function ExamCenterView() {
           </div>
 
           {/* Right 7 Cols: Active Question / Dissection Inspector */}
-          <div className="lg:col-span-7 bg-surface-container-lowest rounded-lg border border-on-surface/10 p-6 space-y-5">
+          <div
+            className={`lg:col-span-7 bg-surface-container-lowest rounded-lg border border-on-surface/10 p-6 space-y-5 ${
+              isStrictMockActive ? 'furigana-hidden romaji-hidden' : ''
+            }`}
+          >
             {loadingExam || !activeQuestion ? (
               <div className="py-16 flex items-center justify-center gap-2 text-sm text-outline">
                 <Loader2 className="w-4 h-4 animate-spin text-primary" />
@@ -1192,8 +1812,21 @@ export function ExamCenterView() {
               <>
                 <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-outline-variant/15">
                   <div>
-                    <div className="text-[11px] font-mono text-outline">
-                      {activeQuestion.sectionLabel}
+                    <div className="text-[11px] font-mono text-outline flex items-center gap-1.5">
+                      {isStrictMockActive ? (
+                        <>
+                          <EyeOff className="w-3 h-3 text-primary" />
+                          <span>
+                            {currentSection
+                              ? isVi
+                                ? currentSection.spec.labelVi
+                                : currentSection.spec.labelEn
+                              : activeQuestion.sectionLabel}
+                          </span>
+                        </>
+                      ) : (
+                        <span>{activeQuestion.sectionLabel}</span>
+                      )}
                     </div>
                     <h2 className="font-serif text-xl font-bold text-on-surface mt-0.5 tabular-nums">
                       {t(
@@ -1228,12 +1861,16 @@ export function ExamCenterView() {
                       <span
                         className={`px-2.5 py-1 rounded-sm text-xs font-mono font-bold ${
                           answers[activeQuestion.id] === activeQuestion.correctIdx
-                            ? 'bg-tertiary-fixed text-tertiary'
+                            ? flaggedIds[activeQuestion.id]
+                              ? 'bg-secondary-fixed text-secondary'
+                              : 'bg-tertiary-fixed text-tertiary'
                             : 'bg-error-container text-on-error-container'
                         }`}
                       >
                         {answers[activeQuestion.id] === activeQuestion.correctIdx
-                          ? t('✓ ĐÚNG', '✓ CORRECT')
+                          ? flaggedIds[activeQuestion.id]
+                            ? t('✓ ĐÚNG (CHƯA CHẮC)', '✓ CORRECT (FLAGGED)')
+                            : t('✓ ĐÚNG', '✓ CORRECT')
                           : t('✕ XEM LẠI', '✕ REVIEW')}
                       </span>
                     )}
@@ -1245,19 +1882,28 @@ export function ExamCenterView() {
                   activeQuestion.passageLines &&
                   activeQuestion.passageLines.length > 0 && (
                     <div className="p-4 rounded-md bg-surface-container border border-on-surface/12 space-y-2.5">
-                      <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-secondary font-bold">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-secondary font-bold">
                         <span className="inline-flex items-center gap-1.5">
                           <BookOpen className="w-3.5 h-3.5" />
                           <span>
-                            {isVi
-                              ? activeQuestion.passageTitleVi || activeQuestion.passageTitle
-                              : activeQuestion.passageTitle}
+                            {isStrictMockActive
+                              ? activeQuestion.passageTitle?.split(' (')[0] ??
+                                t('Bài đọc hiểu', 'Dokkai Passage')
+                              : isVi
+                                ? activeQuestion.passageTitleVi || activeQuestion.passageTitle
+                                : activeQuestion.passageTitle}
                           </span>
                         </span>
                         <span className="text-[10px] text-outline uppercase">
-                          {activeQuestion.lesson > 25
-                            ? t('Bài đọc JLPT N4', 'N4 Dokkai Passage')
-                            : t('Bài đọc JLPT N5', 'N5 Dokkai Passage')}
+                          {sharedPassageRange
+                            ? t(
+                                `Đoạn văn chung · Câu #${sharedPassageRange.first}–#${sharedPassageRange.last}`,
+                                `Shared Passage · Q#${sharedPassageRange.first}–#${sharedPassageRange.last}`
+                              )
+                            : t(
+                                `Bài đọc JLPT ${getLessonJlptLevel(activeQuestion.lesson)}`,
+                                `${getLessonJlptLevel(activeQuestion.lesson)} Dokkai Passage`
+                              )}
                         </span>
                       </div>
                       <div className="space-y-1.5 font-serif text-base leading-relaxed text-on-surface">
@@ -1275,16 +1921,22 @@ export function ExamCenterView() {
                       <div className="flex items-center gap-2 text-xs font-bold text-secondary">
                         <Headphones className="w-4 h-4" />
                         <span>
-                          {t('Phần Nghe hiểu (聴解)', 'Choukai Listening Audio')} ·{' '}
-                          {activeQuestion.audioSpeaker}
+                          {t('Phần Nghe hiểu (聴解)', 'Choukai Listening Audio')}
+                          {!isStrictMockActive && activeQuestion.audioSpeaker
+                            ? ` · ${activeQuestion.audioSpeaker}`
+                            : ''}
                         </span>
                       </div>
                       <span className="text-[11px] font-mono text-outline tabular-nums">
                         {examDone
                           ? t('Mở khóa nghe không giới hạn', 'Unlimited replay unlocked')
                           : t(
-                              `Lượt nghe: ${listeningPlays[activeQuestion.id] ?? 0}/${activeQuestion.maxReplays ?? 2}`,
-                              `Replays: ${listeningPlays[activeQuestion.id] ?? 0}/${activeQuestion.maxReplays ?? 2}`
+                              `Lượt nghe: ${listeningPlays[activeQuestion.id] ?? 0}/${
+                                mode === 'mock' ? 1 : activeQuestion.maxReplays ?? 3
+                              }`,
+                              `Plays: ${listeningPlays[activeQuestion.id] ?? 0}/${
+                                mode === 'mock' ? 1 : activeQuestion.maxReplays ?? 3
+                              }`
                             )}
                       </span>
                     </div>
@@ -1306,7 +1958,7 @@ export function ExamCenterView() {
                             (!examRunning && !examDone) ||
                             (!examDone &&
                               (listeningPlays[activeQuestion.id] ?? 0) >=
-                                (activeQuestion.maxReplays ?? 2))
+                                (mode === 'mock' ? 1 : activeQuestion.maxReplays ?? 3))
                           }
                           onClick={() => {
                             if (!examDone) {
@@ -1324,7 +1976,11 @@ export function ExamCenterView() {
                           className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-secondary text-on-secondary text-xs font-semibold hover:opacity-95 disabled:opacity-45 cursor-pointer"
                         >
                           <Volume2 className="w-4 h-4" />
-                          <span>{t('Nghe đoạn hội thoại', 'Play Listening Clip')}</span>
+                          <span>
+                            {mode === 'mock' && !examDone
+                              ? t('Phát audio (1 lượt duy nhất)', 'Play Audio (1 Play Only)')
+                              : t('Nghe đoạn hội thoại', 'Play Listening Clip')}
+                          </span>
                         </button>
                       )}
                       {!examRunning && !examDone && (
@@ -1332,6 +1988,14 @@ export function ExamCenterView() {
                           {t(
                             'Bắt đầu làm bài để mở phát audio câu nghe.',
                             'Start the exam timer to play listening audio.'
+                          )}
+                        </span>
+                      )}
+                      {isStrictMockActive && (listeningPlays[activeQuestion.id] ?? 0) === 0 && (
+                        <span className="text-[11px] text-secondary font-medium">
+                          {t(
+                            'Chế độ thi thật chỉ phát đúng 1 lần và không cho quay lại câu trước.',
+                            'Exam simulation plays once only with backward navigation locked.'
                           )}
                         </span>
                       )}
@@ -1358,17 +2022,20 @@ export function ExamCenterView() {
                   </div>
                 )}
 
+                {/* Question Prompt Box (Hides hints/translations in strict Exam Simulation) */}
                 <div className="p-4 rounded-md bg-surface-container-low border border-outline-variant/20 space-y-1.5">
                   <div className="font-serif text-xl font-bold text-on-surface leading-relaxed">
                     {isVi && activeQuestion.promptVi && activeQuestion.kind === 'reading'
                       ? activeQuestion.promptVi
                       : activeQuestion.prompt}
                   </div>
-                  <div className="text-xs text-on-surface-variant">
-                    {isVi && activeQuestion.promptVi && activeQuestion.kind !== 'reading'
-                      ? activeQuestion.promptVi
-                      : activeQuestion.promptEn}
-                  </div>
+                  {!isStrictMockActive && (
+                    <div className="text-xs text-on-surface-variant">
+                      {isVi && activeQuestion.promptVi && activeQuestion.kind !== 'reading'
+                        ? activeQuestion.promptVi
+                        : activeQuestion.promptEn}
+                    </div>
+                  )}
                 </div>
 
                 {!examRunning && !examDone && (
@@ -1386,7 +2053,7 @@ export function ExamCenterView() {
                 )}
 
                 <div className="space-y-2.5">
-                  {activeQuestion.options.map((optLabel, oIdx) => {
+                  {displayedOptions.map((optLabel, oIdx) => {
                     const userPicked = answers[activeQuestion.id] === oIdx;
                     const isCorrect = oIdx === activeQuestion.correctIdx;
 
@@ -1430,29 +2097,61 @@ export function ExamCenterView() {
                   })}
                 </div>
 
-                <div className="flex items-center justify-between pt-1">
-                  <button
-                    type="button"
-                    disabled={activeIdx === 0}
-                    onClick={() => {
-                      stopSpeaking();
-                      setActiveIdx((i) => Math.max(0, i - 1));
-                    }}
-                    className="px-3 py-1.5 rounded-md bg-surface-container-low border border-on-surface/10 text-xs font-semibold text-on-surface disabled:opacity-40 cursor-pointer"
-                  >
-                    {t('← Câu trước', '← Prev Question')}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={activeIdx + 1 >= questions.length}
-                    onClick={() => {
-                      stopSpeaking();
-                      setActiveIdx((i) => Math.min(questions.length - 1, i + 1));
-                    }}
-                    className="px-3 py-1.5 rounded-md bg-secondary text-on-secondary text-xs font-semibold disabled:opacity-40 cursor-pointer"
-                  >
-                    {t('Câu tiếp →', 'Next Question →')}
-                  </button>
+                {/* Navigation Footer (Respects Section Locking & Listening Rules) */}
+                <div className="space-y-2 pt-1">
+                  {isListeningSectionActive && !listeningCompletedForActive && (
+                    <div className="text-[11px] font-mono text-secondary">
+                      {t(
+                        'Hãy bấm phát audio hoặc chọn đáp án trước khi sang câu nghe tiếp theo.',
+                        'Play the audio or choose an answer before advancing to the next listening item.'
+                      )}
+                    </div>
+                  )}
+                  <div className="flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      disabled={prevDisabled}
+                      onClick={() => {
+                        if (prevDisabled) return;
+                        stopSpeaking();
+                        setActiveIdx((i) => Math.max(firstIdxInActiveSection, i - 1));
+                      }}
+                      className="px-3 py-1.5 rounded-md bg-surface-container-low border border-on-surface/10 text-xs font-semibold text-on-surface disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                    >
+                      {isListeningSectionActive
+                        ? t('Khóa lùi (Nghe)', 'Back Locked')
+                        : t('← Câu trước', '← Prev Question')}
+                    </button>
+
+                    {isStrictMockActive &&
+                    activeIdx >= lastIdxInActiveSection &&
+                    activeSectionPos + 1 < examSections.length ? (
+                      <button
+                        type="button"
+                        disabled={isListeningSectionActive && !listeningCompletedForActive}
+                        onClick={() => setConfirmAdvanceSection(true)}
+                        className="px-3.5 py-1.5 rounded-md bg-primary text-on-primary text-xs font-semibold disabled:opacity-40 cursor-pointer"
+                      >
+                        {t(
+                          `Sang ${examSections[activeSectionPos + 1].spec.shortLabelVi} →`,
+                          `Next: ${examSections[activeSectionPos + 1].spec.shortLabelEn} →`
+                        )}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={nextDisabled}
+                        onClick={() => {
+                          if (nextDisabled) return;
+                          stopSpeaking();
+                          setActiveIdx((i) => Math.min(lastIdxInActiveSection, i + 1));
+                        }}
+                        className="px-3 py-1.5 rounded-md bg-secondary text-on-secondary text-xs font-semibold disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                      >
+                        {t('Câu tiếp →', 'Next Question →')}
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 {examDone && (
@@ -1474,7 +2173,7 @@ export function ExamCenterView() {
                             front: activeQuestion.audioText || activeQuestion.prompt,
                             reading: activeQuestion.options[activeQuestion.correctIdx] ?? '',
                             meaning: activeQuestion.promptEn,
-                            jlpt: activeQuestion.lesson <= 25 ? 'N5' : 'N4',
+                            jlpt: getLessonJlptLevel(activeQuestion.lesson),
                             context: activeQuestion.explanation,
                             lesson: activeQuestion.lesson,
                             kind: activeQuestion.kind === 'grammar' ? 'grammar' : 'vocab',

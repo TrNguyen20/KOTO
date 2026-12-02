@@ -21,6 +21,11 @@ import { useKoto } from '@/context/KotoContext';
 import { getLessonMeta } from '@/lib/minna-index';
 import { isSrsCardMastered } from '@/lib/koto-srs';
 import { DAY_LABELS_LOCALE } from '@/lib/koto-i18n';
+import {
+  JLPT_STANDARDS,
+  normalizeExamJlptLevel,
+  summarizeExamAttemptsByLevel,
+} from '@/lib/minna/jlpt-standards';
 
 type CadenceMode = 'sprint' | 'standard' | 'deep';
 
@@ -81,7 +86,7 @@ export function DashboardView() {
     bookmarkedKanji,
     weeklyMinutes,
     streakDays,
-    examBestScore,
+    examAttempts,
     studyTasks,
     toggleStudyTask,
     speakJapanese,
@@ -136,8 +141,12 @@ export function DashboardView() {
   const totalWeeklyMins = weeklyMinutes.reduce((acc, m) => acc + m, 0);
   const maxWeeklyMin = Math.max(30, ...weeklyMinutes);
   const todayMonIdx = (new Date().getDay() + 6) % 7;
-  const readinessPct = Math.round((examBestScore / 180) * 100);
-  const sectionEst = Math.round(examBestScore / 3);
+  const activeExamLevel = normalizeExamJlptLevel(activeMeta.jlpt);
+  const activeExamStandard = JLPT_STANDARDS[activeExamLevel];
+  const activeExamSummary = summarizeExamAttemptsByLevel(examAttempts)[activeExamLevel];
+  const levelBestScore = activeExamSummary.bestScore;
+  const levelBestDiag = activeExamSummary.bestDiagnostic;
+  const readinessPct = Math.round((levelBestScore / 180) * 100);
   const dayLabels = DAY_LABELS_LOCALE[uiLocale];
 
   return (
@@ -824,13 +833,21 @@ export function DashboardView() {
                 {t('Dự báo năng lực thi thật', 'Official Benchmark Projection')}
               </span>
               <h3 className="font-serif text-xl font-bold text-on-surface mt-1">
-                {t('Độ sẵn sàng JLPT N5', 'JLPT N5 Readiness')}
+                {t(`Độ sẵn sàng JLPT ${activeExamLevel}`, `JLPT ${activeExamLevel} Readiness`)}
               </h3>
               <p className="text-xs text-on-surface-variant mt-1">
-                {t('Điểm thi cao nhất:', 'Best exam score')}{' '}
-                <strong className="text-on-surface tabular-nums">{examBestScore} / 180</strong>{' '}
-                {t('(Ngưỡng đỗ: 80)', '(Pass threshold: 80)')}
+                {t(`Điểm ${activeExamLevel} cao nhất:`, `Best ${activeExamLevel} score`)}{' '}
+                <strong className="text-on-surface tabular-nums">{levelBestScore} / 180</strong>{' '}
+                {t(
+                  `(Ngưỡng đỗ: ${activeExamStandard.passScore})`,
+                  `(Pass threshold: ${activeExamStandard.passScore})`
+                )}
               </p>
+              {levelBestDiag?.verdict === 'FAIL_CUTOFF' && (
+                <p className="text-[11px] font-semibold text-error mt-0.5">
+                  {t('Cảnh báo: Có phần dưới điểm liệt', 'Warning: Sectional cutoff failed')}
+                </p>
+              )}
             </div>
 
             {/* Circular Gauge */}
@@ -862,25 +879,33 @@ export function DashboardView() {
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-2 my-4 text-xs">
-            <div className="p-2.5 rounded-md bg-surface-container-low">
-              <div className="text-outline text-[10px]">{t('Từ vựng / Kanji', 'Vocab / Kanji')}</div>
-              <div className="font-mono font-bold text-on-surface mt-0.5 tabular-nums">
-                {sectionEst} / 60
-              </div>
-            </div>
-            <div className="p-2.5 rounded-md bg-surface-container-low">
-              <div className="text-outline text-[10px]">{t('Ngữ pháp / Đọc', 'Grammar / Read')}</div>
-              <div className="font-mono font-bold text-on-surface mt-0.5 tabular-nums">
-                {sectionEst} / 60
-              </div>
-            </div>
-            <div className="p-2.5 rounded-md bg-surface-container-low">
-              <div className="text-outline text-[10px]">{t('Nghe hiểu', 'Listening')}</div>
-              <div className="font-mono font-bold text-on-surface mt-0.5 tabular-nums">
-                {Math.max(0, examBestScore - sectionEst * 2)} / 60
-              </div>
-            </div>
+          <div
+            className={`grid gap-2 my-4 text-xs ${
+              activeExamStandard.sections.length >= 3 ? 'grid-cols-3' : 'grid-cols-2'
+            }`}
+          >
+            {activeExamStandard.sections.map((spec) => {
+              const secRes = levelBestDiag?.sectionResults.find((r) => r.spec.id === spec.id);
+              const val = secRes && secRes.applicable ? secRes.scaled : 0;
+              const failedCutoff = Boolean(secRes && secRes.applicable && !secRes.passedCutoff);
+              return (
+                <div key={spec.id} className="p-2.5 rounded-md bg-surface-container-low min-w-0">
+                  <div className="text-outline text-[10px] truncate">
+                    {uiLocale === 'vi' ? spec.shortLabelVi : spec.shortLabelEn}
+                  </div>
+                  <div
+                    className={`font-mono font-bold mt-0.5 tabular-nums ${
+                      failedCutoff ? 'text-error' : 'text-on-surface'
+                    }`}
+                  >
+                    {val} / {spec.maxScore}
+                  </div>
+                  <div className="text-[10px] font-mono text-outline">
+                    {t(`Sàn ≥${spec.minPass}`, `Min ${spec.minPass}`)}
+                  </div>
+                </div>
+              );
+            })}
           </div>
 
           <button

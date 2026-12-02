@@ -175,6 +175,18 @@ interface KotoContextValue {
     lesson?: number;
     kind?: SrsCardKind;
   }) => void;
+  addSrsCardsBatch: (
+    cards: {
+      sourceId?: string;
+      front: string;
+      reading: string;
+      meaning: string;
+      jlpt?: JlptLevel;
+      context?: string;
+      lesson?: number;
+      kind?: SrsCardKind;
+    }[]
+  ) => number;
   queueLessonVocabToSrs: (lessonNumber: number, vocabItems: MinnaVocabEntry[]) => void;
   dueCount: number;
 
@@ -1265,6 +1277,102 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
     [firebaseUser?.uid, isOnline, userAccount?.status, refreshPendingQueueCount, showToast, uiLocale]
   );
 
+  const addSrsCardsBatch = useCallback(
+    (
+      cards: {
+        sourceId?: string;
+        front: string;
+        reading: string;
+        meaning: string;
+        jlpt?: JlptLevel;
+        context?: string;
+        lesson?: number;
+        kind?: SrsCardKind;
+      }[]
+    ): number => {
+      const uid = firebaseUser?.uid || '';
+      const existingIds = new Set(srsCardsRef.current.map((c) => c.id));
+      const existingFronts = new Set(srsCardsRef.current.map((c) => c.front));
+      const now = Date.now();
+      const toAdd: SrsCardRecord[] = [];
+
+      for (const card of cards) {
+        const cardId = buildDeterministicSrsId(card.sourceId || card.front, card.front);
+        if (existingIds.has(cardId) || existingFronts.has(card.front)) continue;
+        existingIds.add(cardId);
+        existingFronts.add(card.front);
+        toAdd.push({
+          id: cardId,
+          uid,
+          front: card.front,
+          reading: card.reading,
+          meaning: card.meaning,
+          jlpt: card.jlpt ?? 'N5',
+          context: card.context ?? '',
+          lesson: card.lesson ?? 0,
+          kind: card.kind ?? 'vocab',
+          reps: 0,
+          intervalDays: 0,
+          easeFactor: 2.5,
+          lapses: 0,
+          dueAt: now,
+          relearnDueAt: 0,
+          lastReviewedAt: 0,
+        });
+      }
+
+      if (toAdd.length === 0) {
+        showToast(
+          uiLocale === 'vi'
+            ? 'Tất cả các câu đã chọn đều có sẵn trong bộ thẻ SM-2 SRS.'
+            : 'All selected items are already in your SM-2 SRS deck.'
+        );
+        return 0;
+      }
+
+      const nextList = [...toAdd, ...srsCardsRef.current];
+      srsCardsRef.current = nextList;
+      setSrsCards(nextList);
+      setSrsNowMs(now);
+
+      if (uid && userAccount?.status === 'active') {
+        for (const newCard of toAdd) {
+          if (isOnline) {
+            void upsertUserSrsCard(uid, newCard).catch((err) => {
+              console.error('Failed to save batch SRS card:', err);
+              void enqueuePendingSync({
+                uid,
+                kind: 'srsCard',
+                entityId: newCard.id,
+                payload: newCard,
+              }).then(() => refreshPendingQueueCount(uid));
+            });
+          } else {
+            void enqueuePendingSync({
+              uid,
+              kind: 'srsCard',
+              entityId: newCard.id,
+              payload: newCard,
+            }).then(() => refreshPendingQueueCount(uid));
+          }
+        }
+      }
+
+      const skipped = cards.length - toAdd.length;
+      showToast(
+        uiLocale === 'vi'
+          ? skipped > 0
+            ? `Đã nạp ${toAdd.length} thẻ mới vào SM-2 SRS (${skipped} thẻ đã có sẵn).`
+            : `Đã nạp ${toAdd.length} thẻ mới vào SM-2 SRS.`
+          : skipped > 0
+            ? `Added ${toAdd.length} new cards to SM-2 SRS (${skipped} already existed).`
+            : `Added ${toAdd.length} new cards to SM-2 SRS.`
+      );
+      return toAdd.length;
+    },
+    [firebaseUser?.uid, isOnline, userAccount?.status, refreshPendingQueueCount, showToast, uiLocale]
+  );
+
   const openMinnaLesson = useCallback(
     (lessonNumber: number, targetRoute: KotoRoute = 'lesson') => {
       setActiveLessonNumber(lessonNumber);
@@ -1890,6 +1998,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         srsMasteredCount,
         completeSrsCard,
         addSrsCard,
+        addSrsCardsBatch,
         queueLessonVocabToSrs,
         dueCount,
         studyTasks,
