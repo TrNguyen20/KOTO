@@ -10,7 +10,7 @@ const MAX_MEMORY_ENTRIES = 64;
 const MAX_IDB_BYTES = 180 * 1024 * 1024; // 180 MB cap
 const MAX_IDB_ENTRIES = 3500;
 
-export type TtsVoiceName = 'Kore' | 'Puck' | 'Charon' | 'Fenrir' | 'Zephyr';
+export type TtsVoiceName = 'Kore' | 'Aoede' | 'Puck' | 'Charon' | 'Fenrir' | 'Zephyr';
 
 export interface AudioClipData {
   data: ArrayBuffer;
