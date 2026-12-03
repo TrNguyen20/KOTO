@@ -33,8 +33,10 @@ import {
   Database,
   LogOut,
   Loader2,
+  Lock,
 } from 'lucide-react';
 import { useKoto } from '@/context/KotoContext';
+import { AiKeyModal } from '@/components/AiKeyModal';
 import { OfflineIndicator } from '@/components/PwaManager';
 import { JlptLevel, KotoRoute } from '@/lib/koto-data';
 import { NAV_SECTION_LABELS, ROUTE_LABELS } from '@/lib/koto-i18n';
@@ -108,6 +110,7 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
     speakJapanese,
     isOnline,
     toastMessage,
+    geminiKeyActive,
   } = useKoto();
 
   const routeMeta = ROUTE_LABELS[route] ?? ROUTE_LABELS.dashboard;
@@ -251,6 +254,7 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
           const isActive =
             route === item.id ||
             (item.id === 'learning-path' && route === 'lesson');
+          const isAiLocked = item.id === 'ai-sensei-tutor' && !geminiKeyActive;
           const itemLabel = ROUTE_LABELS[item.id]?.[uiLocale] ?? item.id;
           return (
             <button
@@ -259,14 +263,22 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
               onClick={() => handleNavClick(item.id)}
               className={`w-full flex items-center justify-between px-4 py-2 text-[13px] transition-colors text-left cursor-pointer ${
                 isActive
-                  ? 'bg-surface-container-lowest text-primary font-semibold border-r-2 border-primary'
-                  : 'text-on-surface-variant hover:bg-surface-container hover:text-on-surface font-medium'
+                  ? isAiLocked
+                    ? 'bg-surface-container text-on-surface-variant font-semibold border-r-2 border-outline'
+                    : 'bg-surface-container-lowest text-primary font-semibold border-r-2 border-primary'
+                  : isAiLocked
+                    ? 'text-outline/80 hover:bg-surface-container hover:text-on-surface-variant font-medium'
+                    : 'text-on-surface-variant hover:bg-surface-container hover:text-on-surface font-medium'
               }`}
             >
               <span className="flex items-center gap-2.5 min-w-0">
                 <Icon
                   className={`w-4 h-4 shrink-0 ${
-                    isActive ? 'text-primary' : 'text-outline'
+                    isAiLocked
+                      ? 'text-outline/70'
+                      : isActive
+                        ? 'text-primary'
+                        : 'text-outline'
                   }`}
                 />
                 <span className="truncate">{itemLabel}</span>
@@ -274,6 +286,14 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
               {item.id === 'review-center' ? (
                 <span className="text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded bg-primary-fixed text-primary tabular-nums">
                   {dueCount}
+                </span>
+              ) : isAiLocked ? (
+                <span
+                  className="inline-flex items-center gap-1 text-[9px] font-mono font-bold px-1.5 py-0.5 rounded-xs bg-surface-container text-outline border border-on-surface/15 shrink-0"
+                  title={t('Chưa kích hoạt Gemini API Key', 'Gemini API key inactive')}
+                >
+                  <Lock className="w-2.5 h-2.5" />
+                  <span>{t('CHƯA BẬT', 'OFF')}</span>
                 </span>
               ) : item.badge ? (
                 <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-primary text-on-primary">
@@ -838,6 +858,9 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
       )}
+
+      {/* BYOK Gemini API Key Popup */}
+      <AiKeyModal />
 
       {/* Floating Offline & Auto-Sync Indicator */}
       <OfflineIndicator />

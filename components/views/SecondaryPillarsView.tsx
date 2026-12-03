@@ -24,6 +24,11 @@ import {
   Languages,
   History,
   Trash2,
+  Lock,
+  KeyRound,
+  Eye,
+  EyeOff,
+  ExternalLink,
 } from 'lucide-react';
 import { useKoto } from '@/context/KotoContext';
 import { RubySegment } from '@/lib/koto-data';
@@ -1554,6 +1559,8 @@ export function WritingCompositionView() {
     writingSubmissions,
     saveWritingSubmission,
     deleteWritingSubmission,
+    geminiKeyActive,
+    setGeminiKeyModalOpen,
   } = useKoto();
   const isVi = uiLocale === 'vi';
   const clampedLesson = Math.max(1, Math.min(74, activeLessonNumber));
@@ -1602,6 +1609,10 @@ export function WritingCompositionView() {
   };
 
   const submitEvaluate = async () => {
+    if (!geminiKeyActive) {
+      setGeminiKeyModalOpen(true);
+      return;
+    }
     const cleanDraft = draft.trim();
     if (!cleanDraft || loading) return;
     setLoading(true);
@@ -1652,7 +1663,9 @@ export function WritingCompositionView() {
         });
       }
     } catch {
-      setError(t('Lỗi mạng khi gọi /api/sensei.', 'Network error calling /api/sensei.'));
+      setError(
+        t('Lỗi mạng khi gọi Google Gemini API.', 'Network error calling Google Gemini API.')
+      );
     } finally {
       setLoading(false);
     }
@@ -1789,25 +1802,47 @@ export function WritingCompositionView() {
           )}
         />
 
-        <button
-          type="submit"
-          disabled={loading || !draft.trim()}
-          className="px-5 py-2.5 rounded-md bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container disabled:opacity-50 inline-flex items-center gap-2 cursor-pointer"
-        >
-          {loading ? (
-            <>
-              <Loader2 className="w-4 h-4 animate-spin" />
+        {!geminiKeyActive ? (
+          <div className="p-4 rounded-md bg-surface-container border border-dashed border-on-surface/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-2.5 text-xs text-outline">
+              <Lock className="w-4 h-4 shrink-0 mt-0.5" />
               <span>
-                {t('Đang chấm ngữ pháp & độ tự nhiên...', 'Evaluating Grammar & Style...')}
+                {t(
+                  'Tính năng chấm bài AI Sensei đang ở trạng thái xám (chưa kích hoạt). Nhập Gemini API Key cá nhân để Sensei chấm câu tự động.',
+                  'AI Sensei composition grading is inactive. Enter your personal Gemini API key to unlock automatic feedback.'
+                )}
               </span>
-            </>
-          ) : (
-            <>
-              <Send className="w-3.5 h-3.5" />
-              <span>{t('Nộp bài cho Sensei sửa', 'Submit for Sensei Critique')}</span>
-            </>
-          )}
-        </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => setGeminiKeyModalOpen(true)}
+              className="px-4 py-2 rounded-md bg-surface-container-lowest border border-on-surface/20 hover:border-primary/50 text-xs font-semibold text-on-surface inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+            >
+              <KeyRound className="w-3.5 h-3.5 text-primary" />
+              <span>{t('Nhập Key kích hoạt AI Sensei', 'Enter Key to Unlock')}</span>
+            </button>
+          </div>
+        ) : (
+          <button
+            type="submit"
+            disabled={loading || !draft.trim()}
+            className="px-5 py-2.5 rounded-md bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container disabled:opacity-50 inline-flex items-center gap-2 cursor-pointer"
+          >
+            {loading ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin" />
+                <span>
+                  {t('Đang chấm ngữ pháp & độ tự nhiên...', 'Evaluating Grammar & Style...')}
+                </span>
+              </>
+            ) : (
+              <>
+                <Send className="w-3.5 h-3.5" />
+                <span>{t('Nộp bài cho Sensei sửa', 'Submit for Sensei Critique')}</span>
+              </>
+            )}
+          </button>
+        )}
 
         {error && (
           <div className="p-3.5 rounded-md bg-error-container/50 border border-error/30 text-xs text-on-error-container space-y-2.5">
@@ -2206,8 +2241,37 @@ export function SettingsView() {
     uiLocale,
     setUiLocale,
     t,
+    geminiKeyActive,
+    geminiKeyMasked,
+    geminiKeyValidatedAt,
+    geminiKeyValidating,
+    activeTtsEngine,
+    activateGeminiKey,
+    clearGeminiKey,
   } = useKoto();
   const [confirmReset, setConfirmReset] = useState(false);
+  const [apiKeyInput, setApiKeyInput] = useState('');
+  const [showApiKey, setShowApiKey] = useState(false);
+  const [apiKeyError, setApiKeyError] = useState<string | null>(null);
+
+  const handleActivateApiKey = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!apiKeyInput.trim() || geminiKeyValidating) return;
+    setApiKeyError(null);
+    const res = await activateGeminiKey(apiKeyInput);
+    if (res.ok) {
+      setApiKeyInput('');
+      setShowApiKey(false);
+    } else {
+      setApiKeyError(
+        res.error ||
+          t(
+            'Không thể xác thực Gemini API Key. Vui lòng kiểm tra lại.',
+            'Unable to verify Gemini API key.'
+          )
+      );
+    }
+  };
 
   return (
     <div className="max-w-2xl space-y-6">
@@ -2294,6 +2358,159 @@ export function SettingsView() {
             <span>{t('Đăng xuất', 'Sign Out')}</span>
           </button>
         </div>
+      </div>
+
+      {/* BYOK Gemini API Key & Hybrid TTS Engine Card */}
+      <div
+        className={`rounded-lg border p-6 space-y-4 transition-colors ${
+          geminiKeyActive
+            ? 'bg-surface-container-lowest border-tertiary/30'
+            : 'bg-surface-container border-dashed border-on-surface/20'
+        }`}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-sm font-bold text-on-surface">
+            {geminiKeyActive ? (
+              <Sparkles className="w-4 h-4 text-primary" />
+            ) : (
+              <Lock className="w-4 h-4 text-outline" />
+            )}
+            <span>{t('AI Sensei & Gemini API Key (BYOK)', 'AI Sensei & Gemini API Key (BYOK)')}</span>
+          </div>
+          {geminiKeyActive ? (
+            <span className="inline-flex items-center gap-1 text-[10px] font-mono font-bold px-2 py-0.5 rounded-xs bg-tertiary-fixed/50 text-tertiary uppercase">
+              <CheckCircle2 className="w-3 h-3" />
+              <span>{t('Đã kích hoạt', 'Active')}</span>
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1 text-[10px] font-mono font-bold px-2 py-0.5 rounded-xs bg-surface-container-high text-outline border border-on-surface/10 uppercase">
+              <Lock className="w-3 h-3" />
+              <span>{t('Chưa kích hoạt (Xám)', 'Inactive')}</span>
+            </span>
+          )}
+        </div>
+
+        <p className="text-xs text-on-surface-variant leading-relaxed">
+          {t(
+            'KOTO hoạt động hoàn toàn phía trình duyệt (không cần server/billing). Key của bạn được lưu cục bộ trong localStorage để mở khóa AI Sensei và tự động chuyển phát âm sang Gemini TTS.',
+            'KOTO runs 100% client-side with zero server billing. Your key is stored locally in browser localStorage to unlock AI Sensei and auto-upgrade audio to Gemini TTS.'
+          )}
+        </p>
+
+        {/* Hybrid TTS Engine Indicator */}
+        <div className="p-3.5 rounded-md bg-surface-container-lowest border border-on-surface/10 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2">
+            <Volume2 className="w-4 h-4 text-secondary shrink-0" />
+            <span className="font-semibold text-on-surface">
+              {t('Động cơ phát âm hiện tại:', 'Active Audio Engine:')}
+            </span>
+          </div>
+          <span
+            className={`font-mono text-[11px] font-bold px-2 py-0.5 rounded-xs ${
+              activeTtsEngine === 'gemini-tts'
+                ? 'bg-primary-fixed/50 text-primary'
+                : 'bg-secondary-fixed/50 text-secondary'
+            }`}
+          >
+            {activeTtsEngine === 'gemini-tts'
+              ? t('Gemini TTS (Tự động bật theo Key)', 'Gemini TTS (Auto-Enabled)')
+              : t('Web Speech API (ja-JP · Mặc định)', 'Web Speech API (ja-JP · Default)')}
+          </span>
+        </div>
+
+        {geminiKeyActive && (
+          <div className="p-3.5 rounded-md bg-tertiary-fixed/25 border border-tertiary/25 flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-0.5">
+              <div className="text-xs font-mono font-bold text-on-surface">
+                {geminiKeyMasked}
+              </div>
+              {geminiKeyValidatedAt && (
+                <div className="text-[11px] text-outline font-mono">
+                  {t('Xác thực lúc:', 'Validated:')}{' '}
+                  {new Date(geminiKeyValidatedAt).toLocaleString()}
+                </div>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => clearGeminiKey()}
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-sm border border-error/35 text-error text-xs font-semibold hover:bg-error-container/30 cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>{t('Xóa Key', 'Remove Key')}</span>
+            </button>
+          </div>
+        )}
+
+        <form onSubmit={handleActivateApiKey} className="space-y-2.5">
+          <div className="flex flex-col sm:flex-row gap-2">
+            <div className="relative flex-1 flex items-center">
+              <KeyRound className="w-4 h-4 text-outline absolute left-3 pointer-events-none" />
+              <input
+                type={showApiKey ? 'text' : 'password'}
+                value={apiKeyInput}
+                onChange={(e) => setApiKeyInput(e.target.value)}
+                placeholder={
+                  geminiKeyActive
+                    ? t('Dán Gemini API Key mới nếu muốn thay thế...', 'Paste a new Gemini API key to replace...')
+                    : 'AIzaSy...'
+                }
+                autoComplete="off"
+                spellCheck={false}
+                className="w-full pl-9 pr-9 py-2 rounded-md bg-surface-container-lowest border border-outline-variant/40 font-mono text-xs text-on-surface outline-none focus:border-primary"
+              />
+              <button
+                type="button"
+                onClick={() => setShowApiKey((v) => !v)}
+                className="absolute right-2.5 p-1 text-outline hover:text-on-surface cursor-pointer"
+                aria-label={showApiKey ? t('Ẩn key', 'Hide key') : t('Hiện key', 'Show key')}
+              >
+                {showApiKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+              </button>
+            </div>
+            <button
+              type="submit"
+              disabled={geminiKeyValidating || !apiKeyInput.trim()}
+              className="px-4 py-2 rounded-md bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container disabled:opacity-50 inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+            >
+              {geminiKeyValidating ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <span>{t('Đang kiểm tra...', 'Validating...')}</span>
+                </>
+              ) : (
+                <>
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>{t('Kiểm tra & Kích hoạt', 'Validate & Activate')}</span>
+                </>
+              )}
+            </button>
+          </div>
+
+          {apiKeyError && (
+            <div className="p-3 rounded-md bg-error-container/50 border border-error/30 text-xs text-on-error-container">
+              {apiKeyError}
+            </div>
+          )}
+
+          <div className="flex items-center justify-between text-[11px] text-outline">
+            <span>
+              {t(
+                'Key chỉ lưu trong trình duyệt của bạn.',
+                'Key stays strictly in your browser.'
+              )}
+            </span>
+            <a
+              href="https://aistudio.google.com/apikey"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 font-semibold text-secondary hover:text-primary"
+            >
+              <span>{t('Lấy key miễn phí', 'Get free key')}</span>
+              <ExternalLink className="w-3 h-3" />
+            </a>
+          </div>
+        </form>
       </div>
 
       {/* Bilingual Interface Selector Card */}
@@ -2385,8 +2602,8 @@ export function SettingsView() {
             {
               label: t('Tổng hợp giọng đọc Tiếng Nhật', 'Japanese Audio Synthesis'),
               desc: t(
-                'Bật phát âm ja-JP tự động trên các nút nghe từ vựng và mẫu câu.',
-                'Enable native Web Speech pronunciation on word and sentence buttons.'
+                'Mặc định dùng Web Speech API (ja-JP) miễn phí và tự động nâng cấp lên Gemini TTS khi đã kích hoạt Key.',
+                'Defaults to free Web Speech API (ja-JP) and automatically upgrades to Gemini TTS when your API key is active.'
               ),
               active: audioEnabled,
               onToggle: toggleAudioEnabled,

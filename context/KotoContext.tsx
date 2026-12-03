@@ -6,6 +6,7 @@ import React, {
   useState,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useSyncExternalStore,
 } from 'react';
@@ -88,6 +89,16 @@ import {
   setActiveCurriculumOverrides,
 } from '@/lib/minna/loader';
 import { invalidateN5EngineCache } from '@/lib/minna/n5-engine';
+import {
+  clearStoredGeminiKey,
+  getStoredGeminiKey,
+  getStoredGeminiMetaRaw,
+  maskGeminiKey,
+  parseStoredGeminiMeta,
+  saveValidatedGeminiKey,
+  subscribeGeminiKey,
+  validateGeminiApiKey,
+} from '@/lib/gemini-key';
 
 export type StudyTask = StudyTaskItem;
 
@@ -154,6 +165,17 @@ interface KotoContextValue {
   speakJapanese: (text: string, customRate?: number, audioUrl?: string) => void;
   speakDialogue: (turns: KaiwaTurn[], customRate?: number) => void;
   stopSpeaking: () => void;
+
+  // BYOK Gemini API Key & Hybrid TTS Engine
+  geminiKeyActive: boolean;
+  geminiKeyMasked: string;
+  geminiKeyValidatedAt: number | null;
+  geminiKeyModalOpen: boolean;
+  setGeminiKeyModalOpen: (open: boolean) => void;
+  geminiKeyValidating: boolean;
+  activeTtsEngine: 'gemini-tts' | 'web-speech';
+  activateGeminiKey: (rawKey: string) => Promise<{ ok: boolean; error?: string }>;
+  clearGeminiKey: () => void;
 
   // Selected Entity Deep Links
   selectedVocabId: string;
@@ -331,6 +353,24 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
   const [offlineSyncPendingCount, setOfflineSyncPendingCount] = useState(0);
   const [isSyncingOffline, setIsSyncingOffline] = useState(false);
 
+  // BYOK Gemini API Key State (synchronized from localStorage without SSR mismatch)
+  const geminiApiKey = useSyncExternalStore(
+    subscribeGeminiKey,
+    getStoredGeminiKey,
+    () => null
+  );
+  const geminiKeyMetaRaw = useSyncExternalStore(
+    subscribeGeminiKey,
+    getStoredGeminiMetaRaw,
+    () => null
+  );
+  const geminiKeyMeta = useMemo(
+    () => parseStoredGeminiMeta(geminiKeyMetaRaw),
+    [geminiKeyMetaRaw]
+  );
+  const [geminiKeyModalOpen, setGeminiKeyModalOpen] = useState(false);
+  const [geminiKeyValidating, setGeminiKeyValidating] = useState(false);
+
   const isOnline = useSyncExternalStore(
     subscribeOnlineStatus,
     getOnlineSnapshot,
@@ -378,6 +418,38 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
   }, []);
+
+  const activateGeminiKey = useCallback(
+    async (rawKey: string): Promise<{ ok: boolean; error?: string }> => {
+      setGeminiKeyValidating(true);
+      try {
+        const result = await validateGeminiApiKey(rawKey, uiLocale);
+        if (!result.valid || !result.normalizedKey) {
+          return { ok: false, error: result.error };
+        }
+        saveValidatedGeminiKey(result.normalizedKey, result.modelUsed);
+        setGeminiKeyModalOpen(false);
+        showToast(
+          uiLocale === 'vi'
+            ? 'Kích hoạt Gemini API Key thành công! AI Sensei & Gemini TTS đã sẵn sàng.'
+            : 'Gemini API key activated! AI Sensei & Gemini TTS are now active.'
+        );
+        return { ok: true };
+      } finally {
+        setGeminiKeyValidating(false);
+      }
+    },
+    [uiLocale, showToast]
+  );
+
+  const clearGeminiKey = useCallback(() => {
+    clearStoredGeminiKey();
+    showToast(
+      uiLocale === 'vi'
+        ? 'Đã xóa Gemini API Key. Giọng đọc đã chuyển về Web Speech API.'
+        : 'Removed Gemini API key. Speech output switched to Web Speech API.'
+    );
+  }, [uiLocale, showToast]);
 
   const applyProgressState = useCallback(
     (progress: Omit<UserProgressPayload, 'updatedAt'>) => {
@@ -2168,6 +2240,15 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         speakJapanese,
         speakDialogue,
         stopSpeaking,
+        geminiKeyActive: Boolean(geminiApiKey),
+        geminiKeyMasked: maskGeminiKey(geminiApiKey),
+        geminiKeyValidatedAt: geminiKeyMeta?.validatedAt ?? null,
+        geminiKeyModalOpen,
+        setGeminiKeyModalOpen,
+        geminiKeyValidating,
+        activeTtsEngine: geminiApiKey && isOnline ? 'gemini-tts' : 'web-speech',
+        activateGeminiKey,
+        clearGeminiKey,
         selectedVocabId,
         openVocab,
         selectedKanjiChar,

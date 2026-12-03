@@ -14,6 +14,8 @@ import {
   Loader2,
   RefreshCw,
   BookOpen,
+  Lock,
+  KeyRound,
 } from 'lucide-react';
 import { useKoto } from '@/context/KotoContext';
 import { GRAMMAR_PATTERNS } from '@/lib/koto-data';
@@ -35,6 +37,8 @@ export function GrammarStudioView() {
     recordLessonSkillProgress,
     uiLocale,
     t,
+    geminiKeyActive,
+    setGeminiKeyModalOpen,
   } = useKoto();
 
   const isVi = uiLocale === 'vi';
@@ -98,6 +102,10 @@ export function GrammarStudioView() {
   const activeJlptTag = scope === 'minna' ? meta.jlpt : pattern.jlpt;
 
   const submitTutorQuestion = async () => {
+    if (!geminiKeyActive) {
+      setGeminiKeyModalOpen(true);
+      return;
+    }
     if (!tutorQuestion.trim() || tutorLoading) return;
     setTutorLoading(true);
     setTutorError(null);
@@ -125,8 +133,8 @@ export function GrammarStudioView() {
     } catch {
       setTutorError(
         t(
-          'Lỗi kết nối mạng tới /api/sensei.',
-          'Network error communicating with /api/sensei.'
+          'Lỗi kết nối mạng tới Google Gemini API.',
+          'Network error communicating with Google Gemini API.'
         )
       );
     } finally {
@@ -498,72 +506,114 @@ export function GrammarStudioView() {
                   </div>
 
                   {/* AI Sensei Morpho-Tutor */}
-                  <div className="bg-surface-container-lowest rounded-lg border border-primary/30 p-5 space-y-3">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2 text-xs font-bold text-primary">
-                        <Sparkles className="w-4 h-4" />
+                  <div
+                    className={`rounded-lg border p-5 space-y-3 transition-colors ${
+                      geminiKeyActive
+                        ? 'bg-surface-container-lowest border-primary/30'
+                        : 'bg-surface-container border-dashed border-on-surface/20'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div
+                        className={`flex items-center gap-2 text-xs font-bold ${
+                          geminiKeyActive ? 'text-primary' : 'text-outline'
+                        }`}
+                      >
+                        {geminiKeyActive ? (
+                          <Sparkles className="w-4 h-4" />
+                        ) : (
+                          <Lock className="w-4 h-4" />
+                        )}
                         <span>{t('Hỏi nhanh AI Sensei', 'AI Sensei Morpho-Tutor')}</span>
                       </div>
-                      <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-xs bg-primary-fixed text-primary">
-                        {isVi ? 'TIẾNG VIỆT' : 'GEMINI'}
-                      </span>
+                      {geminiKeyActive ? (
+                        <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-xs bg-primary-fixed text-primary">
+                          {isVi ? 'TIẾNG VIỆT' : 'GEMINI'}
+                        </span>
+                      ) : (
+                        <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-xs bg-surface-container-high text-outline border border-on-surface/10">
+                          {t('CHƯA BẬT', 'LOCKED')}
+                        </span>
+                      )}
                     </div>
-                    <p className="text-xs text-on-surface-variant">
-                      {t('Đặt câu hỏi về mẫu ', 'Ask a question about ')}
-                      <strong className="font-serif">{minnaPattern.shortLabel}</strong>.
-                    </p>
-                    <form onSubmit={handleAskTutor} className="space-y-2">
-                      <textarea
-                        rows={2}
-                        value={tutorQuestion}
-                        onChange={(e) => setTutorQuestion(e.target.value)}
-                        placeholder={t(
-                          `Hỏi về ${minnaPattern.shortLabel}...`,
-                          `Ask about ${minnaPattern.shortLabel}...`
-                        )}
-                        className="w-full p-2.5 rounded-md bg-surface-container-low border border-outline-variant/30 text-xs outline-none focus:border-primary resize-none"
-                      />
-                      <button
-                        type="submit"
-                        disabled={tutorLoading || !tutorQuestion.trim()}
-                        className="w-full py-2 rounded-md bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer"
-                      >
-                        {tutorLoading ? (
-                          <>
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                            <span>{t('Đang hỏi Sensei...', 'Consulting Sensei...')}</span>
-                          </>
-                        ) : (
-                          <>
-                            <Send className="w-3.5 h-3.5" />
-                            <span>{t('Gửi câu hỏi', 'Ask Sensei')}</span>
-                          </>
-                        )}
-                      </button>
-                    </form>
-                    {tutorError && (
-                      <div className="p-3 rounded-md bg-error-container/40 border border-error/30 text-xs text-on-error-container space-y-2">
-                        <div className="flex items-start justify-between gap-2">
-                          <span>{tutorError}</span>
+
+                    {!geminiKeyActive ? (
+                      <div className="space-y-2.5">
+                        <p className="text-xs text-outline leading-relaxed">
+                          {t(
+                            'AI Sensei đang tắt (xám). Nhập Gemini API Key cá nhân để hỏi sâu về mẫu ngữ pháp này.',
+                            'AI Sensei is inactive. Enter your personal Gemini API key to ask questions about this pattern.'
+                          )}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => setGeminiKeyModalOpen(true)}
+                          className="w-full py-2 rounded-md bg-surface-container-lowest border border-on-surface/20 hover:border-primary/50 text-xs font-semibold text-on-surface flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <KeyRound className="w-3.5 h-3.5 text-primary" />
+                          <span>{t('Nhập Gemini Key để mở khóa', 'Enter Gemini Key to Unlock')}</span>
+                        </button>
+                      </div>
+                    ) : (
+                      <>
+                        <p className="text-xs text-on-surface-variant">
+                          {t('Đặt câu hỏi về mẫu ', 'Ask a question about ')}
+                          <strong className="font-serif">{minnaPattern.shortLabel}</strong>.
+                        </p>
+                        <form onSubmit={handleAskTutor} className="space-y-2">
+                          <textarea
+                            rows={2}
+                            value={tutorQuestion}
+                            onChange={(e) => setTutorQuestion(e.target.value)}
+                            placeholder={t(
+                              `Hỏi về ${minnaPattern.shortLabel}...`,
+                              `Ask about ${minnaPattern.shortLabel}...`
+                            )}
+                            className="w-full p-2.5 rounded-md bg-surface-container-low border border-outline-variant/30 text-xs outline-none focus:border-primary resize-none"
+                          />
                           <button
-                            type="button"
-                            onClick={submitTutorQuestion}
-                            className="inline-flex items-center gap-1 px-2 py-1 rounded-xs bg-surface-container-lowest border border-error/40 text-on-surface font-semibold shrink-0 cursor-pointer"
+                            type="submit"
+                            disabled={tutorLoading || !tutorQuestion.trim()}
+                            className="w-full py-2 rounded-md bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer"
                           >
-                            <RefreshCw className="w-3 h-3" />
-                            <span>{t('Thử lại', 'Retry')}</span>
+                            {tutorLoading ? (
+                              <>
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                <span>{t('Đang hỏi Sensei...', 'Consulting Sensei...')}</span>
+                              </>
+                            ) : (
+                              <>
+                                <Send className="w-3.5 h-3.5" />
+                                <span>{t('Gửi câu hỏi', 'Ask Sensei')}</span>
+                              </>
+                            )}
                           </button>
-                        </div>
-                        <div className="p-2.5 rounded-xs bg-surface-container-lowest border border-on-surface/10 text-on-surface text-[11px]">
-                          <strong>{t('Ghi chú tĩnh:', 'Static Reference:')}</strong>{' '}
-                          {minnaPattern.mnemonic}
-                        </div>
-                      </div>
-                    )}
-                    {tutorResponse && (
-                      <div className="p-3.5 rounded-md bg-surface-container-low border border-outline-variant/20 text-xs text-on-surface leading-relaxed whitespace-pre-line">
-                        {tutorResponse}
-                      </div>
+                        </form>
+                        {tutorError && (
+                          <div className="p-3 rounded-md bg-error-container/40 border border-error/30 text-xs text-on-error-container space-y-2">
+                            <div className="flex items-start justify-between gap-2">
+                              <span>{tutorError}</span>
+                              <button
+                                type="button"
+                                onClick={submitTutorQuestion}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-xs bg-surface-container-lowest border border-error/40 text-on-surface font-semibold shrink-0 cursor-pointer"
+                              >
+                                <RefreshCw className="w-3 h-3" />
+                                <span>{t('Thử lại', 'Retry')}</span>
+                              </button>
+                            </div>
+                            <div className="p-2.5 rounded-xs bg-surface-container-lowest border border-on-surface/10 text-on-surface text-[11px]">
+                              <strong>{t('Ghi chú tĩnh:', 'Static Reference:')}</strong>{' '}
+                              {minnaPattern.mnemonic}
+                            </div>
+                          </div>
+                        )}
+                        {tutorResponse && (
+                          <div className="p-3.5 rounded-md bg-surface-container-low border border-outline-variant/20 text-xs text-on-surface leading-relaxed whitespace-pre-line">
+                            {tutorResponse}
+                          </div>
+                        )}
+                      </>
                     )}
                   </div>
                 </aside>
@@ -906,95 +956,138 @@ export function GrammarStudioView() {
                 </div>
               </div>
 
-              <div className="bg-surface-container-lowest rounded-lg border border-primary/30 p-5 space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2 text-xs font-bold text-primary">
-                    <Sparkles className="w-4 h-4" />
+              <div
+                className={`rounded-lg border p-5 space-y-3 transition-colors ${
+                  geminiKeyActive
+                    ? 'bg-surface-container-lowest border-primary/30'
+                    : 'bg-surface-container border-dashed border-on-surface/20'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div
+                    className={`flex items-center gap-2 text-xs font-bold ${
+                      geminiKeyActive ? 'text-primary' : 'text-outline'
+                    }`}
+                  >
+                    {geminiKeyActive ? (
+                      <Sparkles className="w-4 h-4" />
+                    ) : (
+                      <Lock className="w-4 h-4" />
+                    )}
                     <span>{t('Hỏi nhanh AI Sensei', 'AI Sensei Morpho-Tutor')}</span>
                   </div>
-                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-xs bg-primary-fixed text-primary">
-                    {isVi ? 'TIẾNG VIỆT' : 'GEMINI'}
-                  </span>
+                  {geminiKeyActive ? (
+                    <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-xs bg-primary-fixed text-primary">
+                      {isVi ? 'TIẾNG VIỆT' : 'GEMINI'}
+                    </span>
+                  ) : (
+                    <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-xs bg-surface-container-high text-outline border border-on-surface/10">
+                      {t('CHƯA BẬT', 'LOCKED')}
+                    </span>
+                  )}
                 </div>
-                <p className="text-xs text-on-surface-variant">
-                  {t('Đặt câu hỏi sắc thái về ', 'Ask a nuanced question about ')}
-                  <strong className="font-serif">{pattern.title}</strong>{' '}
-                  {t('hoặc thử câu tự đặt của bạn.', 'or test your own example sentence.')}
-                </p>
-                <form onSubmit={handleAskTutor} className="space-y-2">
-                  <textarea
-                    rows={2}
-                    value={tutorQuestion}
-                    onChange={(e) => setTutorQuestion(e.target.value)}
-                    placeholder={t(
-                      'Ví dụ: Tại sao 電車を降りる dùng を còn 新宿駅で dùng で?',
-                      'e.g. Why does 電車を降りる use を while 新宿駅で uses で?'
-                    )}
-                    className="w-full p-2.5 rounded-md bg-surface-container-low border border-outline-variant/30 text-xs outline-none focus:border-primary resize-none"
-                  />
-                  <button
-                    type="submit"
-                    disabled={tutorLoading || !tutorQuestion.trim()}
-                    className="w-full py-2 rounded-md bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer"
-                  >
-                    {tutorLoading ? (
-                      <>
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        <span>{t('Đang hỏi Sensei...', 'Consulting Sensei...')}</span>
-                      </>
-                    ) : (
-                      <>
-                        <Send className="w-3.5 h-3.5" />
-                        <span>{t('Gửi câu hỏi', 'Ask Sensei')}</span>
-                      </>
-                    )}
-                  </button>
-                </form>
 
-                {tutorError && (
-                  <div className="p-3.5 rounded-md bg-error-container/40 border border-error/30 text-xs text-on-error-container space-y-2.5">
-                    <div className="flex items-start justify-between gap-2">
-                      <span className="font-medium leading-relaxed">{tutorError}</span>
+                {!geminiKeyActive ? (
+                  <div className="space-y-2.5">
+                    <p className="text-xs text-outline leading-relaxed">
+                      {t(
+                        'AI Sensei đang ở trạng thái xám chưa kích hoạt. Nhập Gemini API Key cá nhân để hỏi sâu về ',
+                        'AI Sensei is inactive. Enter your personal Gemini API key to ask about '
+                      )}
+                      <strong className="font-serif text-on-surface-variant">{pattern.title}</strong>.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setGeminiKeyModalOpen(true)}
+                      className="w-full py-2 rounded-md bg-surface-container-lowest border border-on-surface/20 hover:border-primary/50 text-xs font-semibold text-on-surface flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <KeyRound className="w-3.5 h-3.5 text-primary" />
+                      <span>{t('Nhập Gemini Key để mở khóa', 'Enter Gemini Key to Unlock')}</span>
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <p className="text-xs text-on-surface-variant">
+                      {t('Đặt câu hỏi sắc thái về ', 'Ask a nuanced question about ')}
+                      <strong className="font-serif">{pattern.title}</strong>{' '}
+                      {t('hoặc thử câu tự đặt của bạn.', 'or test your own example sentence.')}
+                    </p>
+                    <form onSubmit={handleAskTutor} className="space-y-2">
+                      <textarea
+                        rows={2}
+                        value={tutorQuestion}
+                        onChange={(e) => setTutorQuestion(e.target.value)}
+                        placeholder={t(
+                          'Ví dụ: Tại sao 電車を降りる dùng を còn 新宿駅で dùng で?',
+                          'e.g. Why does 電車を降りる use を while 新宿駅で uses で?'
+                        )}
+                        className="w-full p-2.5 rounded-md bg-surface-container-low border border-outline-variant/30 text-xs outline-none focus:border-primary resize-none"
+                      />
                       <button
-                        type="button"
-                        onClick={submitTutorQuestion}
+                        type="submit"
                         disabled={tutorLoading || !tutorQuestion.trim()}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-sm bg-surface-container-lowest border border-error/40 text-on-surface font-semibold hover:border-primary shrink-0 cursor-pointer disabled:opacity-50"
+                        className="w-full py-2 rounded-md bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer"
                       >
-                        <RefreshCw className="w-3 h-3" />
-                        <span>{t('Thử lại', 'Retry (再試行)')}</span>
+                        {tutorLoading ? (
+                          <>
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            <span>{t('Đang hỏi Sensei...', 'Consulting Sensei...')}</span>
+                          </>
+                        ) : (
+                          <>
+                            <Send className="w-3.5 h-3.5" />
+                            <span>{t('Gửi câu hỏi', 'Ask Sensei')}</span>
+                          </>
+                        )}
                       </button>
-                    </div>
-                    <div className="p-3 rounded-sm bg-surface-container-lowest border border-on-surface/10 text-on-surface space-y-1.5">
-                      <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-secondary font-bold">
-                        <BookOpen className="w-3.5 h-3.5" />
-                        <span>
-                          {t(
-                            '教科書解説 · Tham chiếu nhanh giáo trình',
-                            '教科書解説 · Static Textbook Reference'
-                          )}
-                        </span>
+                    </form>
+
+                    {tutorError && (
+                      <div className="p-3.5 rounded-md bg-error-container/40 border border-error/30 text-xs text-on-error-container space-y-2.5">
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="font-medium leading-relaxed">{tutorError}</span>
+                          <button
+                            type="button"
+                            onClick={submitTutorQuestion}
+                            disabled={tutorLoading || !tutorQuestion.trim()}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-sm bg-surface-container-lowest border border-error/40 text-on-surface font-semibold hover:border-primary shrink-0 cursor-pointer disabled:opacity-50"
+                          >
+                            <RefreshCw className="w-3 h-3" />
+                            <span>{t('Thử lại', 'Retry (再試行)')}</span>
+                          </button>
+                        </div>
+                        <div className="p-3 rounded-sm bg-surface-container-lowest border border-on-surface/10 text-on-surface space-y-1.5">
+                          <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-secondary font-bold">
+                            <BookOpen className="w-3.5 h-3.5" />
+                            <span>
+                              {t(
+                                '教科書解説 · Tham chiếu nhanh giáo trình',
+                                '教科書解説 · Static Textbook Reference'
+                              )}
+                            </span>
+                          </div>
+                          <div className="text-[11px] font-semibold">
+                            {pattern.ruleAlpha.tag}: {pattern.ruleAlpha.lhs}{' '}
+                            <span className="text-primary">{pattern.ruleAlpha.particle}</span>{' '}
+                            {pattern.ruleAlpha.rhs}
+                          </div>
+                          <div className="text-[11px] font-semibold">
+                            {pattern.ruleBeta.tag}: {pattern.ruleBeta.lhs}{' '}
+                            <span className="text-secondary">{pattern.ruleBeta.particle}</span>{' '}
+                            {pattern.ruleBeta.rhs}
+                          </div>
+                          <div className="text-[11px] text-on-surface-variant">
+                            {pattern.cognitiveDeepDive.mnemonic}
+                          </div>
+                        </div>
                       </div>
-                      <div className="text-[11px] font-semibold">
-                        {pattern.ruleAlpha.tag}: {pattern.ruleAlpha.lhs}{' '}
-                        <span className="text-primary">{pattern.ruleAlpha.particle}</span>{' '}
-                        {pattern.ruleAlpha.rhs}
+                    )}
+                    {tutorResponse && (
+                      <div className="p-3.5 rounded-md bg-surface-container-low border border-outline-variant/20 text-xs text-on-surface leading-relaxed whitespace-pre-line">
+                        {tutorResponse}
                       </div>
-                      <div className="text-[11px] font-semibold">
-                        {pattern.ruleBeta.tag}: {pattern.ruleBeta.lhs}{' '}
-                        <span className="text-secondary">{pattern.ruleBeta.particle}</span>{' '}
-                        {pattern.ruleBeta.rhs}
-                      </div>
-                      <div className="text-[11px] text-on-surface-variant">
-                        {pattern.cognitiveDeepDive.mnemonic}
-                      </div>
-                    </div>
-                  </div>
-                )}
-                {tutorResponse && (
-                  <div className="p-3.5 rounded-md bg-surface-container-low border border-outline-variant/20 text-xs text-on-surface leading-relaxed whitespace-pre-line">
-                    {tutorResponse}
-                  </div>
+                    )}
+                  </>
                 )}
               </div>
             </aside>

@@ -1,6 +1,12 @@
 'use client';
 
-import { auth } from '@/lib/firebase';
+import {
+  createBrowserGeminiClient,
+  FALLBACK_TTS_MODEL,
+  getStoredGeminiKey,
+  isGeminiModelNotFoundError,
+  PRIMARY_TTS_MODEL,
+} from '@/lib/gemini-key';
 
 const DB_NAME = 'koto_audio_vault_v1';
 const DB_VERSION = 1;
@@ -90,7 +96,6 @@ async function getIdbClip(key: string): Promise<AudioClipData | null> {
           resolve(null);
           return;
         }
-        // Touch access timestamp asynchronously
         try {
           const writeTx = db.transaction(STORE_CLIPS, 'readwrite');
           writeTx.objectStore(STORE_CLIPS).put({
@@ -245,44 +250,150 @@ async function fetchExplicitAudioUrl(url: string): Promise<AudioClipData | null>
   }
 }
 
-async function fetchFromTtsApi(
+function base64ToUint8Array(base64: string): Uint8Array {
+  const binary = atob(base64);
+  const len = binary.length;
+  const bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+function hasRiffHeader(bytes: Uint8Array): boolean {
+  return (
+    bytes.byteLength >= 12 &&
+    bytes[0] === 0x52 && // R
+    bytes[1] === 0x49 && // I
+    bytes[2] === 0x46 && // F
+    bytes[3] === 0x46 && // F
+    bytes[8] === 0x57 && // W
+    bytes[9] === 0x41 && // A
+    bytes[10] === 0x56 && // V
+    bytes[11] === 0x45 // E
+  );
+}
+
+function parseSampleRateFromMime(mimeType: string): number {
+  const match = mimeType.match(/rate=(\d+)/i);
+  if (match) {
+    const parsed = Number(match[1]);
+    if (Number.isFinite(parsed) && parsed >= 8000 && parsed <= 96000) {
+      return parsed;
+    }
+  }
+  return 24000;
+}
+
+function wrapPcm16MonoAsWav(pcmBytes: Uint8Array, sampleRate = 24000): Uint8Array {
+  const numChannels = 1;
+  const bitsPerSample = 16;
+  const byteRate = (sampleRate * numChannels * bitsPerSample) / 8;
+  const blockAlign = (numChannels * bitsPerSample) / 8;
+  const dataSize = pcmBytes.byteLength;
+
+  const wavBuffer = new ArrayBuffer(44 + dataSize);
+  const view = new DataView(wavBuffer);
+
+  view.setUint32(0, 0x52494646, false); // "RIFF"
+  view.setUint32(4, 36 + dataSize, true);
+  view.setUint32(8, 0x57415645, false); // "WAVE"
+
+  view.setUint32(12, 0x666d7420, false); // "fmt "
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, numChannels, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, byteRate, true);
+  view.setUint16(32, blockAlign, true);
+  view.setUint16(34, bitsPerSample, true);
+
+  view.setUint32(36, 0x64617461, false); // "data"
+  view.setUint32(40, dataSize, true);
+
+  const wavBytes = new Uint8Array(wavBuffer);
+  wavBytes.set(pcmBytes, 44);
+  return wavBytes;
+}
+
+async function fetchFromBrowserGeminiTts(
   cleanText: string,
   voice: TtsVoiceName,
   style?: string
 ): Promise<AudioClipData | null> {
-  const user = auth.currentUser;
-  if (!user) return null;
+  const apiKey = getStoredGeminiKey();
+  if (!apiKey) return null;
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     return null;
   }
 
-  const sendRequest = async (forceRefresh: boolean) => {
-    const token = await user.getIdToken(forceRefresh);
-    return fetch('/api/tts', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
+  const ttsAi = createBrowserGeminiClient(apiKey, 'v1beta');
+
+  const callModel = async (model: string, includeSpeechMetadata: boolean) => {
+    return ttsAi.models.generateContent({
+      model,
+      contents: [
+        {
+          role: 'user',
+          parts: [
+            includeSpeechMetadata && style
+              ? { text: cleanText, speechMetadata: { style } }
+              : { text: cleanText },
+          ],
+        },
+      ],
+      config: {
+        responseModalities: ['AUDIO'],
+        speechConfig: {
+          voiceConfig: {
+            prebuiltVoiceConfig: { voiceName: voice },
+          },
+        },
       },
-      body: JSON.stringify({
-        text: cleanText,
-        voice,
-        ...(style ? { style } : {}),
-      }),
     });
   };
 
   try {
-    let res = await sendRequest(false);
-    if (res.status === 401) {
-      res = await sendRequest(true);
+    let response;
+    try {
+      response = await callModel(PRIMARY_TTS_MODEL, true);
+    } catch (err) {
+      if (isGeminiModelNotFoundError(err)) {
+        response = await callModel(FALLBACK_TTS_MODEL, false);
+      } else {
+        throw err;
+      }
     }
-    if (!res.ok) return null;
 
-    const data = await res.arrayBuffer();
-    if (!data || data.byteLength < 64) return null;
-    const mimeType = res.headers.get('content-type') || 'audio/wav';
-    return { data, mimeType };
+    const parts = response.candidates?.[0]?.content?.parts ?? [];
+    const audioPart = parts.find((p) => Boolean(p.inlineData?.data));
+    const base64Audio = audioPart?.inlineData?.data;
+    const rawMimeType = (audioPart?.inlineData?.mimeType || 'audio/pcm').toLowerCase();
+
+    if (!base64Audio) return null;
+
+    const rawBytes = base64ToUint8Array(base64Audio);
+    if (rawBytes.byteLength < 64) return null;
+
+    const isAlreadyEncoded =
+      hasRiffHeader(rawBytes) ||
+      rawMimeType.includes('mpeg') ||
+      rawMimeType.includes('mp3') ||
+      rawMimeType.includes('ogg') ||
+      rawMimeType.includes('webm');
+
+    const outputBytes = isAlreadyEncoded
+      ? rawBytes
+      : wrapPcm16MonoAsWav(rawBytes, parseSampleRateFromMime(rawMimeType));
+    const outputMimeType = isAlreadyEncoded ? rawMimeType : 'audio/wav';
+
+    const copyBuf = new ArrayBuffer(outputBytes.byteLength);
+    new Uint8Array(copyBuf).set(outputBytes);
+
+    return {
+      data: copyBuf,
+      mimeType: outputMimeType,
+    };
   } catch {
     return null;
   }
@@ -306,6 +417,10 @@ export async function resolveJapaneseAudio(options: {
     return null;
   }
 
+  // Hybrid strategy: if user has not activated a personal Gemini API key,
+  // check IndexedDB/memory cache first (in case clips were cached earlier),
+  // otherwise skip Gemini TTS and let Web Speech API speak immediately.
+  const hasGeminiKey = Boolean(getStoredGeminiKey());
   const cacheKey = await computeCacheKey(voice, cleanText);
 
   const memHit = getMemoryClip(cacheKey);
@@ -321,7 +436,11 @@ export async function resolveJapaneseAudio(options: {
       return idbHit;
     }
 
-    const fetched = await fetchFromTtsApi(cleanText, voice, options.style);
+    if (!hasGeminiKey) {
+      return null;
+    }
+
+    const fetched = await fetchFromBrowserGeminiTts(cleanText, voice, options.style);
     if (!fetched) return null;
 
     setMemoryClip(cacheKey, fetched);
@@ -341,6 +460,7 @@ export function prefetchJapaneseAudio(
   text: string,
   voice: TtsVoiceName = 'Kore'
 ): void {
+  if (!getStoredGeminiKey()) return;
   const cleanText = text.trim();
   if (!cleanText || cleanText.length > 1500) return;
   void resolveJapaneseAudio({ text: cleanText, voice }).catch(() => null);

@@ -75,6 +75,23 @@ export function extractSpreadsheetId(rawInput: string): string | null {
   return null;
 }
 
+interface GoogleApiErrorShape {
+  error?: string | { message?: string; code?: number; status?: string };
+}
+
+function extractGoogleErrorMessage(data: GoogleApiErrorShape, status: number, fallback: string): string {
+  if (status === 401) {
+    return 'Google OAuth token expired or missing. Please click Re-authorize Workspace & sign in again.';
+  }
+  if (typeof data.error === 'string' && data.error.trim()) {
+    return data.error;
+  }
+  if (data.error && typeof data.error === 'object' && typeof data.error.message === 'string') {
+    return data.error.message;
+  }
+  return fallback;
+}
+
 async function safeReadJson<T = Record<string, unknown>>(res: Response): Promise<T> {
   const text = await res.text();
   if (!text) return {} as T;
@@ -90,12 +107,26 @@ async function safeReadJson<T = Record<string, unknown>>(res: Response): Promise
 export async function listDriveSpreadsheets(
   accessToken: string
 ): Promise<{ id: string; name: string; webViewLink?: string; modifiedTime?: string }[]> {
-  const res = await fetch('/api/drive', {
-    headers: { Authorization: `Bearer ${accessToken}` },
-  });
-  const data = await safeReadJson<{ files?: { id: string; name: string; webViewLink?: string; modifiedTime?: string }[]; error?: string }>(res);
+  const query = encodeURIComponent(
+    "mimeType='application/vnd.google-apps.spreadsheet' and trashed=false"
+  );
+  const fields = encodeURIComponent('files(id,name,webViewLink,modifiedTime)');
+  const res = await fetch(
+    `https://www.googleapis.com/drive/v3/files?q=${query}&fields=${fields}&orderBy=modifiedTime%20desc&pageSize=20`,
+    {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      cache: 'no-store',
+    }
+  );
+  const data = await safeReadJson<
+    {
+      files?: { id: string; name: string; webViewLink?: string; modifiedTime?: string }[];
+    } & GoogleApiErrorShape
+  >(res);
   if (!res.ok) {
-    throw new Error(data.error || 'Failed to list Google Drive spreadsheets.');
+    throw new Error(
+      extractGoogleErrorMessage(data, res.status, 'Failed to list Google Drive spreadsheets.')
+    );
   }
   return Array.isArray(data.files) ? data.files : [];
 }
@@ -104,21 +135,28 @@ export async function inspectSpreadsheet(
   accessToken: string,
   spreadsheetId: string
 ): Promise<SheetMetadataResult> {
+  const fields = encodeURIComponent(
+    'spreadsheetId,spreadsheetUrl,properties.title,sheets.properties(sheetId,title,index)'
+  );
   const res = await fetch(
-    `/api/sheets?action=metadata&spreadsheetId=${encodeURIComponent(spreadsheetId)}`,
+    `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}?fields=${fields}`,
     {
       headers: { Authorization: `Bearer ${accessToken}` },
+      cache: 'no-store',
     }
   );
-  const data = await safeReadJson<{
-    error?: string;
-    spreadsheetId?: string;
-    spreadsheetUrl?: string;
-    properties?: { title?: string };
-    sheets?: { properties?: { title?: string } }[];
-  }>(res);
+  const data = await safeReadJson<
+    {
+      spreadsheetId?: string;
+      spreadsheetUrl?: string;
+      properties?: { title?: string };
+      sheets?: { properties?: { title?: string } }[];
+    } & GoogleApiErrorShape
+  >(res);
   if (!res.ok) {
-    throw new Error(data.error || 'Unable to inspect Google Sheet.');
+    throw new Error(
+      extractGoogleErrorMessage(data, res.status, 'Unable to inspect Google Sheet.')
+    );
   }
   const sheetTitles: string[] = Array.isArray(data.sheets)
     ? data.sheets
@@ -141,26 +179,30 @@ export async function createMasterSpreadsheet(
   accessToken: string,
   title = 'KOTO — Minna Database & Learner Ledger'
 ): Promise<SheetMetadataResult> {
-  const res = await fetch('/api/sheets', {
+  const res = await fetch('https://sheets.googleapis.com/v4/spreadsheets', {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${accessToken}`,
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
-      action: 'create',
-      title,
-      tabTitles: [...KOTO_SHEET_TABS],
+      properties: { title },
+      sheets: [...KOTO_SHEET_TABS].map((tabTitle, index) => ({
+        properties: { title: tabTitle, index },
+      })),
     }),
   });
-  const data = await safeReadJson<{
-    error?: string;
-    spreadsheetId?: string;
-    spreadsheetUrl?: string;
-    properties?: { title?: string };
-  }>(res);
+  const data = await safeReadJson<
+    {
+      spreadsheetId?: string;
+      spreadsheetUrl?: string;
+      properties?: { title?: string };
+    } & GoogleApiErrorShape
+  >(res);
   if (!res.ok) {
-    throw new Error(data.error || 'Unable to create Google Sheet.');
+    throw new Error(
+      extractGoogleErrorMessage(data, res.status, 'Unable to create Google Sheet.')
+    );
   }
   const spreadsheetId = data.spreadsheetId as string;
   return {
@@ -179,21 +221,30 @@ export async function ensureKotoTabs(
   missingTabs: string[]
 ): Promise<void> {
   if (missingTabs.length === 0) return;
-  const res = await fetch('/api/sheets', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      action: 'addTabs',
-      spreadsheetId,
-      tabTitles: missingTabs,
-    }),
-  });
-  const data = await safeReadJson<{ error?: string }>(res);
+  const res = await fetch(
+    `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}:batchUpdate`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        requests: missingTabs.map((t) => ({
+          addSheet: { properties: { title: t } },
+        })),
+      }),
+    }
+  );
+  const data = await safeReadJson<GoogleApiErrorShape>(res);
   if (!res.ok) {
-    throw new Error(data.error || 'Unable to create missing KOTO sheet tabs.');
+    throw new Error(
+      extractGoogleErrorMessage(
+        data,
+        res.status,
+        'Unable to create missing KOTO sheet tabs.'
+      )
+    );
   }
 }
 
@@ -701,40 +752,46 @@ export async function pushAllToGoogleSheets(
   const clearRanges = KOTO_SHEET_TABS.filter((t) => t !== 'Sync_Logs').map(
     (t) => `${t}!A1:Z10000`
   );
-  const clearRes = await fetch('/api/sheets', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      action: 'batchClear',
-      spreadsheetId,
-      ranges: clearRanges,
-    }),
-  });
+  const encodedId = encodeURIComponent(spreadsheetId);
+  const clearRes = await fetch(
+    `https://sheets.googleapis.com/v4/spreadsheets/${encodedId}/values:batchClear`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ ranges: clearRanges }),
+    }
+  );
   if (!clearRes.ok) {
-    const err = await safeReadJson<{ error?: string }>(clearRes);
-    throw new Error(err.error || 'Failed to clear existing Google Sheet tabs.');
+    const err = await safeReadJson<GoogleApiErrorShape>(clearRes);
+    throw new Error(
+      extractGoogleErrorMessage(err, clearRes.status, 'Failed to clear existing Google Sheet tabs.')
+    );
   }
 
   const { valueRanges, counts } = await buildFullSheetPayload(users, actorEmail);
   const writeData = valueRanges.filter((vr) => vr.range !== 'Sync_Logs!A1');
-  const writeRes = await fetch('/api/sheets', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      action: 'batchWrite',
-      spreadsheetId,
-      valueRanges: writeData,
-    }),
-  });
-  const writeJson = await safeReadJson<{ error?: string }>(writeRes);
+  const writeRes = await fetch(
+    `https://sheets.googleapis.com/v4/spreadsheets/${encodedId}/values:batchUpdate`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        valueInputOption: 'USER_ENTERED',
+        data: writeData,
+      }),
+    }
+  );
+  const writeJson = await safeReadJson<GoogleApiErrorShape>(writeRes);
   if (!writeRes.ok) {
-    throw new Error(writeJson.error || 'Failed to push rows to Google Sheets.');
+    throw new Error(
+      extractGoogleErrorMessage(writeJson, writeRes.status, 'Failed to push rows to Google Sheets.')
+    );
   }
 
   const logEntry = valueRanges.find((vr) => vr.range === 'Sync_Logs!A1')?.values?.[1] ?? [
@@ -744,18 +801,19 @@ export async function pushAllToGoogleSheets(
     `Exported ${counts.users} users & ${counts.vocab} vocab rows`,
   ];
 
-  await fetch('/api/sheets', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      action: 'appendLog',
-      spreadsheetId,
-      values: [logEntry],
-    }),
-  });
+  await fetch(
+    `https://sheets.googleapis.com/v4/spreadsheets/${encodedId}/values/${encodeURIComponent(
+      'Sync_Logs!A1'
+    )}:append?valueInputOption=USER_ENTERED`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ values: [logEntry] }),
+    }
+  );
 
   return { meta, counts };
 }
@@ -765,18 +823,22 @@ export async function pullUsersFromGoogleSheets(
   spreadsheetId: string,
   currentUsers: AdminUserRow[]
 ): Promise<SheetUserPullDiff[]> {
-  const params = new URLSearchParams({
-    action: 'batchGet',
-    spreadsheetId,
-  });
-  params.append('ranges', 'Users!A1:H500');
-
-  const res = await fetch(`/api/sheets?${params.toString()}`, {
-    headers: { Authorization: `Bearer ${accessToken}` },
-  });
-  const data = await safeReadJson<{ error?: string; valueRanges?: { values?: string[][] }[] }>(res);
+  const res = await fetch(
+    `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
+      spreadsheetId
+    )}/values:batchGet?ranges=${encodeURIComponent('Users!A1:H500')}`,
+    {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      cache: 'no-store',
+    }
+  );
+  const data = await safeReadJson<{ valueRanges?: { values?: string[][] }[] } & GoogleApiErrorShape>(
+    res
+  );
   if (!res.ok) {
-    throw new Error(data.error || 'Failed to read Users tab from Google Sheets.');
+    throw new Error(
+      extractGoogleErrorMessage(data, res.status, 'Failed to read Users tab from Google Sheets.')
+    );
   }
 
   const rows: string[][] = data?.valueRanges?.[0]?.values ?? [];
@@ -850,19 +912,30 @@ export async function pullCurriculumFromGoogleSheets(
   accessToken: string,
   spreadsheetId: string
 ): Promise<SheetCurriculumPullDiff> {
-  const params = new URLSearchParams({
-    action: 'batchGet',
-    spreadsheetId,
-  });
-  params.append('ranges', 'Vocab_Bank!A1:K3000');
-  params.append('ranges', 'Drills_Bank!A1:H3000');
+  const query = ['Vocab_Bank!A1:K3000', 'Drills_Bank!A1:H3000']
+    .map((r) => `ranges=${encodeURIComponent(r)}`)
+    .join('&');
 
-  const res = await fetch(`/api/sheets?${params.toString()}`, {
-    headers: { Authorization: `Bearer ${accessToken}` },
-  });
-  const data = await safeReadJson<{ error?: string; valueRanges?: { values?: string[][] }[] }>(res);
+  const res = await fetch(
+    `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
+      spreadsheetId
+    )}/values:batchGet?${query}`,
+    {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      cache: 'no-store',
+    }
+  );
+  const data = await safeReadJson<{ valueRanges?: { values?: string[][] }[] } & GoogleApiErrorShape>(
+    res
+  );
   if (!res.ok) {
-    throw new Error(data.error || 'Failed to read Vocab_Bank / Drills_Bank from Google Sheets.');
+    throw new Error(
+      extractGoogleErrorMessage(
+        data,
+        res.status,
+        'Failed to read Vocab_Bank / Drills_Bank from Google Sheets.'
+      )
+    );
   }
 
   const baseLessons = await loadBaseN5Lessons();
@@ -1031,18 +1104,26 @@ export async function pullLearnerAnalyticsFromGoogleSheets(
   accessToken: string,
   spreadsheetId: string
 ): Promise<LearnerAnalyticsRow[]> {
-  const params = new URLSearchParams({
-    action: 'batchGet',
-    spreadsheetId,
-  });
-  params.append('ranges', 'Learner_Analytics!A1:R500');
-
-  const res = await fetch(`/api/sheets?${params.toString()}`, {
-    headers: { Authorization: `Bearer ${accessToken}` },
-  });
-  const data = await safeReadJson<{ error?: string; valueRanges?: { values?: string[][] }[] }>(res);
+  const res = await fetch(
+    `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
+      spreadsheetId
+    )}/values:batchGet?ranges=${encodeURIComponent('Learner_Analytics!A1:R500')}`,
+    {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      cache: 'no-store',
+    }
+  );
+  const data = await safeReadJson<{ valueRanges?: { values?: string[][] }[] } & GoogleApiErrorShape>(
+    res
+  );
   if (!res.ok) {
-    throw new Error(data.error || 'Failed to read Learner_Analytics tab from Google Sheets.');
+    throw new Error(
+      extractGoogleErrorMessage(
+        data,
+        res.status,
+        'Failed to read Learner_Analytics tab from Google Sheets.'
+      )
+    );
   }
 
   const rows: string[][] = data?.valueRanges?.[0]?.values ?? [];

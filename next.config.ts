@@ -3,9 +3,10 @@ import { PHASE_DEVELOPMENT_SERVER } from 'next/constants';
 
 export default function createNextConfig(phase: string): NextConfig {
   const isDev = phase === PHASE_DEVELOPMENT_SERVER;
+  const isStaticExport = process.env.NEXT_OUTPUT_MODE === 'export';
 
   return {
-    output: 'standalone',
+    output: isStaticExport ? 'export' : 'standalone',
     distDir: isDev ? '.next-dev' : '.next',
     reactStrictMode: true,
     eslint: {
@@ -60,6 +61,7 @@ export default function createNextConfig(phase: string): NextConfig {
         '**/node_modules/next/dist/compiled/@ampproject/**',
         '**/node_modules/caniuse-lite/**',
         '**/.next-dev/**',
+        '**/out/**',
         '**/design/**',
       ],
     },

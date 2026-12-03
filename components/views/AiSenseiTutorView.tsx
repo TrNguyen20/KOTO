@@ -23,6 +23,8 @@ import {
   Trash2,
   MessageSquare,
   RotateCcw,
+  Lock,
+  KeyRound,
 } from 'lucide-react';
 import { useKoto } from '@/context/KotoContext';
 import { useMinnaLesson } from '@/hooks/use-minna-lesson';
@@ -190,6 +192,10 @@ export function AiSenseiTutorView() {
     saveSenseiSession,
     deleteSenseiSession,
     userAccount,
+    geminiKeyActive,
+    geminiKeyMasked,
+    setGeminiKeyModalOpen,
+    activeTtsEngine,
   } = useKoto();
 
   const { meta, pack } = useMinnaLesson(activeLessonNumber);
@@ -510,6 +516,10 @@ export function AiSenseiTutorView() {
     const hasAudio = Boolean(voicePayload?.audioBase64);
     const clean = rawTrimmed || (hasAudio ? voicePayload?.transcriptHint?.trim() || '[voice]' : '');
     if ((!clean && !hasAudio) || loading) return;
+    if (!geminiKeyActive) {
+      setGeminiKeyModalOpen(true);
+      return;
+    }
 
     setApiError(null);
     setVoiceError(null);
@@ -1178,6 +1188,27 @@ export function AiSenseiTutorView() {
 
           <button
             type="button"
+            onClick={() => setGeminiKeyModalOpen(true)}
+            className={`px-3 py-1.5 rounded-md border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors ${
+              geminiKeyActive
+                ? 'bg-tertiary-fixed/35 border-tertiary/30 text-tertiary hover:border-tertiary'
+                : 'bg-surface-container border-on-surface/15 text-outline hover:text-on-surface hover:border-on-surface/30'
+            }`}
+          >
+            {geminiKeyActive ? (
+              <CheckCircle2 className="w-3.5 h-3.5" />
+            ) : (
+              <Lock className="w-3.5 h-3.5" />
+            )}
+            <span>
+              {geminiKeyActive
+                ? t('Key Đã Kích Hoạt', 'Key Active')
+                : t('Chưa Active · Nhập Key', 'Inactive · Add Key')}
+            </span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => startFreshSession(activeScenario.id)}
             className="px-3 py-1.5 rounded-md border border-on-surface/15 bg-surface-container-lowest text-xs font-semibold text-on-surface hover:border-primary/40 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
           >
@@ -1186,6 +1217,79 @@ export function AiSenseiTutorView() {
           </button>
         </div>
       </div>
+
+      {/* BYOK Grayed-Out / Locked Banner when Gemini API Key is not yet activated */}
+      {!geminiKeyActive ? (
+        <div className="rounded-lg bg-surface-container border border-dashed border-on-surface/25 p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex items-start gap-3.5">
+            <div className="w-10 h-10 rounded-md bg-surface-container-high border border-on-surface/15 flex items-center justify-center text-outline shrink-0">
+              <Lock className="w-5 h-5" />
+            </div>
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm font-bold text-on-surface-variant">
+                  {t(
+                    'AI Sensei đang ở trạng thái xám (Chưa được kích hoạt)',
+                    'AI Sensei is currently inactive (Locked)'
+                  )}
+                </span>
+                <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-xs bg-surface-container-high text-outline border border-on-surface/10 uppercase">
+                  {t('Chưa có Key', 'No Key')}
+                </span>
+              </div>
+              <p className="text-xs text-outline leading-relaxed max-w-2xl">
+                {t(
+                  'Hãy nhập Gemini API Key miễn phí của riêng bạn để kích hoạt AI Sensei và tự động chuyển phát âm sang Gemini TTS. Trong lúc chưa nhập key, toàn bộ bài học và nút nghe vẫn phát qua Web Speech API (ja-JP).',
+                  'Enter your own free Gemini API key to activate AI Sensei and automatically switch audio to Gemini TTS. Meanwhile, all lessons and audio continue using Web Speech API (ja-JP).'
+                )}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setGeminiKeyModalOpen(true)}
+              className="px-4 py-2 rounded-md bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <KeyRound className="w-3.5 h-3.5" />
+              <span>{t('Nhập Gemini API Key', 'Enter Gemini API Key')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setRoute('settings')}
+              className="px-3.5 py-2 rounded-md bg-surface-container-lowest border border-on-surface/15 text-xs font-semibold text-on-surface-variant hover:border-primary/40 cursor-pointer"
+            >
+              {t('Mở Cài đặt', 'Open Settings')}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="rounded-md bg-surface-container-lowest border border-tertiary/25 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex flex-wrap items-center gap-2 text-tertiary font-medium">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <span>
+              {t('AI Sensei đã sẵn sàng', 'AI Sensei Active')} ·{' '}
+              <span className="font-mono text-[11px] text-on-surface-variant">
+                {geminiKeyMasked}
+              </span>
+            </span>
+            <span className="text-outline">·</span>
+            <span className="font-mono text-[11px] text-secondary">
+              {activeTtsEngine === 'gemini-tts'
+                ? t('Âm thanh: Gemini TTS', 'Audio: Gemini TTS')
+                : t('Âm thanh: Web Speech (Offline)', 'Audio: Web Speech (Offline)')}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setGeminiKeyModalOpen(true)}
+            className="text-[11px] font-semibold text-secondary hover:text-primary cursor-pointer"
+          >
+            {t('Quản lý / Đổi Key', 'Manage / Change Key')}
+          </button>
+        </div>
+      )}
 
       {/* Synchronized Lesson Switcher */}
       <LessonSwitcherBar showCompleteToggle={false} />
@@ -1753,83 +1857,130 @@ export function AiSenseiTutorView() {
                   </div>
                 )}
 
-                <div className="flex flex-wrap gap-1.5">
-                  {suggestions.map((sug, idx) => (
+                <div className={!geminiKeyActive ? 'opacity-65 transition-opacity space-y-3' : 'space-y-3'}>
+                  <div className="flex flex-wrap gap-1.5">
+                    {suggestions.map((sug, idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => sendMessage(sug.jp)}
+                        className={`px-3 py-1.5 rounded-md border text-left transition-colors cursor-pointer ${
+                          geminiKeyActive
+                            ? 'bg-surface-container-lowest border-outline-variant/30 hover:border-primary/50'
+                            : 'bg-surface-container border-on-surface/15 text-outline'
+                        }`}
+                      >
+                        <div className="font-serif text-xs font-bold text-on-surface">
+                          {sug.jp}
+                        </div>
+                        <div className="text-[10px] text-outline">{sug.en}</div>
+                      </button>
+                    ))}
+                  </div>
+
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (!geminiKeyActive) {
+                        setGeminiKeyModalOpen(true);
+                        return;
+                      }
+                      sendMessage(input);
+                    }}
+                    className="flex flex-wrap sm:flex-nowrap items-center gap-2"
+                  >
                     <button
-                      key={idx}
                       type="button"
-                      onClick={() => sendMessage(sug.jp)}
-                      className="px-3 py-1.5 rounded-md bg-surface-container-lowest border border-outline-variant/30 hover:border-primary/50 text-left transition-colors cursor-pointer"
+                      onPointerDown={(e) => {
+                        if (!geminiKeyActive) {
+                          e.preventDefault();
+                          setGeminiKeyModalOpen(true);
+                          return;
+                        }
+                        handlePttPointerDown(e);
+                      }}
+                      onPointerMove={handlePttPointerMove}
+                      onPointerUp={(e) => handlePttPointerUpOrCancel(e, false)}
+                      onPointerCancel={(e) => handlePttPointerUpOrCancel(e, true)}
+                      disabled={loading}
+                      title={
+                        geminiKeyActive
+                          ? t(
+                              'Nhấn giữ nút này (hoặc giữ phím Space) để nói tiếng Nhật, thả tay để gửi',
+                              'Hold this button (or hold Spacebar) to speak Japanese, release to send'
+                            )
+                          : t('Cần nhập Gemini API Key để dùng giọng nói AI Sensei', 'Gemini API key required for AI Sensei voice')
+                      }
+                      className={`px-3.5 py-2.5 rounded-md border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap transition-all touch-none select-none ${
+                        !geminiKeyActive
+                          ? 'bg-surface-container border-on-surface/15 text-outline'
+                          : isRecordingVoice
+                            ? isPttCancelled
+                              ? 'bg-error text-on-error border-error scale-[0.98]'
+                              : 'bg-primary text-on-primary border-primary shadow-sm scale-[1.02]'
+                            : 'bg-surface-container-lowest border-secondary/40 text-secondary hover:border-primary hover:text-primary'
+                      } disabled:opacity-50`}
+                      aria-label={
+                        isRecordingVoice
+                          ? t('Đang ghi âm — thả ra để gửi cho Sensei', 'Recording — release to send to Sensei')
+                          : t('Giữ để nói tiếng Nhật (Push-to-Talk)', 'Hold to talk in Japanese')
+                      }
                     >
-                      <div className="font-serif text-xs font-bold text-on-surface">
-                        {sug.jp}
-                      </div>
-                      <div className="text-[10px] text-outline">{sug.en}</div>
+                      {!geminiKeyActive ? (
+                        <Lock className="w-3.5 h-3.5" />
+                      ) : (
+                        <Mic className={`w-3.5 h-3.5 ${isRecordingVoice ? 'animate-pulse' : ''}`} />
+                      )}
+                      <span>
+                        {isRecordingVoice
+                          ? isPttCancelled
+                            ? t('Thả để hủy', 'Cancel')
+                            : t('Đang thu... thả gửi', 'Release to send')
+                          : t('Giữ để nói', 'Hold to Talk')}
+                      </span>
                     </button>
-                  ))}
+
+                    <input
+                      type="text"
+                      value={input}
+                      onChange={(e) => setInput(e.target.value)}
+                      disabled={isRecordingVoice}
+                      placeholder={
+                        geminiKeyActive
+                          ? t(
+                              'Giữ Mic (hoặc phím Space) để nói, hoặc gõ tiếng Nhật...',
+                              'Hold Mic (or Spacebar) to speak, or type Japanese...'
+                            )
+                          : t(
+                              'Chưa kích hoạt — bấm Gửi hoặc nhập Key để bắt đầu chat...',
+                              'Inactive — enter your Gemini API key to start chatting...'
+                            )
+                      }
+                      className="flex-1 min-w-0 px-4 py-2.5 rounded-md bg-surface-container-lowest border border-outline-variant/30 text-sm font-serif outline-none focus:border-primary disabled:opacity-60"
+                    />
+                    <button
+                      type="submit"
+                      disabled={loading || isRecordingVoice || (geminiKeyActive && !input.trim())}
+                      className={`px-4 py-2.5 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap disabled:opacity-50 ${
+                        geminiKeyActive
+                          ? 'bg-primary text-on-primary hover:bg-primary-container'
+                          : 'bg-surface-container-high text-on-surface-variant border border-on-surface/15 hover:border-primary/40'
+                      }`}
+                    >
+                      {geminiKeyActive ? (
+                        <>
+                          <Send className="w-3.5 h-3.5" />
+                          <span>{t('Gửi', 'Send')}</span>
+                        </>
+                      ) : (
+                        <>
+                          <KeyRound className="w-3.5 h-3.5" />
+                          <span>{t('Nhập Key', 'Unlock')}</span>
+                        </>
+                      )}
+                    </button>
+                  </form>
                 </div>
-
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    sendMessage(input);
-                  }}
-                  className="flex flex-wrap sm:flex-nowrap items-center gap-2"
-                >
-                  <button
-                    type="button"
-                    onPointerDown={handlePttPointerDown}
-                    onPointerMove={handlePttPointerMove}
-                    onPointerUp={(e) => handlePttPointerUpOrCancel(e, false)}
-                    onPointerCancel={(e) => handlePttPointerUpOrCancel(e, true)}
-                    disabled={loading}
-                    title={t(
-                      'Nhấn giữ nút này (hoặc giữ phím Space) để nói tiếng Nhật, thả tay để gửi',
-                      'Hold this button (or hold Spacebar) to speak Japanese, release to send'
-                    )}
-                    className={`px-3.5 py-2.5 rounded-md border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap transition-all touch-none select-none ${
-                      isRecordingVoice
-                        ? isPttCancelled
-                          ? 'bg-error text-on-error border-error scale-[0.98]'
-                          : 'bg-primary text-on-primary border-primary shadow-sm scale-[1.02]'
-                        : 'bg-surface-container-lowest border-secondary/40 text-secondary hover:border-primary hover:text-primary'
-                    } disabled:opacity-50`}
-                    aria-label={
-                      isRecordingVoice
-                        ? t('Đang ghi âm — thả ra để gửi cho Sensei', 'Recording — release to send to Sensei')
-                        : t('Giữ để nói tiếng Nhật (Push-to-Talk)', 'Hold to talk in Japanese')
-                    }
-                  >
-                    <Mic className={`w-3.5 h-3.5 ${isRecordingVoice ? 'animate-pulse' : ''}`} />
-                    <span>
-                      {isRecordingVoice
-                        ? isPttCancelled
-                          ? t('Thả để hủy', 'Cancel')
-                          : t('Đang thu... thả gửi', 'Release to send')
-                        : t('Giữ để nói', 'Hold to Talk')}
-                    </span>
-                  </button>
-
-                  <input
-                    type="text"
-                    value={input}
-                    onChange={(e) => setInput(e.target.value)}
-                    disabled={isRecordingVoice}
-                    placeholder={t(
-                      'Giữ Mic (hoặc phím Space) để nói, hoặc gõ tiếng Nhật...',
-                      'Hold Mic (or Spacebar) to speak, or type Japanese...'
-                    )}
-                    className="flex-1 min-w-0 px-4 py-2.5 rounded-md bg-surface-container-lowest border border-outline-variant/30 text-sm font-serif outline-none focus:border-primary disabled:opacity-60"
-                  />
-                  <button
-                    type="submit"
-                    disabled={loading || isRecordingVoice || !input.trim()}
-                    className="px-4 py-2.5 rounded-md bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
-                  >
-                    <Send className="w-3.5 h-3.5" />
-                    <span>{t('Gửi', 'Send')}</span>
-                  </button>
-                </form>
                 <div className="flex items-center justify-between text-[10px] font-mono text-outline">
                   <span>
                     {t(
