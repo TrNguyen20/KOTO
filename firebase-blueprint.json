@@ -140,6 +140,17 @@
         "showFurigana": {
           "type": "boolean"
         },
+        "furiganaMode": {
+          "type": "string",
+          "enum": ["always", "smart", "off"]
+        },
+        "studyGoal": {
+          "type": "string",
+          "enum": ["jlpt", "conversation"]
+        },
+        "placementProfile": {
+          "type": "object"
+        },
         "showRomaji": {
           "type": "boolean"
         },

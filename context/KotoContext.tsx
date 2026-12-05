@@ -51,11 +51,14 @@ import {
   createZeroStudyTasks,
   CurriculumOverridesRecord,
   ExamAttemptRecord,
+  FuriganaMode,
   LessonStatRecord,
+  PlacementProfile,
   SenseiSessionRecord,
   SrsCardKind,
   SrsCardRecord,
   SrsGrade,
+  StudyGoalTrack,
   StudyTaskItem,
   UserAccountRecord,
   UserProgressPayload,
@@ -69,6 +72,10 @@ import {
   getIsoWeekKey,
   isSrsCardMastered,
 } from '@/lib/koto-srs';
+import {
+  applyCrossSkillMistakePenalty,
+  normalizeFuriganaMode,
+} from '@/lib/pedagogy-engine';
 import { pickLocale, UiLocale } from '@/lib/koto-i18n';
 import {
   clearLearnerOfflineData,
@@ -152,7 +159,26 @@ interface KotoContextValue {
   toggleUiLocale: () => void;
   t: (vi: string, en: string) => string;
   showFurigana: boolean;
+  furiganaMode: FuriganaMode;
+  setFuriganaMode: (mode: FuriganaMode) => void;
+  cycleFuriganaMode: () => void;
   toggleFurigana: () => void;
+  studyGoal: StudyGoalTrack;
+  setStudyGoal: (goal: StudyGoalTrack) => void;
+  placementProfile: PlacementProfile | null;
+  placementModalOpen: boolean;
+  setPlacementModalOpen: (open: boolean) => void;
+  applyPlacementRecommendation: (rec: {
+    level: JlptLevel;
+    recommendedLesson: number;
+    scorePct: number;
+    answeredCount: number;
+    n5Pct?: number;
+    n4Pct?: number;
+    n3Pct?: number;
+    suggestedFuriganaMode?: FuriganaMode;
+    studyGoal?: StudyGoalTrack;
+  }) => void;
   showRomaji: boolean;
   toggleRomaji: () => void;
   audioEnabled: boolean;
@@ -216,11 +242,24 @@ interface KotoContextValue {
     }[]
   ) => number;
   queueLessonVocabToSrs: (lessonNumber: number, vocabItems: MinnaVocabEntry[]) => void;
+  recordSkillMistake: (input: {
+    key: string;
+    front: string;
+    reading?: string;
+    meaning: string;
+    lesson?: number;
+    jlpt?: JlptLevel;
+    kind?: SrsCardKind;
+    context?: string;
+    silent?: boolean;
+  }) => void;
+  masteredSrsFrontSet: ReadonlySet<string>;
+  fragileSrsFrontSet: ReadonlySet<string>;
   dueCount: number;
 
   // Progress, Lesson Mastery & Exam History
   studyTasks: StudyTask[];
-  toggleStudyTask: (id: string) => void;
+  toggleStudyTask: (id: string, taskMeta?: StudyTask) => void;
   commandOpen: boolean;
   setCommandOpen: (open: boolean) => void;
   bookmarkedKanji: string[];
@@ -324,7 +363,11 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
   const [activeLessonNumber, setActiveLessonNumberState] = useState<number>(1);
   const [completedLessons, setCompletedLessons] = useState<number[]>([]);
   const [uiLocale, setUiLocaleState] = useState<UiLocale>('vi');
-  const [showFurigana, setShowFurigana] = useState(true);
+  const [furiganaMode, setFuriganaModeState] = useState<FuriganaMode>('always');
+  const showFurigana = furiganaMode !== 'off';
+  const [studyGoal, setStudyGoalState] = useState<StudyGoalTrack>('jlpt');
+  const [placementProfile, setPlacementProfile] = useState<PlacementProfile | null>(null);
+  const [placementModalOpen, setPlacementModalOpen] = useState(false);
   const [showRomaji, setShowRomaji] = useState(true);
   const [audioEnabled, setAudioEnabled] = useState(true);
   const [speechRate, setSpeechRate] = useState(1.0);
@@ -390,6 +433,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
   const lastAudioUrlRef = useRef<string | undefined>(undefined);
   const speechSessionRef = useRef(0);
   const syncingRef = useRef(false);
+  const recordedMistakesRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     srsCardsRef.current = srsCards;
@@ -469,7 +513,11 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
       setStreakDays(progress.streakDays);
       setLastStudyDate(progress.lastStudyDate);
       setExamBestScore(progress.examBestScore);
-      setShowFurigana(progress.showFurigana);
+      setFuriganaModeState(
+        normalizeFuriganaMode(progress.furiganaMode, progress.showFurigana)
+      );
+      setStudyGoalState(progress.studyGoal === 'conversation' ? 'conversation' : 'jlpt');
+      setPlacementProfile(progress.placementProfile ?? null);
       setShowRomaji(progress.showRomaji);
       setAudioEnabled(progress.audioEnabled);
       setSpeechRate(progress.speechRate);
@@ -769,6 +817,9 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
       lastStudyDate,
       examBestScore,
       showFurigana,
+      furiganaMode,
+      studyGoal,
+      ...(placementProfile ? { placementProfile } : {}),
       showRomaji,
       audioEnabled,
       speechRate,
@@ -853,6 +904,9 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
     lastStudyDate,
     examBestScore,
     showFurigana,
+    furiganaMode,
+    studyGoal,
+    placementProfile,
     showRomaji,
     audioEnabled,
     speechRate,
@@ -1634,6 +1688,209 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
     [firebaseUser?.uid, isOnline, userAccount?.status, refreshPendingQueueCount, showToast, uiLocale]
   );
 
+  const setFuriganaMode = useCallback(
+    (mode: FuriganaMode) => {
+      setFuriganaModeState(mode);
+      const label =
+        mode === 'always'
+          ? uiLocale === 'vi'
+            ? 'Furigana: Luôn hiển thị'
+            : 'Furigana: Always Visible'
+          : mode === 'smart'
+            ? uiLocale === 'vi'
+              ? 'Furigana: Thông minh (Smart — chạm chữ để xem)'
+              : 'Furigana: Smart (Tap kanji to peek)'
+            : uiLocale === 'vi'
+              ? 'Furigana: Đã ẩn (Chạm vào chữ Kanji để xem)'
+              : 'Furigana: Hidden (Tap kanji to peek)';
+      showToast(label);
+    },
+    [showToast, uiLocale]
+  );
+
+  const cycleFuriganaMode = useCallback(() => {
+    const next: FuriganaMode =
+      furiganaMode === 'always' ? 'smart' : furiganaMode === 'smart' ? 'off' : 'always';
+    setFuriganaMode(next);
+  }, [furiganaMode, setFuriganaMode]);
+
+  const setStudyGoal = useCallback(
+    (goal: StudyGoalTrack) => {
+      setStudyGoalState(goal);
+      showToast(
+        goal === 'conversation'
+          ? uiLocale === 'vi'
+            ? 'Đã chuyển mục tiêu: Giao tiếp Thực dụng (ưu tiên Nghe & Nói Kaiwa).'
+            : 'Study goal switched to Practical Conversation.'
+          : uiLocale === 'vi'
+            ? 'Đã chuyển mục tiêu: Luyện thi JLPT (ưu tiên Ngữ pháp & Đọc hiểu).'
+            : 'Study goal switched to JLPT Mastery Track.'
+      );
+    },
+    [showToast, uiLocale]
+  );
+
+  const applyPlacementRecommendation = useCallback(
+    (rec: {
+      level: JlptLevel;
+      recommendedLesson: number;
+      scorePct: number;
+      answeredCount: number;
+      n5Pct?: number;
+      n4Pct?: number;
+      n3Pct?: number;
+      suggestedFuriganaMode?: FuriganaMode;
+      studyGoal?: StudyGoalTrack;
+    }) => {
+      const clampedLesson = Math.max(1, Math.min(AVAILABLE_LESSONS_COUNT, rec.recommendedLesson));
+      setActiveJlpt(rec.level);
+      setActiveLessonNumberState(clampedLesson);
+      if (rec.studyGoal) {
+        setStudyGoalState(rec.studyGoal);
+      }
+      if (rec.suggestedFuriganaMode) {
+        setFuriganaModeState(rec.suggestedFuriganaMode);
+      }
+      setPlacementProfile({
+        level: rec.level,
+        recommendedLesson: clampedLesson,
+        scorePct: Math.max(0, Math.min(100, Math.round(rec.scorePct))),
+        answeredCount: Math.max(0, Math.min(100, Math.round(rec.answeredCount))),
+        completedAtMs: Date.now(),
+        ...(typeof rec.n5Pct === 'number' ? { n5Pct: rec.n5Pct } : {}),
+        ...(typeof rec.n4Pct === 'number' ? { n4Pct: rec.n4Pct } : {}),
+        ...(typeof rec.n3Pct === 'number' ? { n3Pct: rec.n3Pct } : {}),
+      });
+      setPlacementModalOpen(false);
+      showToast(
+        uiLocale === 'vi'
+          ? `Đã áp dụng lộ trình ${rec.level} · Bắt đầu từ Bài ${String(clampedLesson).padStart(2, '0')}.`
+          : `Applied ${rec.level} track starting at Lesson ${String(clampedLesson).padStart(2, '0')}.`
+      );
+    },
+    [showToast, uiLocale]
+  );
+
+  const recordSkillMistake = useCallback(
+    (input: {
+      key: string;
+      front: string;
+      reading?: string;
+      meaning: string;
+      lesson?: number;
+      jlpt?: JlptLevel;
+      kind?: SrsCardKind;
+      context?: string;
+      silent?: boolean;
+    }) => {
+      const cleanFront = input.front.trim();
+      if (!cleanFront) return;
+      const dedupeKey = input.key || cleanFront;
+      if (recordedMistakesRef.current.has(dedupeKey)) return;
+      recordedMistakesRef.current.add(dedupeKey);
+
+      const uid = firebaseUser?.uid || '';
+      const now = Date.now();
+      const targetId = buildDeterministicSrsId(dedupeKey, cleanFront);
+      const currentCards = srsCardsRef.current;
+
+      const existing = currentCards.find(
+        (c) =>
+          c.id === targetId ||
+          c.front === cleanFront ||
+          (cleanFront.length >= 2 && c.front.includes(cleanFront))
+      );
+
+      let savedCard: SrsCardRecord;
+      let nextCards: SrsCardRecord[];
+
+      if (existing) {
+        savedCard = applyCrossSkillMistakePenalty(existing, now);
+        nextCards = [savedCard, ...currentCards.filter((c) => c.id !== existing.id)];
+      } else {
+        const lessonNum = Math.max(0, Math.min(74, Math.round(input.lesson ?? 0)));
+        const inferredJlpt: JlptLevel =
+          input.jlpt ??
+          (lessonNum >= 51 ? 'N3' : lessonNum >= 26 ? 'N4' : 'N5');
+        savedCard = {
+          id: targetId,
+          uid,
+          front: cleanFront.slice(0, 240),
+          reading: (input.reading ?? '').slice(0, 300),
+          meaning: (input.meaning || 'Ôn tập từ lỗi sai luyện tập').slice(0, 500),
+          jlpt: inferredJlpt,
+          context: (input.context ?? '').slice(0, 500),
+          lesson: lessonNum,
+          kind: input.kind ?? 'grammar',
+          reps: 0,
+          intervalDays: 0,
+          easeFactor: 2.35,
+          lapses: 1,
+          dueAt: now,
+          relearnDueAt: now,
+          lastReviewedAt: 0,
+        };
+        nextCards = [savedCard, ...currentCards];
+      }
+
+      srsCardsRef.current = nextCards;
+      setSrsCards(nextCards);
+      setSrsNowMs(now);
+
+      if (uid && userAccount?.status === 'active') {
+        if (isOnline) {
+          void upsertUserSrsCard(uid, savedCard).catch((err) => {
+            console.error('Failed to persist cross-skill mistake SRS card:', err);
+            void enqueuePendingSync({
+              uid,
+              kind: 'srsCard',
+              entityId: savedCard.id,
+              payload: savedCard,
+            }).then(() => refreshPendingQueueCount(uid));
+          });
+        } else {
+          void enqueuePendingSync({
+            uid,
+            kind: 'srsCard',
+            entityId: savedCard.id,
+            payload: savedCard,
+          }).then(() => refreshPendingQueueCount(uid));
+        }
+      }
+
+      if (!input.silent) {
+        showToast(
+          uiLocale === 'vi'
+            ? `Đã chuyển「${savedCard.front}」vào hàng đợi ôn SM-2.`
+            : `Queued「${savedCard.front}」into SM-2 review due to mistake.`
+        );
+      }
+    },
+    [
+      firebaseUser?.uid,
+      isOnline,
+      refreshPendingQueueCount,
+      showToast,
+      uiLocale,
+      userAccount?.status,
+    ]
+  );
+
+  const masteredSrsFrontSet = useMemo(
+    () => new Set(srsCards.filter(isSrsCardMastered).map((c) => c.front)),
+    [srsCards]
+  );
+
+  const fragileSrsFrontSet = useMemo(
+    () =>
+      new Set(
+        srsCards
+          .filter((c) => c.lapses > 0 || c.easeFactor < 2.2)
+          .map((c) => c.front)
+      ),
+    [srsCards]
+  );
+
   const openMinnaLesson = useCallback(
     (lessonNumber: number, targetRoute: KotoRoute = 'lesson') => {
       setActiveLessonNumber(lessonNumber);
@@ -1783,17 +2040,30 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
   );
 
   const toggleStudyTask = useCallback(
-    (id: string) => {
-      setStudyTasks((prev) =>
-        prev.map((t) => {
-          if (t.id !== id) return t;
-          const nextDone = !t.done;
-          if (nextDone) {
-            recordStudyActivity(t.minutes);
-          }
-          return { ...t, done: nextDone };
-        })
-      );
+    (id: string, taskMeta?: StudyTask) => {
+      let addedMinutes = 0;
+      setStudyTasks((prev) => {
+        const exists = prev.some((t) => t.id === id);
+        if (exists) {
+          return prev.map((t) => {
+            if (t.id !== id) return t;
+            const nextDone = !t.done;
+            if (nextDone) {
+              addedMinutes = t.minutes;
+            }
+            return { ...t, done: nextDone };
+          });
+        }
+        if (!taskMeta) return prev;
+        const nextDone = !taskMeta.done;
+        if (nextDone) {
+          addedMinutes = taskMeta.minutes;
+        }
+        return [...prev.slice(-19), { ...taskMeta, done: nextDone }];
+      });
+      if (addedMinutes > 0) {
+        recordStudyActivity(addedMinutes);
+      }
     },
     [recordStudyActivity]
   );
@@ -2312,7 +2582,16 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         toggleUiLocale,
         t,
         showFurigana,
-        toggleFurigana: () => setShowFurigana((v) => !v),
+        furiganaMode,
+        setFuriganaMode,
+        cycleFuriganaMode,
+        toggleFurigana: cycleFuriganaMode,
+        studyGoal,
+        setStudyGoal,
+        placementProfile,
+        placementModalOpen,
+        setPlacementModalOpen,
+        applyPlacementRecommendation,
         showRomaji,
         toggleRomaji: () => setShowRomaji((v) => !v),
         audioEnabled,
@@ -2350,6 +2629,9 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         addSrsCard,
         addSrsCardsBatch,
         queueLessonVocabToSrs,
+        recordSkillMistake,
+        masteredSrsFrontSet,
+        fragileSrsFrontSet,
         dueCount,
         studyTasks,
         toggleStudyTask,

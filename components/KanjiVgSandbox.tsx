@@ -13,9 +13,11 @@ import {
   CheckCircle2,
   AlertTriangle,
   Sparkles,
+  Loader2,
 } from 'lucide-react';
 import {
   CanvasPoint,
+  ensureKanjiVgForChar,
   getKanjiVgStrokes,
   getStrokeStartPoint,
   KanjiScoreResult,
@@ -25,6 +27,7 @@ import { useKoto } from '@/context/KotoContext';
 
 interface KanjiVgSandboxProps {
   char: string;
+  lessonNumber?: number;
   expectedStrokesFallback?: number;
   compact?: boolean;
   onGraded?: (char: string, score: number, tier: KanjiScoreResult['tier']) => void;
@@ -34,28 +37,56 @@ const CANVAS_SIZE = 264;
 
 export function KanjiVgSandbox({
   char,
+  lessonNumber,
   expectedStrokesFallback,
   compact = false,
   onGraded,
 }: KanjiVgSandboxProps) {
-  const { uiLocale, t } = useKoto();
+  const { activeLessonNumber, uiLocale, t } = useKoto();
   const isVi = uiLocale === 'vi';
-  const paths = useMemo(() => getKanjiVgStrokes(char) ?? [], [char]);
+  const targetLesson = lessonNumber ?? activeLessonNumber;
+
+  const [resolvedEntry, setResolvedEntry] = useState<{
+    char: string;
+    strokes: string[] | null;
+  } | null>(null);
+
+  const syncCachedStrokes = getKanjiVgStrokes(char);
+  const paths = useMemo(
+    () =>
+      syncCachedStrokes ??
+      (resolvedEntry?.char === char ? resolvedEntry.strokes ?? [] : []),
+    [syncCachedStrokes, resolvedEntry, char]
+  );
+  const isLoadingStrokes = !syncCachedStrokes && resolvedEntry?.char !== char;
   const totalStrokes = paths.length || expectedStrokesFallback || 0;
 
-  // Animation state keyed by char so changing Kanji resets cleanly without setState in useEffect
+  useEffect(() => {
+    if (getKanjiVgStrokes(char)) return;
+    let cancelled = false;
+    void ensureKanjiVgForChar(char, targetLesson).then((strokes) => {
+      if (!cancelled) {
+        setResolvedEntry({ char, strokes });
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [char, targetLesson]);
+
+  // Animation state keyed by char; null step displays all strokes dynamically after async load
   const [animState, setAnimState] = useState<{
     forChar: string;
-    step: number;
+    step: number | null;
     playing: boolean;
-  }>({ forChar: char, step: totalStrokes, playing: false });
+  }>({ forChar: char, step: null, playing: false });
 
   const [slowSpeed, setSlowSpeed] = useState(false);
   const [showNumbers, setShowNumbers] = useState(true);
   const [showStencil, setShowStencil] = useState(true);
 
   const visibleStep =
-    animState.forChar === char
+    animState.forChar === char && animState.step !== null
       ? Math.max(0, Math.min(animState.step, paths.length))
       : paths.length;
   const isPlaying = animState.forChar === char && animState.playing;
@@ -68,7 +99,8 @@ export function KanjiVgSandbox({
         if (prev.forChar !== char) {
           return { forChar: char, step: paths.length, playing: false };
         }
-        const nextStep = prev.step + 1;
+        const current = prev.step ?? paths.length;
+        const nextStep = current + 1;
         if (nextStep >= paths.length) {
           return { forChar: char, step: paths.length, playing: false };
         }
@@ -293,6 +325,12 @@ export function KanjiVgSandbox({
 
           <div className="flex justify-center">
             <div className="relative w-[240px] h-[240px] sm:w-[264px] sm:h-[264px] rounded-md bg-surface-container-low border border-outline-variant/40 overflow-hidden">
+              {isLoadingStrokes && (
+                <div className="absolute inset-0 z-10 bg-surface-container-low/85 flex flex-col items-center justify-center gap-2 text-xs text-outline">
+                  <Loader2 className="w-5 h-5 animate-spin text-primary" />
+                  <span>{t('Đang tải nét KanjiVG...', 'Loading KanjiVG strokes...')}</span>
+                </div>
+              )}
               <svg viewBox="0 0 109 109" className="w-full h-full">
                 {/* 4-quadrant calligraphy hairline guide */}
                 <line

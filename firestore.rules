@@ -132,6 +132,9 @@ service cloud.firestore {
         'lastStudyDate',
         'examBestScore',
         'showFurigana',
+        'furiganaMode',
+        'studyGoal',
+        'placementProfile',
         'showRomaji',
         'audioEnabled',
         'speechRate',
@@ -158,6 +161,25 @@ service cloud.firestore {
       data.lastStudyDate is string && data.lastStudyDate.size() <= 32 &&
       data.examBestScore is number && data.examBestScore >= 0 && data.examBestScore <= 180 &&
       data.showFurigana is bool &&
+      (!('furiganaMode' in data) || data.furiganaMode in ['always', 'smart', 'off']) &&
+      (!('studyGoal' in data) || data.studyGoal in ['jlpt', 'conversation']) &&
+      (!('placementProfile' in data) || (
+        data.placementProfile is map &&
+        data.placementProfile.keys().hasAll(['level', 'recommendedLesson', 'scorePct', 'answeredCount', 'completedAtMs']) &&
+        data.placementProfile.keys().hasOnly(['level', 'recommendedLesson', 'scorePct', 'answeredCount', 'completedAtMs', 'n5Pct', 'n4Pct', 'n3Pct']) &&
+        data.placementProfile.level in ['N5', 'N4', 'N3', 'N2', 'N1'] &&
+        data.placementProfile.recommendedLesson is number &&
+        data.placementProfile.recommendedLesson >= 1 &&
+        data.placementProfile.recommendedLesson <= 74 &&
+        data.placementProfile.scorePct is number &&
+        data.placementProfile.scorePct >= 0 &&
+        data.placementProfile.scorePct <= 100 &&
+        data.placementProfile.answeredCount is number &&
+        data.placementProfile.answeredCount >= 0 &&
+        data.placementProfile.answeredCount <= 100 &&
+        data.placementProfile.completedAtMs is number &&
+        data.placementProfile.completedAtMs >= 0
+      )) &&
       data.showRomaji is bool &&
       data.audioEnabled is bool &&
       data.speechRate is number && data.speechRate >= 0.5 && data.speechRate <= 2.0 &&

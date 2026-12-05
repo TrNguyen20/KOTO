@@ -37,6 +37,7 @@ import {
 } from 'lucide-react';
 import { useKoto } from '@/context/KotoContext';
 import { AiKeyModal } from '@/components/AiKeyModal';
+import { PlacementDiagnosticModal } from '@/components/PlacementDiagnosticModal';
 import { OfflineIndicator } from '@/components/PwaManager';
 import { JlptLevel, KotoRoute } from '@/lib/koto-data';
 import { NAV_SECTION_LABELS, ROUTE_LABELS } from '@/lib/koto-i18n';
@@ -97,7 +98,8 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
     setUiLocale,
     t,
     showFurigana,
-    toggleFurigana,
+    furiganaMode,
+    cycleFuriganaMode,
     showRomaji,
     audioEnabled,
     toggleAudioEnabled,
@@ -624,19 +626,31 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
             )}
           </button>
 
-          {/* Furigana Toggle */}
+          {/* Furigana Mode Cycle (Always / Smart / Off) */}
           <button
             type="button"
-            onClick={toggleFurigana}
-            className={`px-2.5 py-1.5 rounded-md border text-xs font-medium transition-colors cursor-pointer flex items-center gap-1.5 ${
-              showFurigana
+            onClick={cycleFuriganaMode}
+            className={`px-2.5 py-1.5 rounded-md border text-xs font-medium transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+              furiganaMode === 'always'
                 ? 'bg-primary-fixed/40 border-primary/35 text-primary font-semibold'
-                : 'bg-surface-container-lowest border-on-surface/15 text-outline'
+                : furiganaMode === 'smart'
+                  ? 'bg-secondary-fixed/45 border-secondary/35 text-secondary font-semibold'
+                  : 'bg-surface-container-lowest border-on-surface/15 text-outline'
             }`}
-            title={t('Bật/tắt Furigana toàn ứng dụng', 'Toggle Furigana Readings Globally')}
+            title={t(
+              'Chuyển chế độ Furigana: Luôn hiện → Smart → Ẩn (chạm để xem)',
+              'Cycle Furigana mode: Always → Smart → Off (tap to peek)'
+            )}
           >
-            <Languages className="w-3.5 h-3.5" />
+            <Languages className="w-3.5 h-3.5 shrink-0" />
             <span className="font-serif">振仮名</span>
+            <span className="text-[10px] font-mono uppercase">
+              {furiganaMode === 'always'
+                ? t('Bật', 'ON')
+                : furiganaMode === 'smart'
+                  ? 'Smart'
+                  : t('Ẩn', 'OFF')}
+            </span>
           </button>
 
           {/* Learner Profile */}
@@ -861,6 +875,9 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
 
       {/* BYOK Gemini API Key Popup */}
       <AiKeyModal />
+
+      {/* 5-Minute Adaptive Placement Diagnostic Modal */}
+      <PlacementDiagnosticModal />
 
       {/* Floating Offline & Auto-Sync Indicator */}
       <OfflineIndicator />

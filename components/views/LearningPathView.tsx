@@ -19,6 +19,7 @@ import {
   Library,
   Mic,
   PenLine,
+  Compass,
 } from 'lucide-react';
 import { useKoto } from '@/context/KotoContext';
 import { LEARNING_LEVELS, N5_UNITS } from '@/lib/koto-data';
@@ -45,6 +46,9 @@ export function LearningPathView() {
     dueCount,
     toggleLessonComplete,
     setRoute,
+    studyGoal,
+    placementProfile,
+    setPlacementModalOpen,
     showToast,
     uiLocale,
     t,
@@ -141,8 +145,9 @@ export function LearningPathView() {
         summary: activeLessonSummary,
         dueCount,
         uiLocale,
+        studyGoal,
       }),
-    [activeLessonSummary, dueCount, uiLocale]
+    [activeLessonSummary, dueCount, uiLocale, studyGoal]
   );
 
   const LEVEL_TITLE_VI: Record<string, string> = {
@@ -166,9 +171,26 @@ export function LearningPathView() {
               {t('Lộ trình Chinh phục Tiếng Nhật', 'Structured Mastery Path')}
             </h1>
           </div>
-          <span className="text-xs text-outline font-mono tabular-nums">
-            {t('N5 (Bài 01–25) · N4 (Bài 26–50) · N3 (Bài 51–74)', 'N5 (L01–25) · N4 (L26–50) · N3 (L51–74)')}
-          </span>
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="text-xs text-outline font-mono tabular-nums">
+              {t('N5 (Bài 01–25) · N4 (Bài 26–50) · N3 (Bài 51–74)', 'N5 (L01–25) · N4 (L26–50) · N3 (L51–74)')}
+            </span>
+            <button
+              type="button"
+              onClick={() => setPlacementModalOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md bg-secondary text-on-secondary text-xs font-semibold hover:opacity-95 cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Compass className="w-3.5 h-3.5" />
+              <span>
+                {placementProfile
+                  ? t(
+                      `Định vị lại (${placementProfile.level} · B${String(placementProfile.recommendedLesson).padStart(2, '0')})`,
+                      `Retake Placement (${placementProfile.level} · L${String(placementProfile.recommendedLesson).padStart(2, '0')})`
+                    )
+                  : t('Kiểm tra đầu vào 5p', '5-Min Placement Check')}
+              </span>
+            </button>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
@@ -629,8 +651,8 @@ export function LearningPathView() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => setRoute('jlpt-exam-center')}
-                  className="px-4 py-2 rounded-md bg-secondary text-on-secondary text-xs font-semibold shrink-0 cursor-pointer"
+                  onClick={() => setPlacementModalOpen(true)}
+                  className="px-4 py-2 rounded-md bg-secondary text-on-secondary text-xs font-semibold shrink-0 cursor-pointer whitespace-nowrap"
                 >
                   {t('Kiểm tra trình độ', 'Placement Check')}
                 </button>

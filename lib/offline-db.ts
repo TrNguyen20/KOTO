@@ -227,3 +227,30 @@ export async function clearLearnerOfflineData(uid: string): Promise<void> {
   const pending = await getPendingSyncOpsForUser(uid);
   await removePendingSyncKeys(pending.map((p) => p.key));
 }
+
+export async function saveKanjiVgPackToIdb(
+  packId: string,
+  strokesMap: Record<string, string[]>
+): Promise<void> {
+  if (!packId) return;
+  await runTx(STORE_META, 'readwrite', (store) =>
+    store.put({
+      key: `kanjivg_pack_${packId}`,
+      value: strokesMap,
+      savedAt: Date.now(),
+    })
+  );
+}
+
+export async function getKanjiVgPackFromIdb(
+  packId: string
+): Promise<Record<string, string[]> | null> {
+  if (!packId) return null;
+  const rec = await runTx<{ key: string; value?: Record<string, string[]> }>(
+    STORE_META,
+    'readonly',
+    (store) => store.get(`kanjivg_pack_${packId}`)
+  );
+  return rec?.value ?? null;
+}
+

@@ -97,8 +97,21 @@ ruby rt {
   font-variant-numeric: tabular-nums;
 }
 
-.furigana-hidden rt {
-  display: none;
+.furigana-hidden rt,
+ruby.koto-rt-concealed rt {
+  visibility: hidden;
+  user-select: none;
+}
+
+.furigana-hidden ruby.koto-rt-revealed rt,
+ruby.koto-rt-revealed rt {
+  visibility: visible;
+}
+
+.exam-furigana-lock rt,
+.exam-furigana-lock ruby.koto-rt-revealed rt {
+  display: none !important;
+  visibility: hidden !important;
 }
 
 .furigana-hidden .furigana-label {

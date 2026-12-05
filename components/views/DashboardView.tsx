@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useSyncExternalStore } from 'react';
 import {
   Play,
   ArrowRight,
@@ -30,52 +30,67 @@ import {
   summarizeExamAttemptsByLevel,
 } from '@/lib/minna/jlpt-standards';
 import {
+  buildAdaptiveStudyPlanTasks,
   LESSON_STAGE_META,
   resolveLesson7PillarSummary,
   resolveNextRecommendedStep,
+  StudyCadenceMode,
 } from '@/lib/study-flow';
+import { resolveLearnerDiagnosticInsight } from '@/lib/pedagogy-engine';
 
-type CadenceMode = 'sprint' | 'standard' | 'deep';
+const CADENCE_STORAGE_KEY = 'koto_study_cadence_v1';
+const cadenceListeners = new Set<() => void>();
+
+function subscribeCadence(listener: () => void): () => void {
+  cadenceListeners.add(listener);
+  return () => {
+    cadenceListeners.delete(listener);
+  };
+}
+
+function getCadenceSnapshot(): StudyCadenceMode {
+  if (typeof window === 'undefined') return 'standard';
+  const raw = window.localStorage.getItem(CADENCE_STORAGE_KEY);
+  return raw === 'sprint' || raw === 'standard' || raw === 'deep' ? raw : 'standard';
+}
+
+function getCadenceServerSnapshot(): StudyCadenceMode {
+  return 'standard';
+}
+
+function setStoredCadence(mode: StudyCadenceMode): void {
+  if (typeof window !== 'undefined') {
+    window.localStorage.setItem(CADENCE_STORAGE_KEY, mode);
+  }
+  for (const listener of cadenceListeners) {
+    listener();
+  }
+}
 
 const CADENCE_META: Record<
-  CadenceMode,
+  StudyCadenceMode,
   { labelVi: string; labelEn: string; minutes: number; descVi: string; descEn: string }
 > = {
   sprint: {
     labelVi: '10 phút Tốc hành',
     labelEn: '10-min Sprint',
     minutes: 10,
-    descVi: 'Ôn SRS nhanh + 1 bài luyện trợ từ',
-    descEn: 'Quick SRS + 1 Particle Drill',
+    descVi: 'Ôn nhanh SRS + 1 kỹ năng ưu tiên trong bài',
+    descEn: 'Quick SRS + 1 priority lesson skill',
   },
   standard: {
     labelVi: '25 phút Chuẩn',
     labelEn: '25-min Standard',
     minutes: 25,
-    descVi: 'Cân bằng Ôn tập + Ngữ pháp + Shadowing',
-    descEn: 'Balanced Review + Grammar + Shadowing',
+    descVi: 'Cân bằng SRS + Luyện tập + Thực hành Dùng',
+    descEn: 'Balanced SRS + Practice + Output',
   },
   deep: {
     labelVi: '50 phút Chuyên sâu',
     labelEn: '50-min Deep Immersion',
     minutes: 50,
-    descVi: 'Trọn vẹn bài học + Thi thử + AI Sensei',
-    descEn: 'Full Unit + Mock Section + AI Sensei',
-  },
-};
-
-const DEFAULT_TASK_VI: Record<string, { title: string; subtitle: string }> = {
-  'task-1': {
-    title: 'Bài 01: Tự giới thiệu bản thân',
-    subtitle: 'Khởi động nền tảng Minna no Nihongo I',
-  },
-  'task-2': {
-    title: 'Nạp từ vựng Bài 01 vào SRS',
-    subtitle: 'Thêm từ cốt lõi vào hàng đợi ôn tập SM-2',
-  },
-  'task-3': {
-    title: 'Luyện Nghe & Shadowing',
-    subtitle: 'Thực hành chào hỏi hội thảo tiếng Nhật',
+    descVi: 'Trọn vẹn 3 chặng Nạp – Luyện – Dùng & Ôn tập',
+    descEn: 'Full Input – Practice – Output loop & Review',
   },
 };
 
@@ -108,9 +123,16 @@ export function DashboardView() {
     completedLessons,
     openMinnaLesson,
     writingSubmissions,
+    studyGoal,
+    setStudyGoal,
+    setPlacementModalOpen,
   } = useKoto();
 
-  const [cadence, setCadence] = useState<CadenceMode>('standard');
+  const cadence = useSyncExternalStore(
+    subscribeCadence,
+    getCadenceSnapshot,
+    getCadenceServerSnapshot
+  );
 
   const displayName = userAccount?.displayName || t('Học viên', 'Learner');
   const shortName = displayName.split(' ')[0] || displayName;
@@ -132,7 +154,6 @@ export function DashboardView() {
     return num >= 1 && num <= 25;
   }).length;
   const trackMasteryPct = Math.round((completedTrackCount / totalTrackCount) * 100);
-  const doneCount = studyTasks.filter((task) => task.done).length;
   const hasSavedLessonDraft = Object.values(lessonDraft).some((arr) =>
     arr.some((tileId) => tileId !== null)
   );
@@ -176,9 +197,42 @@ export function DashboardView() {
         summary: lessonSummary,
         dueCount,
         uiLocale,
+        studyGoal,
       }),
-    [lessonSummary, dueCount, uiLocale]
+    [lessonSummary, dueCount, uiLocale, studyGoal]
   );
+
+  const adaptiveTasks = useMemo(() => {
+    const now = new Date();
+    const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+      now.getDate()
+    ).padStart(2, '0')}`;
+    return buildAdaptiveStudyPlanTasks({
+      cadence,
+      summary: lessonSummary,
+      dueCount,
+      savedTasks: studyTasks,
+      todayKey,
+      uiLocale,
+      studyGoal,
+    });
+  }, [cadence, lessonSummary, dueCount, studyTasks, uiLocale, studyGoal]);
+
+  const liveDiagnostic = useMemo(
+    () =>
+      resolveLearnerDiagnosticInsight({
+        lessonStats,
+        srsCards,
+        examAttempts,
+        activeLessonNumber,
+        studyGoal,
+        uiLocale,
+      }),
+    [lessonStats, srsCards, examAttempts, activeLessonNumber, studyGoal, uiLocale]
+  );
+
+  const doneCount = adaptiveTasks.filter((task) => task.done).length;
+  const adaptiveMinutes = adaptiveTasks.reduce((acc, task) => acc + task.minutes, 0);
 
   return (
     <div className="space-y-8">
@@ -215,21 +269,45 @@ export function DashboardView() {
           </p>
         </div>
 
-        <div className="inline-flex p-1 rounded-md bg-surface-container border border-on-surface/10 self-start lg:self-auto">
-          {(Object.keys(CADENCE_META) as CadenceMode[]).map((mode) => (
-            <button
-              key={mode}
-              type="button"
-              onClick={() => setCadence(mode)}
-              className={`px-3 py-1.5 rounded-sm text-xs font-medium transition-colors cursor-pointer ${
-                cadence === mode
-                  ? 'bg-surface-container-lowest text-on-surface font-semibold border border-on-surface/10'
-                  : 'text-on-surface-variant hover:text-on-surface border border-transparent'
-              }`}
-            >
-              {uiLocale === 'vi' ? CADENCE_META[mode].labelVi : CADENCE_META[mode].labelEn}
-            </button>
-          ))}
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2 self-start lg:self-auto">
+          <div className="inline-flex p-1 rounded-md bg-surface-container border border-on-surface/10">
+            {(
+              [
+                { id: 'jlpt', labelVi: 'Thi JLPT', labelEn: 'JLPT' },
+                { id: 'conversation', labelVi: 'Giao tiếp', labelEn: 'Convo' },
+              ] as const
+            ).map((g) => (
+              <button
+                key={g.id}
+                type="button"
+                onClick={() => setStudyGoal(g.id)}
+                className={`px-2.5 py-1.5 rounded-sm text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  studyGoal === g.id
+                    ? 'bg-secondary text-on-secondary'
+                    : 'text-on-surface-variant hover:text-on-surface'
+                }`}
+              >
+                {uiLocale === 'vi' ? g.labelVi : g.labelEn}
+              </button>
+            ))}
+          </div>
+
+          <div className="inline-flex flex-wrap p-1 rounded-md bg-surface-container border border-on-surface/10">
+            {(Object.keys(CADENCE_META) as StudyCadenceMode[]).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => setStoredCadence(mode)}
+                className={`px-3 py-1.5 rounded-sm text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  cadence === mode
+                    ? 'bg-surface-container-lowest text-on-surface font-semibold border border-on-surface/10'
+                    : 'text-on-surface-variant hover:text-on-surface border border-transparent'
+                }`}
+              >
+                {uiLocale === 'vi' ? CADENCE_META[mode].labelVi : CADENCE_META[mode].labelEn}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -383,74 +461,73 @@ export function DashboardView() {
                 <h3 className="font-serif text-lg font-bold text-on-surface">
                   {t('Kế hoạch học hôm nay', 'Today’s Study Plan')}
                 </h3>
-                <p className="text-xs text-outline">
+                <p className="text-xs text-outline tabular-nums">
                   {t(
-                    `Đã hoàn thành ${doneCount} / ${studyTasks.length} mục tiêu`,
-                    `${doneCount} of ${studyTasks.length} checkpoints verified`
+                    `Đã hoàn thành ${doneCount} / ${adaptiveTasks.length} mục tiêu`,
+                    `${doneCount} of ${adaptiveTasks.length} checkpoints verified`
                   )}
                 </p>
               </div>
-              <span className="font-mono text-xs font-semibold text-primary tabular-nums">
-                {t(`Mục tiêu ${CADENCE_META[cadence].minutes}ph`, `${CADENCE_META[cadence].minutes}m Target`)}
+              <span className="font-mono text-xs font-semibold text-primary tabular-nums whitespace-nowrap">
+                {t(`Mục tiêu ${adaptiveMinutes}ph`, `${adaptiveMinutes}m Target`)}
               </span>
             </div>
 
             <div className="space-y-2.5">
-              {studyTasks.map((task) => {
-                const viTask = uiLocale === 'vi' ? DEFAULT_TASK_VI[task.id] : undefined;
-                const taskTitle = viTask?.title ?? task.title;
-                const taskSubtitle = viTask?.subtitle ?? task.subtitle;
-                return (
-                  <div
-                    key={task.id}
-                    className={`p-3 rounded-md border transition-colors flex items-start justify-between gap-3 ${
-                      task.done
-                        ? 'bg-tertiary-fixed/20 border-tertiary/25'
-                        : 'bg-surface-container-low border-outline-variant/20'
-                    }`}
+              {adaptiveTasks.map((task) => (
+                <div
+                  key={task.id}
+                  className={`p-3 rounded-md border transition-colors flex items-start justify-between gap-3 ${
+                    task.done
+                      ? 'bg-tertiary-fixed/20 border-tertiary/25'
+                      : 'bg-surface-container-low border-outline-variant/20'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => toggleStudyTask(task.id, task)}
+                    className="mt-0.5 text-primary shrink-0 cursor-pointer"
+                    aria-label={t(`Đánh dấu ${task.title} hoàn thành`, `Mark ${task.title} complete`)}
                   >
-                    <button
-                      type="button"
-                      onClick={() => toggleStudyTask(task.id)}
-                      className="mt-0.5 text-primary shrink-0 cursor-pointer"
-                      aria-label={t(`Đánh dấu ${taskTitle} hoàn thành`, `Mark ${taskTitle} complete`)}
-                    >
-                      {task.done ? (
-                        <CheckCircle2 className="w-4 h-4 text-tertiary" />
-                      ) : (
-                        <Circle className="w-4 h-4 text-outline" />
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setRoute(task.targetRoute)}
-                      className="flex-1 text-left cursor-pointer min-w-0"
-                    >
-                      <div
-                        className={`text-xs font-semibold truncate ${
-                          task.done ? 'line-through text-outline' : 'text-on-surface'
-                        }`}
-                      >
-                        {taskTitle}
-                      </div>
-                      <div className="text-[11px] text-outline mt-0.5 truncate">
-                        {taskSubtitle}
-                      </div>
-                    </button>
-                    <span
-                      className={`text-[10px] font-mono px-2 py-0.5 rounded shrink-0 tabular-nums ${
-                        task.done
-                          ? 'bg-tertiary-fixed text-tertiary font-semibold'
-                          : task.badgeTone === 'error'
-                            ? 'bg-primary-fixed text-primary font-semibold'
-                            : 'bg-surface-container text-on-surface-variant'
+                    {task.done ? (
+                      <CheckCircle2 className="w-4 h-4 text-tertiary" />
+                    ) : (
+                      <Circle className="w-4 h-4 text-outline" />
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRoute(task.targetRoute)}
+                    className="flex-1 text-left cursor-pointer min-w-0"
+                  >
+                    <div
+                      className={`text-xs font-semibold truncate ${
+                        task.done ? 'line-through text-outline' : 'text-on-surface'
                       }`}
                     >
-                      {task.done ? t('Xong', 'Done') : `${task.minutes}${t('ph', 'm')}`}
-                    </span>
-                  </div>
-                );
-              })}
+                      {task.title}
+                    </div>
+                    <div className="text-[11px] text-outline mt-0.5 truncate">
+                      {task.subtitle}
+                    </div>
+                  </button>
+                  <span
+                    className={`text-[10px] font-mono px-2 py-0.5 rounded shrink-0 tabular-nums whitespace-nowrap ${
+                      task.done
+                        ? 'bg-tertiary-fixed text-tertiary font-semibold'
+                        : task.badgeTone === 'error'
+                          ? 'bg-primary-fixed text-primary font-semibold'
+                          : 'bg-surface-container text-on-surface-variant'
+                    }`}
+                  >
+                    {task.done
+                      ? t('Xong', 'Done')
+                      : task.badgeTone === 'error'
+                        ? `${task.badge} ${t('thẻ', 'due')}`
+                        : `${task.minutes}${t('ph', 'm')}`}
+                  </span>
+                </div>
+              ))}
             </div>
           </div>
 
@@ -563,58 +640,73 @@ export function DashboardView() {
           </button>
         </div>
 
-        {/* Card 3: AI Sensei Diagnostic */}
+        {/* Card 3: Live Data-Driven Learner Diagnostic */}
         <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-5 flex flex-col justify-between">
           <div>
-            <div className="flex items-center justify-between mb-3">
-              <div className="flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-primary" />
-                <h3 className="font-serif text-lg font-bold text-on-surface">
-                  {t('Chẩn đoán AI Sensei', 'AI Sensei Diagnostic')}
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <div className="flex items-center gap-2 min-w-0">
+                <Sparkles className="w-4 h-4 text-primary shrink-0" />
+                <h3 className="font-serif text-lg font-bold text-on-surface truncate">
+                  {t('Chẩn đoán Điểm yếu', 'Learner Diagnostic')}
                 </h3>
               </div>
-              <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded bg-primary-fixed text-primary">
-                {t('TRỌNG TÂM', 'ACTIVE FOCUS')}
+              <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded bg-primary-fixed text-primary whitespace-nowrap shrink-0">
+                {liveDiagnostic.badgeText}
               </span>
             </div>
 
             <div className="p-3.5 rounded-md bg-surface-container-low border border-outline-variant/20 space-y-2">
               <div className="text-xs font-semibold text-on-surface">
-                {t('Nhầm lẫn trợ từ vị trí:', 'Location Particle Drift:')}{' '}
-                <span className="font-serif text-primary">に</span> vs.{' '}
-                <span className="font-serif text-secondary">で</span>
+                {liveDiagnostic.title}
               </div>
               <p className="text-xs text-on-surface-variant leading-relaxed">
-                {t(
-                  'Điểm dễ nhầm nhất ở N5 là chọn đúng で (nơi hành động) vs. に (tồn tại / điểm đến) với các động từ di chuyển và xuống tàu.',
-                  'Common N5 confusion occurs when pairing transit stations with alighting verbs (電車を降りる vs. 新宿駅で).'
-                )}
+                {liveDiagnostic.explanation}
               </p>
             </div>
 
             <div className="mt-3 p-3 rounded-md bg-secondary-fixed/30 border border-secondary/20 text-xs text-on-secondary-fixed">
-              <span className="font-semibold">{t('Gợi ý luyện tập:', 'Prescription:')}</span>{' '}
-              {t(
-                `Ôn nhanh đối chiếu trợ từ hoặc hội thoại trực tiếp theo Bài ${lessonCode} với AI Sensei.`,
-                `Complete the contrastive particle drill or practice Lesson ${lessonCode} roleplay with AI Sensei.`
-              )}
+              <span className="font-semibold">{t('Đề xuất xử lý:', 'Prescription:')}</span>{' '}
+              {liveDiagnostic.prescription}
             </div>
           </div>
 
           <div className="mt-4 grid grid-cols-2 gap-2">
             <button
               type="button"
-              onClick={() => openGrammar('ni-vs-de')}
-              className="py-2 px-3 rounded-md bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container transition-colors cursor-pointer"
+              onClick={() => {
+                if (liveDiagnostic.primaryLessonNumber) {
+                  openMinnaLesson(
+                    liveDiagnostic.primaryLessonNumber,
+                    liveDiagnostic.primaryRoute
+                  );
+                } else {
+                  setRoute(liveDiagnostic.primaryRoute);
+                }
+              }}
+              className="py-2 px-3 rounded-md bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container transition-colors cursor-pointer truncate"
             >
-              {t('Luyện trợ từ 3ph', '3-min Particle Drill')}
+              {liveDiagnostic.primaryCtaLabel}
             </button>
             <button
               type="button"
-              onClick={() => setRoute('ai-sensei-tutor')}
-              className="py-2 px-3 rounded-md bg-surface-container-low hover:bg-surface-container text-xs font-semibold text-on-surface border border-on-surface/10 transition-colors cursor-pointer"
+              onClick={() => {
+                if (
+                  liveDiagnostic.secondaryRoute === 'jlpt-exam-center' &&
+                  liveDiagnostic.secondaryCtaLabel.toLowerCase().includes('kiểm tra')
+                ) {
+                  setPlacementModalOpen(true);
+                } else if (
+                  liveDiagnostic.secondaryRoute === 'jlpt-exam-center' &&
+                  liveDiagnostic.secondaryCtaLabel.toLowerCase().includes('placement')
+                ) {
+                  setPlacementModalOpen(true);
+                } else {
+                  setRoute(liveDiagnostic.secondaryRoute);
+                }
+              }}
+              className="py-2 px-3 rounded-md bg-surface-container-low hover:bg-surface-container text-xs font-semibold text-on-surface border border-on-surface/10 transition-colors cursor-pointer truncate"
             >
-              {t('Mở Sensei AI', 'Open Sensei AI')}
+              {liveDiagnostic.secondaryCtaLabel}
             </button>
           </div>
         </div>

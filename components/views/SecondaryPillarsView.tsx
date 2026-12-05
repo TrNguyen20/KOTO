@@ -80,7 +80,7 @@ export function ReviewCenterView() {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (commandOpen || !card) return;
+      if (commandOpen || e.metaKey || e.ctrlKey || e.altKey) return;
       const target = e.target as HTMLElement | null;
       const tag = target?.tagName?.toLowerCase();
       if (
@@ -89,6 +89,21 @@ export function ReviewCenterView() {
         tag === 'select' ||
         target?.isContentEditable
       ) {
+        return;
+      }
+
+      if (!card) {
+        if (relearningSrsCards.length > 0 && e.key.toLowerCase() === 'e') {
+          e.preventDefault();
+          setAllowEarlyRelearn(true);
+          setRevealed(false);
+        }
+        return;
+      }
+
+      if (e.key.toLowerCase() === 'r') {
+        e.preventDefault();
+        speakJapanese(card.front);
         return;
       }
 
@@ -120,7 +135,7 @@ export function ReviewCenterView() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [commandOpen, card, revealed, speakJapanese, completeSrsCard]);
+  }, [commandOpen, card, relearningSrsCards.length, revealed, speakJapanese, completeSrsCard]);
 
   if (!card) {
     if (relearningSrsCards.length > 0) {
@@ -165,14 +180,19 @@ export function ReviewCenterView() {
                 setAllowEarlyRelearn(true);
                 setRevealed(false);
               }}
-              className="px-5 py-2.5 rounded-md bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container cursor-pointer whitespace-nowrap"
+              className="px-5 py-2.5 rounded-md bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container cursor-pointer whitespace-nowrap inline-flex items-center gap-2"
             >
-              {t(
-                `Ôn sớm ${relearningSrsCards.length} thẻ ngay`,
-                `Review ${relearningSrsCards.length} Relearn ${
-                  relearningSrsCards.length === 1 ? 'Card' : 'Cards'
-                } Early`
-              )}
+              <span>
+                {t(
+                  `Ôn sớm ${relearningSrsCards.length} thẻ ngay`,
+                  `Review ${relearningSrsCards.length} Relearn ${
+                    relearningSrsCards.length === 1 ? 'Card' : 'Cards'
+                  } Early`
+                )}
+              </span>
+              <kbd className="font-mono text-[10px] px-1.5 py-0.5 rounded-xs bg-on-primary/20 text-on-primary">
+                E
+              </kbd>
             </button>
             <button
               type="button"
@@ -294,10 +314,13 @@ export function ReviewCenterView() {
           <button
             type="button"
             onClick={() => speakJapanese(card.front)}
-            className="inline-flex items-center gap-1 text-secondary hover:text-primary cursor-pointer"
+            className="inline-flex items-center gap-1.5 text-secondary hover:text-primary cursor-pointer"
           >
             <Volume2 className="w-4 h-4" />
             <span>{t('Phát âm', 'Pronounce')}</span>
+            <kbd className="font-mono text-[10px] px-1.5 py-0.5 rounded-xs bg-surface-container-low border border-on-surface/10 text-outline">
+              R
+            </kbd>
           </button>
         </div>
 
@@ -331,6 +354,12 @@ export function ReviewCenterView() {
                 Space
               </kbd>
             </button>
+            <div className="text-[11px] font-mono text-outline">
+              {t(
+                'Nhấn Space để lật thẻ · Phím R để nghe phát âm',
+                'Press Space to flip · Key R to hear audio'
+              )}
+            </div>
           </div>
         ) : (
           <div className="space-y-2">
@@ -387,8 +416,8 @@ export function ReviewCenterView() {
             </div>
             <div className="text-[11px] font-mono text-outline">
               {t(
-                'Nhấn Space để nghe lại · Phím 1–4 để chấm lịch SM-2',
-                'Press Space to replay Japanese audio · Keys 1–4 to grade SM-2 schedule'
+                'Nhấn Space hoặc R để nghe lại · Phím 1–4 để chấm lịch SM-2',
+                'Press Space or R to replay audio · Keys 1–4 to grade SM-2 schedule'
               )}
             </div>
           </div>
@@ -1171,6 +1200,7 @@ export function ReadingLibraryView() {
     toggleFurigana,
     lessonStats,
     recordLessonSkillProgress,
+    recordSkillMistake,
     uiLocale,
     t,
   } = useKoto();
@@ -1508,6 +1538,24 @@ export function ReadingLibraryView() {
                                       readingCorrectKeys,
                                       readingTotal: readingQuestions.length,
                                     });
+                                    if (opt.id !== q.correctId) {
+                                      const correctOpt = q.options.find(
+                                        (o) => o.id === q.correctId
+                                      );
+                                      recordSkillMistake({
+                                        key: `reading-L${activeLessonNumber}-${q.id}`,
+                                        front: q.promptJp ?? q.prompt,
+                                        reading: correctOpt?.label ?? '',
+                                        meaning: q.prompt,
+                                        lesson: activeLessonNumber,
+                                        jlpt: meta.jlpt,
+                                        kind: 'vocab',
+                                        context:
+                                          isVi && q.explanationVi
+                                            ? q.explanationVi
+                                            : q.explanation,
+                                      });
+                                    }
                                   }}
                                   className={`w-full p-2.5 sm:p-3 rounded-md border text-left text-xs transition-colors cursor-pointer ${cls}`}
                                 >
@@ -1658,9 +1706,27 @@ export function ReadingLibraryView() {
                             <button
                               key={opt.id}
                               type="button"
-                              onClick={() =>
-                                setClassicAnswers((prev) => ({ ...prev, [q.id]: opt.id }))
-                              }
+                              onClick={() => {
+                                setClassicAnswers((prev) => ({ ...prev, [q.id]: opt.id }));
+                                if (opt.id !== q.correctId) {
+                                  const correctOpt = q.options.find(
+                                    (o) => o.id === q.correctId
+                                  );
+                                  recordSkillMistake({
+                                    key: `reading-classic-${q.id}`,
+                                    front: q.prompt,
+                                    reading: correctOpt?.label ?? '',
+                                    meaning: isVi && q.promptVi ? q.promptVi : q.prompt,
+                                    lesson: 1,
+                                    jlpt: 'N5',
+                                    kind: 'vocab',
+                                    context:
+                                      isVi && q.explanationVi
+                                        ? q.explanationVi
+                                        : q.explanation,
+                                  });
+                                }
+                              }}
                               className={`w-full p-2.5 rounded-md border text-left text-xs transition-colors cursor-pointer ${cls}`}
                             >
                               {opt.label}
@@ -2540,8 +2606,12 @@ export function SettingsView() {
     isSavingCloud,
     signOut,
     setRoute,
-    showFurigana,
-    toggleFurigana,
+    furiganaMode,
+    setFuriganaMode,
+    studyGoal,
+    setStudyGoal,
+    placementProfile,
+    setPlacementModalOpen,
     showRomaji,
     toggleRomaji,
     audioEnabled,
@@ -2894,16 +2964,43 @@ export function SettingsView() {
         </div>
 
         <div className="space-y-3">
+          <div className="p-4 rounded-md bg-surface-container-low flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <div className="text-sm font-semibold text-on-surface">
+                {t('Chế độ Furigana (振仮名)', 'Furigana Display Mode (振仮名)')}
+              </div>
+              <div className="text-xs text-outline mt-0.5">
+                {t(
+                  'Smart tự ẩn phiên âm trên từ đã thuộc SRS hoặc từ N3+; bạn luôn có thể chạm vào chữ Kanji bất kỳ để xem lại.',
+                  'Smart hides readings on SRS-mastered words and N3+ tracks; tap any hidden kanji to peek inline.'
+                )}
+              </div>
+            </div>
+            <div className="inline-flex rounded-md border border-on-surface/15 bg-surface-container-lowest p-0.5 shrink-0">
+              {(
+                [
+                  { id: 'always', label: t('Luôn hiện', 'Always') },
+                  { id: 'smart', label: t('Thông minh', 'Smart') },
+                  { id: 'off', label: t('Ẩn (Chạm)', 'Off (Tap)') },
+                ] as const
+              ).map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => setFuriganaMode(m.id)}
+                  className={`px-3 py-1.5 rounded-sm text-xs font-semibold cursor-pointer whitespace-nowrap ${
+                    furiganaMode === m.id
+                      ? 'bg-primary text-on-primary'
+                      : 'text-on-surface-variant hover:text-on-surface'
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
           {[
-            {
-              label: t('Hiển thị Furigana (振仮名)', 'Display Furigana (振仮名)'),
-              desc: t(
-                'Hiện phiên âm kana nhỏ phía trên chữ Kanji trong bài học, bài đọc và AI Sensei.',
-                'Show kana readings above kanji across lessons, reading passages, and AI Sensei.'
-              ),
-              active: showFurigana,
-              onToggle: toggleFurigana,
-            },
             {
               label: t('Hiển thị Romaji chuẩn Hepburn', 'Display Hepburn Romaji'),
               desc: t(
@@ -2972,10 +3069,30 @@ export function SettingsView() {
           </div>
         </div>
 
-        <div className="p-4 rounded-md bg-surface-container-low space-y-2">
-          <div className="text-xs font-semibold">
-            {t('Mục tiêu cấp độ JLPT', 'Target JLPT Track')}
+        <div className="p-4 rounded-md bg-surface-container-low space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="text-xs font-semibold text-on-surface">
+                {t('Mục tiêu cấp độ JLPT & Phân luồng', 'Target JLPT Track & Placement')}
+              </div>
+              {placementProfile && (
+                <div className="text-[11px] font-mono text-tertiary mt-0.5">
+                  {t(
+                    `Chẩn đoán gần nhất: ${placementProfile.level} · Bài ${String(placementProfile.recommendedLesson).padStart(2, '0')} (${placementProfile.scorePct}%)`,
+                    `Last placement: ${placementProfile.level} · Lesson ${String(placementProfile.recommendedLesson).padStart(2, '0')} (${placementProfile.scorePct}%)`
+                  )}
+                </div>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setPlacementModalOpen(true)}
+              className="px-3 py-1.5 rounded-sm bg-secondary text-on-secondary text-xs font-semibold hover:opacity-95 cursor-pointer whitespace-nowrap shrink-0"
+            >
+              {t('Làm bài kiểm tra đầu vào (5p)', 'Take 5-Min Placement Test')}
+            </button>
           </div>
+
           <div className="flex flex-wrap gap-2">
             {(['N5', 'N4', 'N3', 'N2', 'N1'] as const).map((lvl) => (
               <button
@@ -2991,6 +3108,33 @@ export function SettingsView() {
                 JLPT {lvl}
               </button>
             ))}
+          </div>
+
+          <div className="pt-2 border-t border-outline-variant/15 flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-on-surface">
+              {t('Định hướng học tập ưu tiên:', 'Adaptive Study Goal:')}
+            </span>
+            <div className="inline-flex rounded-md border border-on-surface/15 bg-surface-container-lowest p-0.5">
+              {(
+                [
+                  { id: 'jlpt', label: t('Luyện thi JLPT', 'JLPT Track') },
+                  { id: 'conversation', label: t('Giao tiếp Thực dụng', 'Conversation') },
+                ] as const
+              ).map((g) => (
+                <button
+                  key={g.id}
+                  type="button"
+                  onClick={() => setStudyGoal(g.id)}
+                  className={`px-3 py-1.5 rounded-sm text-xs font-semibold cursor-pointer whitespace-nowrap ${
+                    studyGoal === g.id
+                      ? 'bg-secondary text-on-secondary'
+                      : 'text-on-surface-variant hover:text-on-surface'
+                  }`}
+                >
+                  {g.label}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 

@@ -117,6 +117,8 @@ export function ExamCenterView() {
     activeJlpt,
     addSrsCard,
     addSrsCardsBatch,
+    recordSkillMistake,
+    setPlacementModalOpen,
     openGrammar,
     openMinnaLesson,
     setRoute,
@@ -342,6 +344,17 @@ export function ExamCenterView() {
           topicStats[secKey].correct += 1;
         } else {
           missedQuestionIds.push(q.id);
+          recordSkillMistake({
+            key: `exam-${q.id}`,
+            front: q.audioText || q.prompt,
+            reading: q.options[q.correctIdx] ?? '',
+            meaning: q.promptEn,
+            lesson: q.lesson,
+            jlpt: getLessonJlptLevel(q.lesson),
+            kind: q.kind === 'grammar' ? 'grammar' : 'vocab',
+            context: q.explanationVi || q.explanation,
+            silent: true,
+          });
         }
       }
 
@@ -397,6 +410,7 @@ export function ExamCenterView() {
       scope,
       answers,
       recordExamAttempt,
+      recordSkillMistake,
       showToast,
       isVi,
       t,
@@ -844,38 +858,49 @@ export function ExamCenterView() {
           </h1>
         </div>
 
-        <div className="flex flex-wrap gap-1.5 p-1 rounded-md bg-surface-container border border-on-surface/10">
-          {[
-            { id: 'arena' as const, label: t('Đấu trường Thi', 'Mock Arena') },
-            { id: 'telemetry' as const, label: t('Biểu đồ Sẵn sàng', 'Readiness Telemetry') },
-            {
-              id: 'weakness' as const,
-              label: t(
-                `Ma trận Điểm yếu (${weaknessItems.length})`,
-                `Weakness Matrix (${weaknessItems.length})`
-              ),
-            },
-            {
-              id: 'history' as const,
-              label: t(
-                `Lịch sử Thi (${examAttempts.length})`,
-                `Exam Archive (${examAttempts.length})`
-              ),
-            },
-          ].map((tabItem) => (
-            <button
-              key={tabItem.id}
-              type="button"
-              onClick={() => setTab(tabItem.id)}
-              className={`px-3 py-1.5 rounded-sm text-xs font-semibold transition-colors cursor-pointer border whitespace-nowrap ${
-                tab === tabItem.id
-                  ? 'bg-surface-container-lowest text-primary border-on-surface/15'
-                  : 'text-on-surface-variant hover:text-on-surface border-transparent'
-              }`}
-            >
-              {tabItem.label}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setPlacementModalOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-secondary-fixed/50 border border-secondary/30 text-secondary text-xs font-semibold hover:bg-secondary-fixed cursor-pointer whitespace-nowrap shrink-0"
+          >
+            <Target className="w-3.5 h-3.5" />
+            <span>{t('Kiểm tra trình độ 5p', '5-Min Placement')}</span>
+          </button>
+
+          <div className="flex flex-wrap gap-1.5 p-1 rounded-md bg-surface-container border border-on-surface/10">
+            {[
+              { id: 'arena' as const, label: t('Đấu trường Thi', 'Mock Arena') },
+              { id: 'telemetry' as const, label: t('Biểu đồ Sẵn sàng', 'Readiness Telemetry') },
+              {
+                id: 'weakness' as const,
+                label: t(
+                  `Ma trận Điểm yếu (${weaknessItems.length})`,
+                  `Weakness Matrix (${weaknessItems.length})`
+                ),
+              },
+              {
+                id: 'history' as const,
+                label: t(
+                  `Lịch sử Thi (${examAttempts.length})`,
+                  `Exam Archive (${examAttempts.length})`
+                ),
+              },
+            ].map((tabItem) => (
+              <button
+                key={tabItem.id}
+                type="button"
+                onClick={() => setTab(tabItem.id)}
+                className={`px-3 py-1.5 rounded-sm text-xs font-semibold transition-colors cursor-pointer border whitespace-nowrap ${
+                  tab === tabItem.id
+                    ? 'bg-surface-container-lowest text-primary border-on-surface/15'
+                    : 'text-on-surface-variant hover:text-on-surface border-transparent'
+                }`}
+              >
+                {tabItem.label}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -1798,7 +1823,7 @@ export function ExamCenterView() {
           {/* Right 7 Cols: Active Question / Dissection Inspector */}
           <div
             className={`lg:col-span-7 bg-surface-container-lowest rounded-lg border border-on-surface/10 p-6 space-y-5 ${
-              isStrictMockActive ? 'furigana-hidden romaji-hidden' : ''
+              isStrictMockActive ? 'furigana-hidden exam-furigana-lock romaji-hidden' : ''
             }`}
           >
             {loadingExam || !activeQuestion ? (

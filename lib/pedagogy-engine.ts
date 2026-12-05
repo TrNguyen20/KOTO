@@ -1,0 +1,463 @@
+import { JlptLevel, KotoRoute, UiLocale } from '@/lib/koto-data';
+import {
+  ExamAttemptRecord,
+  FuriganaMode,
+  LessonStatRecord,
+  SrsCardRecord,
+  StudyGoalTrack,
+} from '@/lib/koto-db-types';
+import { computeLessonMasteryBreakdown } from '@/lib/koto-srs';
+import { getLessonMeta } from '@/lib/minna-index';
+import { loadAllN5Lessons } from '@/lib/minna/n5-engine';
+
+export function normalizeFuriganaMode(
+  mode: unknown,
+  legacyShowFurigana?: boolean
+): FuriganaMode {
+  if (mode === 'always' || mode === 'smart' || mode === 'off') return mode;
+  return legacyShowFurigana === false ? 'off' : 'always';
+}
+
+const KANJI_CHAR_RE = /[\u4e00-\u9faf々]/g;
+
+/**
+ * Determines whether a RubySegment's furigana reading should be concealed automatically
+ * under 'smart' mode:
+ * - If the word/kanji is currently fragile/lapsed in SRS, keep reading visible as scaffolding.
+ * - For N3/N2/N1 tracks, conceal furigana by default on kanji tokens (tap-to-reveal peeks inline).
+ * - For N5/N4 tracks, conceal furigana once the word (or all its kanji components) is mastered in SRS.
+ */
+export function shouldAutoConcealFurigana(params: {
+  baseText: string;
+  furigana?: string;
+  mode: FuriganaMode;
+  activeJlpt: JlptLevel;
+  masteredFrontSet: ReadonlySet<string>;
+  fragileFrontSet?: ReadonlySet<string>;
+}): boolean {
+  const {
+    baseText,
+    furigana,
+    mode,
+    activeJlpt,
+    masteredFrontSet,
+    fragileFrontSet,
+  } = params;
+
+  if (!furigana) return false;
+  if (mode === 'always') return false;
+  if (mode === 'off') return true;
+
+  const kanjiChars = baseText.match(KANJI_CHAR_RE);
+  if (!kanjiChars || kanjiChars.length === 0) return false;
+
+  if (fragileFrontSet?.has(baseText)) return false;
+
+  if (activeJlpt === 'N3' || activeJlpt === 'N2' || activeJlpt === 'N1') {
+    return true;
+  }
+
+  if (masteredFrontSet.has(baseText)) return true;
+  return kanjiChars.every((k) => masteredFrontSet.has(k));
+}
+
+/**
+ * Applies a gentle cross-skill SM-2 setback when a learner makes a mistake on a drill,
+ * grammar quiz, listening comprehension check, reading comprehension, or mock exam.
+ */
+export function applyCrossSkillMistakePenalty(
+  card: SrsCardRecord,
+  now = Date.now()
+): SrsCardRecord {
+  return {
+    ...card,
+    lapses: Math.min(10000, card.lapses + 1),
+    easeFactor: Math.max(1.3, Number((card.easeFactor - 0.15).toFixed(2))),
+    reps: Math.min(card.reps, 1),
+    intervalDays: 0,
+    dueAt: now,
+    relearnDueAt: now,
+  };
+}
+
+export interface LearnerDiagnosticInsight {
+  badgeText: string;
+  title: string;
+  explanation: string;
+  prescription: string;
+  primaryCtaLabel: string;
+  primaryRoute: KotoRoute;
+  primaryLessonNumber?: number;
+  secondaryCtaLabel: string;
+  secondaryRoute: KotoRoute;
+}
+
+export function resolveLearnerDiagnosticInsight(params: {
+  lessonStats: Record<string, LessonStatRecord>;
+  srsCards: SrsCardRecord[];
+  examAttempts: ExamAttemptRecord[];
+  activeLessonNumber: number;
+  studyGoal: StudyGoalTrack;
+  uiLocale: UiLocale;
+}): LearnerDiagnosticInsight {
+  const {
+    lessonStats,
+    srsCards,
+    examAttempts,
+    activeLessonNumber,
+    studyGoal,
+    uiLocale,
+  } = params;
+  const isVi = uiLocale === 'vi';
+  const activeCode = String(activeLessonNumber).padStart(2, '0');
+  const activeMeta = getLessonMeta(activeLessonNumber);
+
+  // 1. Check for weakest answered lesson pillar (prioritize active lesson, then global)
+  const lessonCandidates = Object.entries(lessonStats)
+    .map(([key, stat]) => {
+      const lessonNum = Number(key);
+      const breakdown = computeLessonMasteryBreakdown(stat);
+      const pillars: {
+        key: 'drills' | 'grammar' | 'listening' | 'reading';
+        pct: number;
+        total: number;
+        route: KotoRoute;
+        labelVi: string;
+        labelEn: string;
+      }[] = [
+        {
+          key: 'grammar',
+          pct: breakdown.grammarPct,
+          total: stat.grammarTotal,
+          route: 'grammar-studio',
+          labelVi: 'Ngữ pháp',
+          labelEn: 'Grammar',
+        },
+        {
+          key: 'drills',
+          pct: breakdown.drillsPct,
+          total: stat.drillsTotal + stat.challengesTotal,
+          route: 'lesson',
+          labelVi: 'Bài tập ghép câu & trắc nghiệm',
+          labelEn: 'Sentence Drills',
+        },
+        {
+          key: 'listening',
+          pct: breakdown.listeningPct,
+          total: stat.listeningTotal,
+          route: 'listening-and-shadowing',
+          labelVi: 'Nghe hiểu',
+          labelEn: 'Listening',
+        },
+        {
+          key: 'reading',
+          pct: breakdown.readingPct,
+          total: stat.readingTotal,
+          route: 'reading-and-library',
+          labelVi: 'Đọc hiểu',
+          labelEn: 'Reading',
+        },
+      ];
+      const weakest = pillars
+        .filter((p) => p.total > 0 && p.pct < 75)
+        .sort((a, b) => a.pct - b.pct)[0];
+      return { lessonNum, weakest };
+    })
+    .filter((entry) => Boolean(entry.weakest) && entry.lessonNum >= 1 && entry.lessonNum <= 74);
+
+  const activeWeak = lessonCandidates.find((c) => c.lessonNum === activeLessonNumber);
+  const pickedWeak =
+    activeWeak ??
+    lessonCandidates.sort((a, b) => (a.weakest?.pct ?? 100) - (b.weakest?.pct ?? 100))[0];
+
+  if (pickedWeak?.weakest) {
+    const w = pickedWeak.weakest;
+    const code = String(pickedWeak.lessonNum).padStart(2, '0');
+    const meta = getLessonMeta(pickedWeak.lessonNum);
+    return {
+      badgeText: isVi ? `CẦN CỦNG CỐ · BÀI ${code}` : `WEAK SPOT · L${code}`,
+      title: isVi
+        ? `${w.labelVi} Bài ${code} đang ở mức ${w.pct}%`
+        : `Lesson ${code} ${w.labelEn} at ${w.pct}%`,
+      explanation: isVi
+        ? `Chủ đề "${meta.titleVi}" (${meta.grammarSummary.slice(0, 2).join(', ')}) đang dưới ngưỡng thành thạo 70%. Các câu làm sai đã được ưu tiên vào hàng đợi SRS.`
+        : `"${meta.titleEn}" (${meta.grammarSummary.slice(0, 2).join(', ')}) is below the 70% mastery gate. Missed items are queued into SRS.`,
+      prescription: isVi
+        ? `Làm lại ${w.labelVi.toLowerCase()} Bài ${code} kết hợp ôn thẻ SRS để nâng lên ≥75%.`
+        : `Re-practice Lesson ${code} ${w.labelEn.toLowerCase()} and clear linked SRS cards to pass 75%.`,
+      primaryCtaLabel: isVi ? `Ôn ${w.labelVi} B${code}` : `Fix L${code} ${w.labelEn}`,
+      primaryRoute: w.route,
+      primaryLessonNumber: pickedWeak.lessonNum,
+      secondaryCtaLabel: isVi ? 'Mở Hàng đợi SRS' : 'Open SRS Queue',
+      secondaryRoute: 'review-center',
+    };
+  }
+
+  // 2. Check fragile/lapsed SRS cards triggered by reviews or cross-skill mistakes
+  const lapsedCards = [...srsCards]
+    .filter((c) => c.lapses > 0 || c.easeFactor < 2.2)
+    .sort((a, b) => b.lapses - a.lapses || a.easeFactor - b.easeFactor);
+
+  if (lapsedCards.length > 0) {
+    const topCard = lapsedCards[0];
+    const cardCode =
+      topCard.lesson >= 1 ? `B${String(topCard.lesson).padStart(2, '0')}` : topCard.jlpt;
+    return {
+      badgeText: isVi ? `CẢNH BÁO QUÊN · ${lapsedCards.length} THẺ` : `LAPSE ALERT · ${lapsedCards.length}`,
+      title: isVi
+        ? `Thẻ dễ nhầm nhất: ${topCard.front}`
+        : `Highest-Lapse Item: ${topCard.front}`,
+      explanation: isVi
+        ? `${topCard.reading ? `(${topCard.reading}) · ` : ''}${topCard.meaning} — đã ghi nhận ${topCard.lapses} lần sai/quên (${cardCode}).`
+        : `${topCard.reading ? `(${topCard.reading}) · ` : ''}${topCard.meaning} — logged ${topCard.lapses} lapses (${cardCode}).`,
+      prescription: isVi
+        ? 'Ôn lại nhóm thẻ đang yếu bằng SM-2 ngay để phục hồi hệ số ghi nhớ.'
+        : 'Clear fragile SM-2 cards now to restore your retention interval.',
+      primaryCtaLabel: isVi ? `Ôn ngay (${lapsedCards.length} thẻ)` : `Review (${lapsedCards.length})`,
+      primaryRoute: 'review-center',
+      secondaryCtaLabel:
+        topCard.lesson >= 1
+          ? isVi
+            ? `Mở Bài ${String(topCard.lesson).padStart(2, '0')}`
+            : `Open L${String(topCard.lesson).padStart(2, '0')}`
+          : isVi
+            ? 'Mở Lộ trình'
+            : 'Open Path',
+      secondaryRoute: topCard.lesson >= 1 ? 'grammar-studio' : 'learning-path',
+      primaryLessonNumber: topCard.lesson >= 1 ? topCard.lesson : undefined,
+    };
+  }
+
+  // 3. Check weakest exam topic across recent attempts
+  const topicTotals: Record<string, { correct: number; total: number }> = {};
+  for (const att of examAttempts.slice(0, 5)) {
+    for (const [k, v] of Object.entries(att.topicStats ?? {})) {
+      if (!k.startsWith('L')) continue;
+      if (!topicTotals[k]) topicTotals[k] = { correct: 0, total: 0 };
+      topicTotals[k].correct += v.correct;
+      topicTotals[k].total += v.total;
+    }
+  }
+  const weakExamTopic = Object.entries(topicTotals)
+    .map(([k, v]) => ({
+      lessonNum: Number(k.replace('L', '')),
+      pct: v.total > 0 ? Math.round((v.correct / v.total) * 100) : 100,
+      correct: v.correct,
+      total: v.total,
+    }))
+    .filter((x) => !Number.isNaN(x.lessonNum) && x.total > 0 && x.pct < 75)
+    .sort((a, b) => a.pct - b.pct)[0];
+
+  if (weakExamTopic) {
+    const code = String(weakExamTopic.lessonNum).padStart(2, '0');
+    const meta = getLessonMeta(weakExamTopic.lessonNum);
+    return {
+      badgeText: isVi ? `PHÂN TÍCH ĐỀ THI · L${code}` : `EXAM DRIFT · L${code}`,
+      title: isVi
+        ? `Đề thi gần đây: Bài ${code} đạt ${weakExamTopic.pct}%`
+        : `Recent Exam Accuracy: Lesson ${code} at ${weakExamTopic.pct}%`,
+      explanation: isVi
+        ? `Bạn trả lời đúng ${weakExamTopic.correct}/${weakExamTopic.total} câu thuộc Bài ${code} (${meta.titleVi}).`
+        : `You scored ${weakExamTopic.correct}/${weakExamTopic.total} on Lesson ${code} (${meta.titleEn}).`,
+      prescription: isVi
+        ? `Ôn lại mẫu "${meta.grammarSummary[0] ?? meta.titleVi}" và luyện đề ưu tiên câu sai.`
+        : `Revisit "${meta.grammarSummary[0] ?? meta.titleEn}" and drill missed exam items.`,
+      primaryCtaLabel: isVi ? `Ôn Ngữ pháp B${code}` : `Review L${code} Grammar`,
+      primaryRoute: 'grammar-studio',
+      primaryLessonNumber: weakExamTopic.lessonNum,
+      secondaryCtaLabel: isVi ? 'Vào Thi thử' : 'Exam Center',
+      secondaryRoute: 'jlpt-exam-center',
+    };
+  }
+
+  // 4. Clean adaptive state (no recorded weaknesses yet) -> tailor to active lesson & study goal
+  const isConv = studyGoal === 'conversation';
+  return {
+    badgeText: isConv
+      ? isVi
+        ? 'MỤC TIÊU: GIAO TIẾP'
+        : 'GOAL: CONVERSATION'
+      : isVi
+        ? 'MỤC TIÊU: LUYỆN THI JLPT'
+        : 'GOAL: JLPT TRACK',
+    title: isVi
+      ? `Trọng tâm Bài ${activeCode}: ${activeMeta.grammarSummary.slice(0, 2).join(' · ') || activeMeta.titleVi}`
+      : `Lesson ${activeCode} Focus: ${activeMeta.grammarSummary.slice(0, 2).join(' · ') || activeMeta.titleEn}`,
+    explanation: isVi
+      ? isConv
+        ? `Chưa ghi nhận lỗi sai nào. Với mục tiêu Giao tiếp Thực dụng, hãy ưu tiên nghe nhại âm & hội thoại Kaiwa ở Bài ${activeCode} (${activeMeta.titleVi}).`
+        : `Chưa ghi nhận lỗi sai nào. Với mục tiêu Luyện thi JLPT, hãy hoàn thành ngữ pháp và bài tập trắc nghiệm Bài ${activeCode} (${activeMeta.titleVi}).`
+      : isConv
+        ? `No errors flagged yet. For Practical Conversation, prioritize listening shadowing and Kaiwa roleplay in Lesson ${activeCode} (${activeMeta.titleEn}).`
+        : `No errors flagged yet. For JLPT Mastery, complete contrastive grammar and syntax drills for Lesson ${activeCode} (${activeMeta.titleEn}).`,
+    prescription: isVi
+      ? isConv
+        ? `Mở Nghe & Shadowing hoặc Luyện nói Kaiwa Bài ${activeCode} để rèn phản xạ tự nhiên.`
+        : `Hoàn tất Ngữ pháp & Bài tập Bài ${activeCode}, mọi câu nhầm lẫn sẽ tự động vào SRS.`
+      : isConv
+        ? `Run Listening Shadowing or Speaking Kaiwa for Lesson ${activeCode} to build spoken reflex.`
+        : `Complete Lesson ${activeCode} Grammar & Drills; any mistakes will auto-queue into SRS.`,
+    primaryCtaLabel: isConv
+      ? isVi
+        ? `Luyện nói B${activeCode}`
+        : `Practice Kaiwa L${activeCode}`
+      : isVi
+        ? `Ngữ pháp B${activeCode}`
+        : `Grammar L${activeCode}`,
+    primaryRoute: isConv ? 'speaking-and-dialogue' : 'grammar-studio',
+    primaryLessonNumber: activeLessonNumber,
+    secondaryCtaLabel: isConv
+      ? isVi
+        ? `Nghe Shadowing B${activeCode}`
+        : `Shadowing L${activeCode}`
+      : isVi
+        ? 'Kiểm tra trình độ'
+        : 'Placement Check',
+    secondaryRoute: isConv ? 'listening-and-shadowing' : 'jlpt-exam-center',
+  };
+}
+
+/* ============================================================================
+ * 5-Minute Adaptive Placement Diagnostic (N5 -> N4 -> N3)
+ * ========================================================================== */
+export interface PlacementQuestion {
+  id: string;
+  level: 'N5' | 'N4' | 'N3';
+  lesson: number;
+  kind: 'grammar' | 'drill';
+  prompt: string;
+  promptTranslation: string;
+  options: string[];
+  correctIdx: number;
+  explanationVi: string;
+  explanationEn: string;
+}
+
+export interface PlacementScoreResult {
+  recommendedLevel: 'N5' | 'N4' | 'N3';
+  recommendedLesson: number;
+  overallPct: number;
+  answeredCount: number;
+  n5Pct: number;
+  n4Pct: number;
+  n3Pct: number;
+  suggestedFuriganaMode: FuriganaMode;
+}
+
+export async function generateAdaptivePlacementQuestions(): Promise<PlacementQuestion[]> {
+  const allLessons = await loadAllN5Lessons();
+
+  const pickFromLessons = (
+    level: 'N5' | 'N4' | 'N3',
+    targetLessons: number[]
+  ): PlacementQuestion[] => {
+    const picked: PlacementQuestion[] = [];
+    for (const num of targetLessons) {
+      const pack = allLessons.find((l) => l.lessonNumber === num);
+      if (!pack) continue;
+
+      const firstGrammar = pack.grammar[0]?.quiz?.[0];
+      if (firstGrammar && picked.length < 4) {
+        const idx = firstGrammar.options.findIndex((o) => o.key === firstGrammar.correctKey);
+        if (idx >= 0) {
+          picked.push({
+            id: `place-${level}-${num}-g-${firstGrammar.id}`,
+            level,
+            lesson: num,
+            kind: 'grammar',
+            prompt: `${firstGrammar.promptBefore}（ ＿＿＿ ）${firstGrammar.promptAfter}`,
+            promptTranslation: firstGrammar.en,
+            options: firstGrammar.options.map((o) => o.label),
+            correctIdx: idx,
+            explanationVi: firstGrammar.explanationVi ?? firstGrammar.explanation,
+            explanationEn: firstGrammar.explanation,
+          });
+          continue;
+        }
+      }
+
+      const firstDrill = pack.exercises.drills[0];
+      if (firstDrill && picked.length < 4) {
+        picked.push({
+          id: `place-${level}-${num}-d-${firstDrill.id}`,
+          level,
+          lesson: num,
+          kind: 'drill',
+          prompt: firstDrill.prompt,
+          promptTranslation: firstDrill.en,
+          options: [...firstDrill.options],
+          correctIdx: firstDrill.correctIdx,
+          explanationVi: firstDrill.explanationVi ?? firstDrill.explanation,
+          explanationEn: firstDrill.explanation,
+        });
+      }
+    }
+    return picked.slice(0, 4);
+  };
+
+  const n5Qs = pickFromLessons('N5', [2, 6, 14, 21, 1, 9, 18]);
+  const n4Qs = pickFromLessons('N4', [27, 33, 41, 49, 26, 37, 45]);
+  const n3Qs = pickFromLessons('N3', [52, 58, 64, 72, 51, 61, 69]);
+
+  return [...n5Qs, ...n4Qs, ...n3Qs];
+}
+
+export function scoreAdaptivePlacement(
+  questions: PlacementQuestion[],
+  answers: Record<string, number>
+): PlacementScoreResult {
+  const byLevel: Record<'N5' | 'N4' | 'N3', { correct: number; total: number }> = {
+    N5: { correct: 0, total: 0 },
+    N4: { correct: 0, total: 0 },
+    N3: { correct: 0, total: 0 },
+  };
+
+  let totalCorrect = 0;
+  let answeredCount = 0;
+
+  for (const q of questions) {
+    byLevel[q.level].total += 1;
+    const chosen = answers[q.id];
+    if (typeof chosen === 'number') {
+      answeredCount += 1;
+      if (chosen === q.correctIdx) {
+        totalCorrect += 1;
+        byLevel[q.level].correct += 1;
+      }
+    }
+  }
+
+  const pct = (c: number, t: number) => (t > 0 ? Math.round((c / t) * 100) : 0);
+  const n5Pct = pct(byLevel.N5.correct, byLevel.N5.total);
+  const n4Pct = pct(byLevel.N4.correct, byLevel.N4.total);
+  const n3Pct = pct(byLevel.N3.correct, byLevel.N3.total);
+  const overallPct = pct(totalCorrect, questions.length);
+
+  let recommendedLevel: 'N5' | 'N4' | 'N3' = 'N5';
+  let recommendedLesson = 1;
+
+  if (n5Pct < 65) {
+    recommendedLevel = 'N5';
+    recommendedLesson = n5Pct < 25 ? 1 : n5Pct < 50 ? 9 : 17;
+  } else if (n4Pct < 65) {
+    recommendedLevel = 'N4';
+    recommendedLesson = n4Pct < 25 ? 26 : n4Pct < 50 ? 34 : 42;
+  } else {
+    recommendedLevel = 'N3';
+    recommendedLesson = n3Pct < 40 ? 51 : n3Pct < 70 ? 59 : 67;
+  }
+
+  const suggestedFuriganaMode: FuriganaMode =
+    recommendedLevel === 'N3' || overallPct >= 75 ? 'smart' : 'always';
+
+  return {
+    recommendedLevel,
+    recommendedLesson,
+    overallPct,
+    answeredCount,
+    n5Pct,
+    n4Pct,
+    n3Pct,
+    suggestedFuriganaMode,
+  };
+}

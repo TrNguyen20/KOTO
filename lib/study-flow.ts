@@ -2,11 +2,14 @@ import { KotoRoute } from '@/lib/koto-data';
 import {
   LessonStatRecord,
   SrsCardRecord,
+  StudyGoalTrack,
+  StudyTaskItem,
   WritingSubmissionRecord,
 } from '@/lib/koto-db-types';
 import { UiLocale } from '@/lib/koto-i18n';
 import { computeLessonMasteryBreakdown, createEmptyLessonStat } from '@/lib/koto-srs';
 import { AVAILABLE_LESSONS_COUNT, getLessonMeta } from '@/lib/minna-index';
+import { getLessonWritingPrompts } from '@/lib/minna-writing-prompts';
 
 export type LessonStageId = 'input' | 'practice' | 'output';
 
@@ -259,7 +262,9 @@ export function resolveLesson7PillarSummary(params: {
     ...writingSubPromptIds,
   ]);
   const writingDoneCount = writingDoneSet.size;
-  const writingTotal = Math.max(2, stat.writingTotal ?? 2);
+  const promptCount = getLessonWritingPrompts(lessonNumber).length;
+  const writingTotal =
+    stat.writingTotal && stat.writingTotal > 0 ? stat.writingTotal : promptCount;
   const writingPct = Math.min(100, Math.round((writingDoneCount / writingTotal) * 100));
   const writingState: ModuleProgressState =
     writingDoneCount === 0 ? 'todo' : writingDoneCount >= 1 ? 'done' : 'in-progress';
@@ -390,15 +395,33 @@ export function resolveNextRecommendedStep(params: {
   summary: Lesson7PillarSummary;
   dueCount: number;
   uiLocale: UiLocale;
+  studyGoal?: StudyGoalTrack;
 }): RecommendedStep {
-  const { summary, dueCount, uiLocale } = params;
+  const { summary, dueCount, uiLocale, studyGoal = 'jlpt' } = params;
   const isVi = uiLocale === 'vi';
   const meta = getLessonMeta(summary.lessonNumber);
   const code = String(summary.lessonNumber).padStart(2, '0');
 
-  const firstPending = LESSON_FLOW_MODULES.find(
-    (m) => summary.statuses[m.route].state !== 'done'
+  const priorityOrder: LessonModuleRoute[] =
+    studyGoal === 'conversation'
+      ? [
+          'vocabulary-lab',
+          'listening-and-shadowing',
+          'speaking-and-dialogue',
+          'grammar-studio',
+          'lesson',
+          'writing-and-composition',
+          'kanji-studio',
+          'reading-and-library',
+        ]
+      : LESSON_FLOW_MODULES.map((m) => m.route);
+
+  const firstPendingRoute = priorityOrder.find(
+    (route) => summary.statuses[route].state !== 'done'
   );
+  const firstPending = firstPendingRoute
+    ? LESSON_FLOW_MODULES.find((m) => m.route === firstPendingRoute)
+    : undefined;
 
   if (firstPending) {
     const stageMeta = LESSON_STAGE_META[firstPending.stage];
@@ -484,3 +507,186 @@ export function getNextStudioInLessonFlow(params: {
 
   return resolveNextRecommendedStep({ summary, dueCount, uiLocale });
 }
+
+export type StudyCadenceMode = 'sprint' | 'standard' | 'deep';
+
+export interface AdaptivePlanTask extends StudyTaskItem {
+  autoCompleted?: boolean;
+}
+
+export function buildAdaptiveStudyPlanTasks(params: {
+  cadence: StudyCadenceMode;
+  summary: Lesson7PillarSummary;
+  dueCount: number;
+  savedTasks: StudyTaskItem[];
+  todayKey: string;
+  uiLocale: UiLocale;
+  studyGoal?: StudyGoalTrack;
+}): AdaptivePlanTask[] {
+  const {
+    cadence,
+    summary,
+    dueCount,
+    savedTasks,
+    todayKey,
+    uiLocale,
+    studyGoal = 'jlpt',
+  } = params;
+  const isVi = uiLocale === 'vi';
+  const code = String(summary.lessonNumber).padStart(2, '0');
+  const meta = getLessonMeta(summary.lessonNumber);
+  const savedMap = new Map(savedTasks.map((t) => [t.id, t]));
+  const isConversation = studyGoal === 'conversation';
+
+  const findModule = (route: LessonModuleRoute) =>
+    LESSON_FLOW_MODULES.find((m) => m.route === route)!;
+
+  const firstPendingInList = (
+    routes: LessonModuleRoute[],
+    fallback: LessonModuleRoute
+  ) => {
+    const picked = routes.find((r) => summary.statuses[r].state !== 'done');
+    return findModule(picked ?? fallback);
+  };
+
+  const makeModuleTask = (
+    slot: string,
+    mod: LessonFlowModuleMeta,
+    minutes: number,
+    customSubtitleVi?: string,
+    customSubtitleEn?: string
+  ): AdaptivePlanTask => {
+    const id = `adaptive-${todayKey}-${studyGoal}-${cadence}-${slot}`;
+    const saved = savedMap.get(id);
+    const modStatus = summary.statuses[mod.route];
+    const autoCompleted = modStatus.state === 'done';
+    const done = saved ? saved.done : autoCompleted;
+    return {
+      id,
+      title: isVi
+        ? `Bài ${code}: ${mod.fullVi}`
+        : `Lesson ${code}: ${mod.fullEn}`,
+      subtitle: isVi
+        ? customSubtitleVi ?? `${LESSON_STAGE_META[mod.stage].labelVi} · ${meta.titleVi}`
+        : customSubtitleEn ?? `${LESSON_STAGE_META[mod.stage].labelEn} · ${meta.titleEn}`,
+      badge: done ? (isVi ? 'Xong' : 'Done') : `${minutes}${isVi ? 'ph' : 'm'}`,
+      badgeTone: 'neutral',
+      minutes,
+      done,
+      autoCompleted,
+      targetRoute: mod.route,
+    };
+  };
+
+  const makeSrsTask = (slot: string, minutes: number, capLabel?: string): AdaptivePlanTask => {
+    const id = `adaptive-${todayKey}-${studyGoal}-${cadence}-${slot}`;
+    const saved = savedMap.get(id);
+    if (dueCount > 0) {
+      const done = Boolean(saved?.done);
+      return {
+        id,
+        title: isVi
+          ? capLabel
+            ? `Ôn nhanh ${capLabel} thẻ SRS`
+            : `Ôn sạch ${dueCount} thẻ SRS đến hạn`
+          : capLabel
+            ? `Quick-review ${capLabel} SRS cards`
+            : `Clear ${dueCount} due SRS cards`,
+        subtitle: isVi
+          ? `Hiện có ${dueCount} thẻ đến hạn · Lặp lại ngắt quãng SM-2`
+          : `${dueCount} cards due today · SM-2 retention`,
+        badge: done ? (isVi ? 'Xong' : 'Done') : `${dueCount}`,
+        badgeTone: 'error',
+        minutes,
+        done,
+        targetRoute: 'review-center',
+      };
+    }
+
+    const vocabMod = findModule('vocabulary-lab');
+    const vocabDone = summary.statuses['vocabulary-lab'].state === 'done';
+    const done = saved ? saved.done : vocabDone;
+    return {
+      id,
+      title: isVi
+        ? `Bài ${code}: Nạp từ vựng vào SRS`
+        : `Lesson ${code}: Queue Vocab to SRS`,
+      subtitle: isVi
+        ? 'Hàng đợi SRS trống · Nạp thêm từ mới để củng cố'
+        : 'Review queue clear · Add new lesson words to SM-2',
+      badge: done ? (isVi ? 'Xong' : 'Done') : `${minutes}${isVi ? 'ph' : 'm'}`,
+      badgeTone: 'neutral',
+      minutes,
+      done,
+      autoCompleted: vocabDone,
+      targetRoute: vocabMod.route,
+    };
+  };
+
+  if (cadence === 'sprint') {
+    const nextMod = isConversation
+      ? firstPendingInList(
+          ['listening-and-shadowing', 'speaking-and-dialogue', 'vocabulary-lab', 'lesson'],
+          'speaking-and-dialogue'
+        )
+      : firstPendingInList(
+          ['grammar-studio', 'lesson', 'reading-and-library', 'vocabulary-lab'],
+          'lesson'
+        );
+    const srsCap = dueCount > 10 ? '10' : dueCount > 0 ? String(dueCount) : undefined;
+    return [
+      makeSrsTask('srs', 5, srsCap),
+      makeModuleTask(
+        'focus',
+        nextMod,
+        5,
+        `${isConversation ? 'Ưu tiên Giao tiếp' : 'Ưu tiên Luyện thi'} · ${LESSON_STAGE_META[nextMod.stage].labelVi}`,
+        `${isConversation ? 'Conversation Focus' : 'JLPT Focus'} · ${LESSON_STAGE_META[nextMod.stage].labelEn}`
+      ),
+    ];
+  }
+
+  if (cadence === 'standard') {
+    const inputOrSrs = makeSrsTask('srs', 8);
+    const practiceMod = isConversation
+      ? firstPendingInList(
+          ['listening-and-shadowing', 'lesson', 'grammar-studio'],
+          'listening-and-shadowing'
+        )
+      : firstPendingInList(
+          ['grammar-studio', 'lesson', 'reading-and-library'],
+          'grammar-studio'
+        );
+    const outputMod = isConversation
+      ? firstPendingInList(['speaking-and-dialogue', 'writing-and-composition'], 'speaking-and-dialogue')
+      : firstPendingInList(['writing-and-composition', 'speaking-and-dialogue'], 'writing-and-composition');
+    return [
+      inputOrSrs,
+      makeModuleTask('practice', practiceMod, 10),
+      makeModuleTask('output', outputMod, 7),
+    ];
+  }
+
+  // deep (50 minutes: full 3-stage loop adapted by studyGoal)
+  const inputMod = isConversation
+    ? firstPendingInList(['vocabulary-lab', 'kanji-studio'], 'vocabulary-lab')
+    : firstPendingInList(['kanji-studio', 'vocabulary-lab'], 'kanji-studio');
+  const practiceMod1 = isConversation
+    ? firstPendingInList(['listening-and-shadowing', 'lesson'], 'listening-and-shadowing')
+    : firstPendingInList(['grammar-studio', 'lesson'], 'grammar-studio');
+  const practiceMod2 = isConversation
+    ? firstPendingInList(['grammar-studio', 'reading-and-library'], 'grammar-studio')
+    : firstPendingInList(['reading-and-library', 'listening-and-shadowing'], 'reading-and-library');
+  const outputMod = isConversation
+    ? firstPendingInList(['speaking-and-dialogue', 'writing-and-composition'], 'speaking-and-dialogue')
+    : firstPendingInList(['writing-and-composition', 'speaking-and-dialogue'], 'writing-and-composition');
+
+  return [
+    makeSrsTask('srs', 10),
+    makeModuleTask('input', inputMod, 10),
+    makeModuleTask('drills', practiceMod1, 12),
+    makeModuleTask('comprehension', practiceMod2, 10),
+    makeModuleTask('output', outputMod, 8),
+  ];
+}
+

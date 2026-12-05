@@ -64,7 +64,8 @@ export function ConjugationDrillLab({
   defaultLessonNumber,
   compactHeader = false,
 }: ConjugationDrillLabProps) {
-  const { activeLessonNumber, speakJapanese, addSrsCard, uiLocale, t } = useKoto();
+  const { activeLessonNumber, speakJapanese, addSrsCard, recordSkillMistake, uiLocale, t } =
+    useKoto();
   const isVi = uiLocale === 'vi';
   const effectiveLesson = defaultLessonNumber ?? activeLessonNumber;
 
@@ -284,6 +285,17 @@ export function ConjugationDrillLab({
       setSprintCombo(0);
       setStreak(0);
       setSprintFlash('bad');
+      recordSkillMistake({
+        key: `dojo-conj-${question.item.id}-${question.targetForm}`,
+        front: `${question.promptWord.display} → ${question.expected.display}`,
+        reading: `${question.promptWord.kana} → ${question.expected.kana}`,
+        meaning: `${isVi ? question.item.meaningVi : question.item.meaningEn} (${CONJUGATION_FORM_LABELS[question.targetForm].jp})`,
+        jlpt: question.item.jlpt,
+        lesson: question.item.lesson,
+        kind: 'grammar',
+        context: isVi ? question.ruleExplanationVi : question.ruleExplanationEn,
+        silent: true,
+      });
       setSprintWrongList((prev) => [
         ...prev.slice(-14),
         {
@@ -321,6 +333,16 @@ export function ConjugationDrillLab({
       setStreak((s) => s + 1);
     } else {
       setStreak(0);
+      recordSkillMistake({
+        key: `dojo-conj-${question.item.id}-${question.targetForm}`,
+        front: `${question.promptWord.display} → ${question.expected.display}`,
+        reading: `${question.promptWord.kana} → ${question.expected.kana}`,
+        meaning: `${isVi ? question.item.meaningVi : question.item.meaningEn} (${CONJUGATION_FORM_LABELS[question.targetForm].jp})`,
+        jlpt: question.item.jlpt,
+        lesson: question.item.lesson,
+        kind: 'grammar',
+        context: isVi ? question.ruleExplanationVi : question.ruleExplanationEn,
+      });
     }
     speakJapanese(question.expected.display);
   };
@@ -337,6 +359,16 @@ export function ConjugationDrillLab({
       setStreak((s) => s + 1);
     } else {
       setStreak(0);
+      recordSkillMistake({
+        key: `dojo-conj-${question.item.id}-${question.targetForm}`,
+        front: `${question.promptWord.display} → ${question.expected.display}`,
+        reading: `${question.promptWord.kana} → ${question.expected.kana}`,
+        meaning: `${isVi ? question.item.meaningVi : question.item.meaningEn} (${CONJUGATION_FORM_LABELS[question.targetForm].jp})`,
+        jlpt: question.item.jlpt,
+        lesson: question.item.lesson,
+        kind: 'grammar',
+        context: isVi ? question.ruleExplanationVi : question.ruleExplanationEn,
+      });
     }
     speakJapanese(question.expected.display);
   };
@@ -346,13 +378,23 @@ export function ConjugationDrillLab({
     setParticlePickedIdx(idx);
     const ok = idx === activeParticle.correctIdx;
     setTotalAttempts((c) => c + 1);
+    const fullSentence = `${activeParticle.promptBefore}${activeParticle.options[activeParticle.correctIdx]}${activeParticle.promptAfter}`;
     if (ok) {
       setTotalCorrect((c) => c + 1);
       setStreak((s) => s + 1);
     } else {
       setStreak(0);
+      recordSkillMistake({
+        key: `dojo-particle-${activeParticle.id}`,
+        front: fullSentence,
+        reading: activeParticle.options[activeParticle.correctIdx] ?? '',
+        meaning: isVi ? activeParticle.meaningVi : activeParticle.meaningEn,
+        jlpt: activeParticle.jlpt,
+        lesson: effectiveLesson,
+        kind: 'grammar',
+        context: isVi ? activeParticle.explanationVi : activeParticle.explanationEn,
+      });
     }
-    const fullSentence = `${activeParticle.promptBefore}${activeParticle.options[activeParticle.correctIdx]}${activeParticle.promptAfter}`;
     speakJapanese(fullSentence);
   };
 

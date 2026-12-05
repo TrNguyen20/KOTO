@@ -39,6 +39,7 @@ export function InteractiveLessonView() {
     updateLessonDraft,
     lessonStats,
     recordLessonSkillProgress,
+    recordSkillMistake,
     uiLocale,
     t,
   } = useKoto();
@@ -143,6 +144,17 @@ export function InteractiveLessonView() {
       });
       showToast(t('Ghép câu chính xác tuyệt đối! +25 XP', 'Exact syntactic assembly! +25 XP'));
     } else {
+      recordSkillMistake({
+        key: `lesson-${activeLessonNumber}-ch-${challenge.id}`,
+        front: challenge.fullJapanese,
+        reading: challenge.slots.map((s) => s.expectedWord).join(' '),
+        meaning: challenge.literalTranslation,
+        lesson: activeLessonNumber,
+        jlpt: meta.jlpt,
+        kind: 'grammar',
+        context: challenge.promptTitle,
+        silent: true,
+      });
       showToast(
         t(
           'Hãy kiểm tra lại trật tự trợ từ hoặc chia thể động từ và thử lại.',
@@ -618,6 +630,18 @@ export function InteractiveLessonView() {
                                       drillsTotal: pack.exercises.drills.length,
                                       challengesTotal: challenges.length,
                                     });
+                                    if (oi !== q.correctIdx) {
+                                      recordSkillMistake({
+                                        key: `lesson-${activeLessonNumber}-drill-${q.id}`,
+                                        front: q.prompt,
+                                        reading: q.options[q.correctIdx] ?? '',
+                                        meaning: q.en,
+                                        lesson: activeLessonNumber,
+                                        jlpt: meta.jlpt,
+                                        kind: 'grammar',
+                                        context: q.explanation,
+                                      });
+                                    }
                                   }}
                                   className={`p-2.5 rounded-md border text-left text-xs font-serif font-semibold cursor-pointer transition-colors ${
                                     isPicked

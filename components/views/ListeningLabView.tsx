@@ -39,6 +39,7 @@ export function ListeningLabView() {
     activeDialogueTurn,
     lessonStats,
     recordLessonSkillProgress,
+    recordSkillMistake,
     uiLocale,
     t,
   } = useKoto();
@@ -118,6 +119,26 @@ export function ListeningLabView() {
       cleanInput === cleanTarget ||
       (cleanInput.length >= 6 && cleanTarget.includes(cleanInput));
     setDictationChecked(match);
+    if (!match) {
+      recordSkillMistake({
+        key: `listening-dict-${source}-${activeLessonNumber}-${segmentIdx}`,
+        front: activePlain,
+        reading:
+          source === 'minna' && minnaSegment
+            ? minnaSegment.romaji
+            : flagshipSegment.romaji,
+        meaning:
+          source === 'minna' && minnaSegment
+            ? isVi
+              ? minnaSegment.vi
+              : minnaSegment.en
+            : flagshipSegment.en,
+        lesson: source === 'minna' ? activeLessonNumber : 1,
+        jlpt: source === 'minna' ? meta.jlpt : 'N5',
+        kind: 'vocab',
+        context: t('Chép chính tả nghe hiểu', 'Blind Listening Dictation'),
+      });
+    }
   };
 
   return (
@@ -636,6 +657,21 @@ export function ListeningLabView() {
                                   listeningCorrectKeys,
                                   listeningTotal: minnaSegments.length,
                                 });
+                                if (opt.id !== minnaSegment.comprehension.correctId) {
+                                  const correctOpt = minnaSegment.comprehension.options.find(
+                                    (o) => o.id === minnaSegment.comprehension.correctId
+                                  );
+                                  recordSkillMistake({
+                                    key: `listening-comp-${activeLessonNumber}-${minnaSegment.id}`,
+                                    front: minnaSegment.plain,
+                                    reading: correctOpt?.label ?? minnaSegment.romaji,
+                                    meaning: isVi ? minnaSegment.vi : minnaSegment.en,
+                                    lesson: activeLessonNumber,
+                                    jlpt: meta.jlpt,
+                                    kind: 'vocab',
+                                    context: minnaSegment.comprehension.question,
+                                  });
+                                }
                               }}
                               className={`p-3 rounded-md border text-left text-xs font-semibold cursor-pointer ${
                                 picked

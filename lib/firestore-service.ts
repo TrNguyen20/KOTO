@@ -26,11 +26,14 @@ import {
   CustomDrillOverride,
   CustomVocabOverride,
   ExamAttemptRecord,
+  FuriganaMode,
   LessonStatRecord,
+  PlacementProfile,
   SenseiSessionRecord,
   SenseiTurnRecord,
   SrsCardKind,
   SrsCardRecord,
+  StudyGoalTrack,
   UserAccessStatus,
   UserAccountRecord,
   UserPrivateRecord,
@@ -148,6 +151,54 @@ function sanitizeSrsCardForFirestore(uid: string, card: SrsCardRecord): Omit<Srs
     relearnDueAt: Math.max(0, Math.round(card.relearnDueAt || 0)),
     lastReviewedAt: Math.max(0, Math.round(card.lastReviewedAt || 0)),
   };
+}
+
+function sanitizeFuriganaMode(
+  mode: unknown,
+  legacyShowFurigana?: unknown
+): FuriganaMode {
+  if (mode === 'always' || mode === 'smart' || mode === 'off') return mode;
+  return legacyShowFurigana === false ? 'off' : 'always';
+}
+
+function sanitizeStudyGoal(goal: unknown): StudyGoalTrack {
+  return goal === 'conversation' ? 'conversation' : 'jlpt';
+}
+
+function sanitizePlacementProfile(raw: unknown): PlacementProfile | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const v = raw as Record<string, unknown>;
+  const validJlpt: JlptLevel[] = ['N5', 'N4', 'N3', 'N2', 'N1'];
+  if (!validJlpt.includes(v.level as JlptLevel)) return undefined;
+  const out: PlacementProfile = {
+    level: v.level as JlptLevel,
+    recommendedLesson: Math.max(
+      1,
+      Math.min(74, Math.round(typeof v.recommendedLesson === 'number' ? v.recommendedLesson : 1))
+    ),
+    scorePct: Math.max(
+      0,
+      Math.min(100, Math.round(typeof v.scorePct === 'number' ? v.scorePct : 0))
+    ),
+    answeredCount: Math.max(
+      0,
+      Math.min(100, Math.round(typeof v.answeredCount === 'number' ? v.answeredCount : 0))
+    ),
+    completedAtMs: Math.max(
+      0,
+      Math.round(typeof v.completedAtMs === 'number' ? v.completedAtMs : Date.now())
+    ),
+  };
+  if (typeof v.n5Pct === 'number') {
+    out.n5Pct = Math.max(0, Math.min(100, Math.round(v.n5Pct)));
+  }
+  if (typeof v.n4Pct === 'number') {
+    out.n4Pct = Math.max(0, Math.min(100, Math.round(v.n4Pct)));
+  }
+  if (typeof v.n3Pct === 'number') {
+    out.n3Pct = Math.max(0, Math.min(100, Math.round(v.n3Pct)));
+  }
+  return out;
 }
 
 export async function ensureUserProvisioned(user: User): Promise<ProvisionedSessionData> {
@@ -297,6 +348,11 @@ export async function ensureUserProvisioned(user: User): Promise<ProvisionedSess
       lessonDraft:
         raw.lessonDraft && typeof raw.lessonDraft === 'object' ? raw.lessonDraft : {},
       lessonStats: sanitizeLessonStatsMap(raw.lessonStats),
+      furiganaMode: sanitizeFuriganaMode(raw.furiganaMode, raw.showFurigana),
+      studyGoal: sanitizeStudyGoal(raw.studyGoal),
+      ...(sanitizePlacementProfile(raw.placementProfile)
+        ? { placementProfile: sanitizePlacementProfile(raw.placementProfile) }
+        : {}),
       uiLocale: raw.uiLocale === 'en' ? 'en' : 'vi',
     };
   }
@@ -329,6 +385,12 @@ export async function saveUserProgressToFirestore(
       ? progress.weeklyMinutes.map((m) => (typeof m === 'number' && m >= 0 ? m : 0))
       : [0, 0, 0, 0, 0, 0, 0];
 
+  const normalizedFuriganaMode = sanitizeFuriganaMode(
+    progress.furiganaMode,
+    progress.showFurigana
+  );
+  const sanitizedPlacement = sanitizePlacementProfile(progress.placementProfile);
+
   const payload: Omit<UserProgressPayload, 'updatedAt'> = {
     uid,
     activeJlpt: progress.activeJlpt,
@@ -346,7 +408,10 @@ export async function saveUserProgressToFirestore(
     streakDays: Math.max(0, Math.min(36500, progress.streakDays)),
     lastStudyDate: (progress.lastStudyDate || '').slice(0, 32),
     examBestScore: Math.max(0, Math.min(180, progress.examBestScore)),
-    showFurigana: Boolean(progress.showFurigana),
+    showFurigana: normalizedFuriganaMode !== 'off',
+    furiganaMode: normalizedFuriganaMode,
+    studyGoal: sanitizeStudyGoal(progress.studyGoal),
+    ...(sanitizedPlacement ? { placementProfile: sanitizedPlacement } : {}),
     showRomaji: Boolean(progress.showRomaji),
     audioEnabled: Boolean(progress.audioEnabled),
     speechRate: Math.max(0.5, Math.min(2.0, progress.speechRate)),

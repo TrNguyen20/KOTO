@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Bookmark,
   Volume2,
@@ -15,6 +15,7 @@ import { useMinnaLesson } from '@/hooks/use-minna-lesson';
 import { LessonSwitcherBar } from '@/components/LessonSwitcherBar';
 import { KanjiVgSandbox } from '@/components/KanjiVgSandbox';
 import { GuidedNextStepBar } from '@/components/GuidedNextStepBar';
+import { preloadKanjiVgForLesson } from '@/lib/kanjivg-scorer';
 
 type KanjiTab = 'minna' | 'dissection' | 'strokes' | 'lexicon' | 'matrix';
 
@@ -45,6 +46,10 @@ export function KanjiStudioView() {
 
   const isVi = uiLocale === 'vi';
   const { meta, pack, loading } = useMinnaLesson(activeLessonNumber);
+
+  useEffect(() => {
+    void preloadKanjiVgForLesson(activeLessonNumber);
+  }, [activeLessonNumber]);
 
   const [userTab, setUserTab] = useState<KanjiTab>('minna');
   const [overriddenTabForChar, setOverriddenTabForChar] = useState<string | null>(null);

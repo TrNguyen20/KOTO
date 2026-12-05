@@ -1,28 +1,166 @@
-import kanjivgN5Raw from '@/lib/kanjivg-n5.json';
-import kanjivgN4Unit6Raw from '@/lib/kanjivg-n4-unit6.json';
-import kanjivgN4Unit7Raw from '@/lib/kanjivg-n4-unit7.json';
-import kanjivgN4Unit8Raw from '@/lib/kanjivg-n4-unit8.json';
-import kanjivgN4Unit9Raw from '@/lib/kanjivg-n4-unit9.json';
-import kanjivgN4Unit10Raw from '@/lib/kanjivg-n4-unit10.json';
-import kanjivgN3Unit11Raw from '@/lib/kanjivg-n3-unit11.json';
-import kanjivgN3Unit12Raw from '@/lib/kanjivg-n3-unit12.json';
-import kanjivgN3Unit13Raw from '@/lib/kanjivg-n3-unit13.json';
-import kanjivgN3Unit14Raw from '@/lib/kanjivg-n3-unit14.json';
-import kanjivgN3Unit15Raw from '@/lib/kanjivg-n3-unit15.json';
+import {
+  getKanjiVgPackFromIdb,
+  saveKanjiVgPackToIdb,
+} from '@/lib/offline-db';
 
-const KANJIVG_MAP: Record<string, string[]> = {
-  ...(kanjivgN5Raw as Record<string, string[]>),
-  ...(kanjivgN4Unit6Raw as Record<string, string[]>),
-  ...(kanjivgN4Unit7Raw as Record<string, string[]>),
-  ...(kanjivgN4Unit8Raw as Record<string, string[]>),
-  ...(kanjivgN4Unit9Raw as Record<string, string[]>),
-  ...(kanjivgN4Unit10Raw as Record<string, string[]>),
-  ...(kanjivgN3Unit11Raw as Record<string, string[]>),
-  ...(kanjivgN3Unit12Raw as Record<string, string[]>),
-  ...(kanjivgN3Unit13Raw as Record<string, string[]>),
-  ...(kanjivgN3Unit14Raw as Record<string, string[]>),
-  ...(kanjivgN3Unit15Raw as Record<string, string[]>),
-};
+export type KanjiVgPackId =
+  | 'n5'
+  | 'u6'
+  | 'u7'
+  | 'u8'
+  | 'u9'
+  | 'u10'
+  | 'u11'
+  | 'u12'
+  | 'u13'
+  | 'u14'
+  | 'u15';
+
+const ALL_PACK_IDS: KanjiVgPackId[] = [
+  'n5',
+  'u6',
+  'u7',
+  'u8',
+  'u9',
+  'u10',
+  'u11',
+  'u12',
+  'u13',
+  'u14',
+  'u15',
+];
+
+const strokeMemoryMap: Record<string, string[]> = {};
+const loadedPacks = new Set<KanjiVgPackId>();
+const inFlightPacks = new Map<KanjiVgPackId, Promise<Record<string, string[]>>>();
+
+export function getKanjiVgPackIdForLesson(lessonNumber: number): KanjiVgPackId {
+  if (lessonNumber <= 25) return 'n5';
+  const unitNum = Math.min(15, Math.max(6, Math.ceil(lessonNumber / 5)));
+  return `u${unitNum}` as KanjiVgPackId;
+}
+
+async function importKanjiVgJson(
+  packId: KanjiVgPackId
+): Promise<Record<string, string[]>> {
+  switch (packId) {
+    case 'n5': {
+      const mod = await import('@/lib/kanjivg-n5.json');
+      return mod.default as Record<string, string[]>;
+    }
+    case 'u6': {
+      const mod = await import('@/lib/kanjivg-n4-unit6.json');
+      return mod.default as Record<string, string[]>;
+    }
+    case 'u7': {
+      const mod = await import('@/lib/kanjivg-n4-unit7.json');
+      return mod.default as Record<string, string[]>;
+    }
+    case 'u8': {
+      const mod = await import('@/lib/kanjivg-n4-unit8.json');
+      return mod.default as Record<string, string[]>;
+    }
+    case 'u9': {
+      const mod = await import('@/lib/kanjivg-n4-unit9.json');
+      return mod.default as Record<string, string[]>;
+    }
+    case 'u10': {
+      const mod = await import('@/lib/kanjivg-n4-unit10.json');
+      return mod.default as Record<string, string[]>;
+    }
+    case 'u11': {
+      const mod = await import('@/lib/kanjivg-n3-unit11.json');
+      return mod.default as Record<string, string[]>;
+    }
+    case 'u12': {
+      const mod = await import('@/lib/kanjivg-n3-unit12.json');
+      return mod.default as Record<string, string[]>;
+    }
+    case 'u13': {
+      const mod = await import('@/lib/kanjivg-n3-unit13.json');
+      return mod.default as Record<string, string[]>;
+    }
+    case 'u14': {
+      const mod = await import('@/lib/kanjivg-n3-unit14.json');
+      return mod.default as Record<string, string[]>;
+    }
+    case 'u15': {
+      const mod = await import('@/lib/kanjivg-n3-unit15.json');
+      return mod.default as Record<string, string[]>;
+    }
+  }
+}
+
+export async function loadKanjiVgPack(
+  packId: KanjiVgPackId
+): Promise<Record<string, string[]>> {
+  if (loadedPacks.has(packId)) {
+    return strokeMemoryMap;
+  }
+  const existing = inFlightPacks.get(packId);
+  if (existing) {
+    return existing;
+  }
+
+  const promise = (async () => {
+    try {
+      const cached = await getKanjiVgPackFromIdb(packId);
+      if (cached && typeof cached === 'object') {
+        Object.assign(strokeMemoryMap, cached);
+        loadedPacks.add(packId);
+        return cached;
+      }
+    } catch {
+      // Ignore IDB read errors and fall back to dynamic import
+    }
+
+    const fresh = await importKanjiVgJson(packId);
+    Object.assign(strokeMemoryMap, fresh);
+    loadedPacks.add(packId);
+    void saveKanjiVgPackToIdb(packId, fresh);
+    return fresh;
+  })().finally(() => {
+    inFlightPacks.delete(packId);
+  });
+
+  inFlightPacks.set(packId, promise);
+  return promise;
+}
+
+export async function preloadKanjiVgForLesson(lessonNumber: number): Promise<void> {
+  const packId = getKanjiVgPackIdForLesson(lessonNumber);
+  await loadKanjiVgPack(packId);
+}
+
+export async function ensureKanjiVgForChar(
+  char: string,
+  lessonNumber?: number
+): Promise<string[] | null> {
+  if (!char) return null;
+  const cached = strokeMemoryMap[char];
+  if (Array.isArray(cached) && cached.length > 0) {
+    return cached;
+  }
+
+  const preferredOrder: KanjiVgPackId[] = lessonNumber
+    ? [
+        getKanjiVgPackIdForLesson(lessonNumber),
+        ...ALL_PACK_IDS.filter((id) => id !== getKanjiVgPackIdForLesson(lessonNumber)),
+      ]
+    : ALL_PACK_IDS;
+
+  for (const packId of preferredOrder) {
+    if (loadedPacks.has(packId)) continue;
+    await loadKanjiVgPack(packId);
+    const found = strokeMemoryMap[char];
+    if (Array.isArray(found) && found.length > 0) {
+      return found;
+    }
+  }
+
+  const finalCheck = strokeMemoryMap[char];
+  return Array.isArray(finalCheck) && finalCheck.length > 0 ? finalCheck : null;
+}
 
 export interface CanvasPoint {
   x: number;
@@ -43,12 +181,12 @@ export interface KanjiScoreResult {
 }
 
 export function getKanjiVgStrokes(char: string): string[] | null {
-  const strokes = KANJIVG_MAP[char];
+  const strokes = strokeMemoryMap[char];
   return Array.isArray(strokes) && strokes.length > 0 ? strokes : null;
 }
 
 export function getKanjiVgCoverageCount(): number {
-  return Object.keys(KANJIVG_MAP).length;
+  return Object.keys(strokeMemoryMap).length;
 }
 
 /**

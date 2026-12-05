@@ -36,6 +36,7 @@ export function GrammarStudioView() {
     speakJapanese,
     lessonStats,
     recordLessonSkillProgress,
+    recordSkillMistake,
     uiLocale,
     t,
     geminiKeyActive,
@@ -444,6 +445,21 @@ export function GrammarStudioView() {
                                         grammarCorrectKeys,
                                         grammarTotal: Object.keys(grammarCorrectKeys).length,
                                       });
+                                      if (opt.key !== q.correctKey) {
+                                        const correctOpt = q.options.find(
+                                          (o) => o.key === q.correctKey
+                                        );
+                                        recordSkillMistake({
+                                          key: `grammar-L${activeLessonNumber}-${q.id}`,
+                                          front: `${q.promptBefore}${correctOpt?.label ?? ''}${q.promptAfter}`,
+                                          reading: correctOpt?.label ?? '',
+                                          meaning: q.en,
+                                          lesson: activeLessonNumber,
+                                          jlpt: meta.jlpt,
+                                          kind: 'grammar',
+                                          context: q.explanationVi ?? q.explanation,
+                                        });
+                                      }
                                     }}
                                     className={`p-2.5 rounded-md border text-left transition-colors cursor-pointer ${
                                       isPicked
@@ -867,9 +883,24 @@ export function GrammarStudioView() {
                               <button
                                 key={opt.key}
                                 type="button"
-                                onClick={() =>
-                                  setSelectedAnswers((prev) => ({ ...prev, [q.id]: opt.key }))
-                                }
+                                onClick={() => {
+                                  setSelectedAnswers((prev) => ({ ...prev, [q.id]: opt.key }));
+                                  if (opt.key !== q.correctKey) {
+                                    const correctOpt = q.options.find(
+                                      (o) => o.key === q.correctKey
+                                    );
+                                    recordSkillMistake({
+                                      key: `core-grammar-${pattern.id}-${q.id}`,
+                                      front: `${q.promptBefore}${correctOpt?.label.split(' ')[0] ?? ''}${q.promptAfter}`,
+                                      reading: correctOpt?.label ?? '',
+                                      meaning: q.en,
+                                      lesson: activeLessonNumber,
+                                      jlpt: pattern.jlpt,
+                                      kind: 'grammar',
+                                      context: q.explanation,
+                                    });
+                                  }
+                                }}
                                 className={`p-2.5 rounded-md border text-left transition-colors cursor-pointer ${
                                   isPicked
                                     ? opt.key === q.correctKey

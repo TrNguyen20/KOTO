@@ -8,6 +8,7 @@
     "build:static": "NODE_ENV=production NEXT_OUTPUT_MODE=export next build",
     "start": "next start",
     "lint": "eslint .",
+    "lint:content": "tsx scripts/lint-curriculum.ts",
     "clean": "next clean"
   },
   "dependencies": {

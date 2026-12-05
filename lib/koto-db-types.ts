@@ -1,4 +1,4 @@
-import { JlptLevel, RubySegment, SRS_REVIEW_CARDS } from '@/lib/koto-data';
+import { JlptLevel, KotoRoute, RubySegment, SRS_REVIEW_CARDS } from '@/lib/koto-data';
 import { UiLocale } from '@/lib/koto-i18n';
 
 export type UserRole = 'admin' | 'student';
@@ -151,12 +151,7 @@ export interface StudyTaskItem {
   badgeTone: 'error' | 'neutral';
   minutes: number;
   done: boolean;
-  targetRoute:
-    | 'review-center'
-    | 'grammar-studio'
-    | 'listening-and-shadowing'
-    | 'lesson'
-    | 'vocabulary-lab';
+  targetRoute: KotoRoute;
 }
 
 export interface UserAccountRecord {
@@ -178,6 +173,20 @@ export interface UserPrivateRecord {
   updatedAt?: unknown;
 }
 
+export type FuriganaMode = 'always' | 'smart' | 'off';
+export type StudyGoalTrack = 'jlpt' | 'conversation';
+
+export interface PlacementProfile {
+  level: JlptLevel;
+  recommendedLesson: number;
+  scorePct: number;
+  answeredCount: number;
+  completedAtMs: number;
+  n5Pct?: number;
+  n4Pct?: number;
+  n3Pct?: number;
+}
+
 export interface UserProgressPayload {
   uid: string;
   activeJlpt: JlptLevel;
@@ -196,6 +205,9 @@ export interface UserProgressPayload {
   lastStudyDate: string;
   examBestScore: number;
   showFurigana: boolean;
+  furiganaMode?: FuriganaMode;
+  studyGoal?: StudyGoalTrack;
+  placementProfile?: PlacementProfile;
   showRomaji: boolean;
   audioEnabled: boolean;
   speechRate: number;
@@ -333,6 +345,8 @@ export function createZeroProgressPayload(
     lastStudyDate: '',
     examBestScore: 0,
     showFurigana: true,
+    furiganaMode: 'always',
+    studyGoal: 'jlpt',
     showRomaji: true,
     audioEnabled: true,
     speechRate: 1.0,
