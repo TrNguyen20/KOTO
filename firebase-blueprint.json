@@ -80,7 +80,7 @@
     },
     "UserLearningProgress": {
       "title": "UserLearningProgress",
-      "description": "Per-user KOTO study progress initialized at zero for every new user, including ISO week tracking and 4-pillar lesson mastery stats.",
+      "description": "Per-user KOTO study progress initialized at zero for every new user, including ISO week tracking and 7-pillar + drills lesson mastery stats.",
       "type": "object",
       "properties": {
         "uid": {

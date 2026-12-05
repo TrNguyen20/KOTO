@@ -11,17 +11,15 @@ import React, {
   useSyncExternalStore,
 } from 'react';
 import { User } from 'firebase/auth';
-import {
+import type {
   JlptLevel,
   KotoRoute,
   SRS_REVIEW_CARDS,
 } from '@/lib/koto-data';
 import { MinnaVocabEntry } from '@/lib/minna-types';
 import { KaiwaTurn, parseKaiwaDialogue } from '@/lib/pitch-accent';
-import {
+import type {
   AudioClipData,
-  prefetchJapaneseAudio,
-  resolveJapaneseAudio,
   TtsVoiceName,
 } from '@/lib/audio-cache';
 import {
@@ -85,11 +83,6 @@ import {
 } from '@/lib/offline-db';
 import { AVAILABLE_LESSONS_COUNT } from '@/lib/minna-index';
 import {
-  precacheAllAvailableLessonsToIdb,
-  setActiveCurriculumOverrides,
-} from '@/lib/minna/loader';
-import { invalidateN5EngineCache } from '@/lib/minna/n5-engine';
-import {
   clearStoredGeminiKey,
   getStoredGeminiKey,
   getStoredGeminiMetaRaw,
@@ -97,7 +90,6 @@ import {
   parseStoredGeminiMeta,
   saveValidatedGeminiKey,
   subscribeGeminiKey,
-  validateGeminiApiKey,
 } from '@/lib/gemini-key';
 
 export type StudyTask = StudyTaskItem;
@@ -118,6 +110,14 @@ export interface LessonSkillPatch {
   readingAnswers?: Record<string, string>;
   readingCorrectKeys?: Record<string, string>;
   readingTotal?: number;
+  vocabQueuedCount?: number;
+  vocabTotal?: number;
+  kanjiPracticedChar?: string;
+  kanjiTotal?: number;
+  speakingCompletedId?: string;
+  speakingTotal?: number;
+  writingCompletedId?: string;
+  writingTotal?: number;
 }
 
 interface KotoContextValue {
@@ -423,6 +423,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
     async (rawKey: string): Promise<{ ok: boolean; error?: string }> => {
       setGeminiKeyValidating(true);
       try {
+        const { validateGeminiApiKey } = await import('@/lib/gemini-key');
         const result = await validateGeminiApiKey(rawKey, uiLocale);
         if (!result.valid || !result.normalizedKey) {
           return { ok: false, error: result.error };
@@ -479,8 +480,12 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
 
   const applyOverrides = useCallback((doc: CurriculumOverridesRecord | null) => {
     setCurriculumOverrides(doc);
-    setActiveCurriculumOverrides(doc);
-    invalidateN5EngineCache();
+    void import('@/lib/minna/loader').then(({ setActiveCurriculumOverrides }) => {
+      setActiveCurriculumOverrides(doc);
+    });
+    void import('@/lib/minna/n5-engine').then(({ invalidateN5EngineCache }) => {
+      invalidateN5EngineCache();
+    });
   }, []);
 
   const refreshCurriculumOverrides = useCallback(
@@ -518,6 +523,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const precacheOfflineLessons = useCallback(async () => {
+    const { precacheAllAvailableLessonsToIdb } = await import('@/lib/minna/loader');
     const count = await precacheAllAvailableLessonsToIdb((curr) => {
       setOfflineCachedCount(curr);
     });
@@ -927,9 +933,11 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         setOfflineCachedCount(keys.length);
       }
       if (keys.length < AVAILABLE_LESSONS_COUNT) {
-        void precacheAllAvailableLessonsToIdb((curr) => {
-          if (!cancelled) setOfflineCachedCount(curr);
-        });
+        void import('@/lib/minna/loader').then(({ precacheAllAvailableLessonsToIdb }) =>
+          precacheAllAvailableLessonsToIdb((curr) => {
+            if (!cancelled) setOfflineCachedCount(curr);
+          })
+        );
       }
     });
     return () => {
@@ -1187,6 +1195,11 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         const voice: TtsVoiceName =
           turn.role === 'B' ? 'Kore' : turns.length > 1 ? 'Puck' : 'Kore';
 
+        const { prefetchJapaneseAudio, resolveJapaneseAudio } = await import(
+          '@/lib/audio-cache'
+        );
+        if (speechSessionRef.current !== sessionId) return;
+
         // Prefetch the next dialogue turn while this turn resolves/plays
         const nextTurn = turns[idx + 1];
         if (nextTurn) {
@@ -1277,6 +1290,8 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
 
       void (async () => {
         if (audioUrl) {
+          const { resolveJapaneseAudio } = await import('@/lib/audio-cache');
+          if (speechSessionRef.current !== sessionId) return;
           const explicitClip = await resolveJapaneseAudio({
             text,
             voice: 'Kore',
@@ -1702,6 +1717,21 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
       }
 
       if (additions.length === 0) {
+        setLessonStats((prev) => {
+          const key = String(lessonNumber);
+          const curr = prev[key] ?? createEmptyLessonStat();
+          if ((curr.vocabTotal ?? 0) >= vocabItems.length && (curr.vocabQueuedCount ?? 0) >= vocabItems.length) {
+            return prev;
+          }
+          return {
+            ...prev,
+            [key]: {
+              ...curr,
+              vocabQueuedCount: Math.max(curr.vocabQueuedCount ?? 0, vocabItems.length),
+              vocabTotal: Math.max(curr.vocabTotal ?? 0, vocabItems.length),
+            },
+          };
+        });
         showToast(
           uiLocale === 'vi'
             ? `Toàn bộ từ vựng Bài ${lessonNumber} đã có trong bộ thẻ SRS.`
@@ -1712,6 +1742,18 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
 
       setSrsCards((prev) => [...additions, ...prev]);
       setSrsNowMs(now);
+      setLessonStats((prev) => {
+        const key = String(lessonNumber);
+        const curr = prev[key] ?? createEmptyLessonStat();
+        return {
+          ...prev,
+          [key]: {
+            ...curr,
+            vocabQueuedCount: Math.max(curr.vocabQueuedCount ?? 0, vocabItems.length),
+            vocabTotal: Math.max(curr.vocabTotal ?? 0, vocabItems.length),
+          },
+        };
+      });
 
       if (uid && userAccount?.status === 'active') {
         if (isOnline) {
@@ -1880,6 +1922,27 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
           readingTotal = Math.max(1, readingTotal);
         }
 
+        const nextKanjiPracticedChars = Array.from(
+          new Set([
+            ...(curr.kanjiPracticedChars ?? []),
+            ...(patch.kanjiPracticedChar ? [patch.kanjiPracticedChar] : []),
+          ])
+        ).slice(0, 40);
+
+        const nextSpeakingCompletedIds = Array.from(
+          new Set([
+            ...(curr.speakingCompletedIds ?? []),
+            ...(patch.speakingCompletedId ? [patch.speakingCompletedId] : []),
+          ])
+        ).slice(0, 40);
+
+        const nextWritingCompletedIds = Array.from(
+          new Set([
+            ...(curr.writingCompletedIds ?? []),
+            ...(patch.writingCompletedId ? [patch.writingCompletedId] : []),
+          ])
+        ).slice(0, 20);
+
         const draftStat: LessonStatRecord = {
           drillsCorrect,
           drillsTotal,
@@ -1898,6 +1961,17 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
           listeningAnswers: nextListeningAnswers,
           readingAnswers: nextReadingAnswers,
           readingChoice,
+          vocabQueuedCount: Math.max(
+            curr.vocabQueuedCount ?? 0,
+            patch.vocabQueuedCount ?? 0
+          ),
+          vocabTotal: Math.max(curr.vocabTotal ?? 0, patch.vocabTotal ?? 0),
+          kanjiPracticedChars: nextKanjiPracticedChars,
+          kanjiTotal: Math.max(curr.kanjiTotal ?? 0, patch.kanjiTotal ?? 0),
+          speakingCompletedIds: nextSpeakingCompletedIds,
+          speakingTotal: Math.max(curr.speakingTotal ?? 0, patch.speakingTotal ?? 0),
+          writingCompletedIds: nextWritingCompletedIds,
+          writingTotal: Math.max(curr.writingTotal ?? 0, patch.writingTotal ?? 0),
         };
 
         const breakdown = computeLessonMasteryBreakdown(draftStat);
@@ -2086,6 +2160,10 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
       };
       setWritingSubmissions((prev) => [record, ...prev]);
       recordStudyActivity(3);
+      recordLessonSkillProgress(submission.lessonNumber, {
+        writingCompletedId: submission.promptId,
+        writingTotal: 2,
+      });
 
       if (uid && userAccount?.status === 'active') {
         if (isOnline) {
@@ -2108,7 +2186,14 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         }
       }
     },
-    [firebaseUser?.uid, isOnline, userAccount?.status, recordStudyActivity, refreshPendingQueueCount]
+    [
+      firebaseUser?.uid,
+      isOnline,
+      userAccount?.status,
+      recordStudyActivity,
+      recordLessonSkillProgress,
+      refreshPendingQueueCount,
+    ]
   );
 
   const deleteWritingSubmission = useCallback(

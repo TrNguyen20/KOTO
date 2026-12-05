@@ -19,6 +19,7 @@ import { useMinnaLesson } from '@/hooks/use-minna-lesson';
 import { LessonSwitcherBar } from '@/components/LessonSwitcherBar';
 import { buildVocabPitchNodes } from '@/lib/pitch-accent';
 import { PitchContourSvg } from '@/components/PitchContourSvg';
+import { GuidedNextStepBar } from '@/components/GuidedNextStepBar';
 
 type VocabScope = 'minna' | 'core';
 type VocabMode = 'inspector' | 'srs' | 'audio' | 'graph';
@@ -504,6 +505,7 @@ export function VocabularyLabView() {
               </div>
             </div>
           )}
+          <GuidedNextStepBar currentRoute="vocabulary-lab" />
         </div>
       ) : (
         <>

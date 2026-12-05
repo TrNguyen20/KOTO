@@ -7,12 +7,14 @@ import {
   Layers,
   Sparkles,
   Loader2,
+  CheckCircle2,
 } from 'lucide-react';
 import { useKoto } from '@/context/KotoContext';
 import { KANJI_ITEMS } from '@/lib/koto-data';
 import { useMinnaLesson } from '@/hooks/use-minna-lesson';
 import { LessonSwitcherBar } from '@/components/LessonSwitcherBar';
 import { KanjiVgSandbox } from '@/components/KanjiVgSandbox';
+import { GuidedNextStepBar } from '@/components/GuidedNextStepBar';
 
 type KanjiTab = 'minna' | 'dissection' | 'strokes' | 'lexicon' | 'matrix';
 
@@ -34,6 +36,9 @@ export function KanjiStudioView() {
     bookmarkedKanji,
     toggleBookmarkKanji,
     addSrsCard,
+    lessonStats,
+    recordLessonSkillProgress,
+    showToast,
     uiLocale,
     t,
   } = useKoto();
@@ -70,6 +75,16 @@ export function KanjiStudioView() {
     minnaKanjiList.find((k) => k.char === selectedMinnaChar) ??
     minnaKanjiList[0] ??
     null;
+
+  const practicedLessonKanji =
+    lessonStats[String(activeLessonNumber)]?.kanjiPracticedChars ?? [];
+
+  const markKanjiPracticed = (charToMark: string) => {
+    recordLessonSkillProgress(activeLessonNumber, {
+      kanjiPracticedChar: charToMark,
+      kanjiTotal: minnaKanjiList.length,
+    });
+  };
 
   const kanji =
     KANJI_ITEMS.find((k) => k.char === selectedKanjiChar) ?? KANJI_ITEMS[0];
@@ -160,6 +175,7 @@ export function KanjiStudioView() {
                   <div className="space-y-2">
                     {minnaKanjiList.map((k) => {
                       const selected = k.char === activeMinnaKanji.char;
+                      const isPracticed = practicedLessonKanji.includes(k.char);
                       return (
                         <button
                           key={k.char}
@@ -174,15 +190,22 @@ export function KanjiStudioView() {
                           className={`w-full p-3 rounded-md border flex items-center gap-3 text-left transition-all cursor-pointer ${
                             selected
                               ? 'bg-primary-fixed/30 border-primary text-on-surface'
-                              : 'bg-surface-container-low border-outline-variant/20 hover:border-primary/40'
+                              : isPracticed
+                                ? 'bg-tertiary-fixed/15 border-tertiary/30 hover:border-primary/40'
+                                : 'bg-surface-container-low border-outline-variant/20 hover:border-primary/40'
                           }`}
                         >
                           <div className="w-12 h-12 rounded-xs bg-surface-container-lowest border border-on-surface/12 flex items-center justify-center font-serif text-2xl font-bold text-primary shrink-0">
                             {k.char}
                           </div>
                           <div className="min-w-0 flex-1">
-                            <div className="text-xs font-bold text-on-surface truncate">
-                              {isVi ? k.meaningVi : k.meaning}
+                            <div className="flex items-center justify-between gap-1.5">
+                              <span className="text-xs font-bold text-on-surface truncate">
+                                {isVi ? k.meaningVi : k.meaning}
+                              </span>
+                              {isPracticed && (
+                                <CheckCircle2 className="w-3.5 h-3.5 text-tertiary shrink-0" />
+                              )}
                             </div>
                             <div className="text-[11px] text-on-surface-variant truncate">
                               {isVi ? k.meaning : k.meaningVi}
@@ -230,7 +253,7 @@ export function KanjiStudioView() {
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
                         onClick={() =>
@@ -261,7 +284,31 @@ export function KanjiStudioView() {
                       </button>
                       <button
                         type="button"
-                        onClick={() =>
+                        onClick={() => {
+                          markKanjiPracticed(activeMinnaKanji.char);
+                          showToast(
+                            t(
+                              `Đã ghi nhận luyện chữ 「${activeMinnaKanji.char}」 vào tiến độ Bài ${meta.lessonNumber}.`,
+                              `Recorded 「${activeMinnaKanji.char}」 practice for Lesson ${meta.lessonNumber}.`
+                            )
+                          );
+                        }}
+                        className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-md border text-xs font-semibold cursor-pointer whitespace-nowrap ${
+                          practicedLessonKanji.includes(activeMinnaKanji.char)
+                            ? 'bg-tertiary-fixed/40 border-tertiary/40 text-tertiary'
+                            : 'bg-surface-container-low border-on-surface/15 text-on-surface hover:border-tertiary/50'
+                        }`}
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <span>
+                          {practicedLessonKanji.includes(activeMinnaKanji.char)
+                            ? t('Đã luyện', 'Practiced')
+                            : t('Đánh dấu đã ôn', 'Mark Practiced')}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
                           addSrsCard({
                             sourceId: `kanji_l${meta.lessonNumber}_${activeMinnaKanji.char}`,
                             front: activeMinnaKanji.char,
@@ -273,9 +320,10 @@ export function KanjiStudioView() {
                             context: activeMinnaKanji.mnemonic,
                             lesson: meta.lessonNumber,
                             kind: 'kanji',
-                          })
-                        }
-                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md bg-primary text-on-primary text-xs font-semibold cursor-pointer"
+                          });
+                          markKanjiPracticed(activeMinnaKanji.char);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md bg-primary text-on-primary text-xs font-semibold cursor-pointer whitespace-nowrap"
                       >
                         <Layers className="w-3.5 h-3.5" />
                         <span>{t('Thêm vào SRS', 'Add to SRS')}</span>
@@ -313,6 +361,11 @@ export function KanjiStudioView() {
                   char={activeMinnaKanji.char}
                   expectedStrokesFallback={activeMinnaKanji.strokes}
                   compact
+                  onGraded={(gradedChar, score) => {
+                    if (score >= 60) {
+                      markKanjiPracticed(gradedChar);
+                    }
+                  }}
                 />
 
                 {/* Lesson Kanji Compounds */}
@@ -357,6 +410,8 @@ export function KanjiStudioView() {
               </div>
             </div>
           ) : null}
+
+          <GuidedNextStepBar currentRoute="kanji-studio" />
         </div>
       ) : (
         <>

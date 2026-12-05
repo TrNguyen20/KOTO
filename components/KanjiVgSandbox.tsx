@@ -27,6 +27,7 @@ interface KanjiVgSandboxProps {
   char: string;
   expectedStrokesFallback?: number;
   compact?: boolean;
+  onGraded?: (char: string, score: number, tier: KanjiScoreResult['tier']) => void;
 }
 
 const CANVAS_SIZE = 264;
@@ -35,6 +36,7 @@ export function KanjiVgSandbox({
   char,
   expectedStrokesFallback,
   compact = false,
+  onGraded,
 }: KanjiVgSandboxProps) {
   const { uiLocale, t } = useKoto();
   const isVi = uiLocale === 'vi';
@@ -204,6 +206,7 @@ export function KanjiVgSandbox({
       count: strokesRef.current.length,
       scoreResult: res,
     });
+    onGraded?.(char, res.score, res.tier);
   };
 
   const handleTogglePlay = () => {

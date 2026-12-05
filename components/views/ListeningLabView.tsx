@@ -24,6 +24,7 @@ import { LessonSwitcherBar } from '@/components/LessonSwitcherBar';
 import { PitchContourSvg } from '@/components/PitchContourSvg';
 import { buildListeningPitchPhrases, parseKaiwaDialogue } from '@/lib/pitch-accent';
 import { useAudioShadowing } from '@/hooks/use-audio-shadowing';
+import { GuidedNextStepBar } from '@/components/GuidedNextStepBar';
 
 type ListeningSource = 'minna' | 'flagship';
 type ListeningMode = 'listen' | 'shadowing' | 'dictation' | 'syntax';
@@ -909,6 +910,9 @@ export function ListeningLabView() {
                 )}
               </div>
             </div>
+          )}
+          {source === 'minna' && (
+            <GuidedNextStepBar currentRoute="listening-and-shadowing" />
           )}
         </>
       )}

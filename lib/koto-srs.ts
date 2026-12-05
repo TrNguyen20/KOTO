@@ -151,6 +151,14 @@ export function createEmptyLessonStat(): LessonStatRecord {
     listeningAnswers: {},
     readingAnswers: {},
     readingChoice: '',
+    vocabQueuedCount: 0,
+    vocabTotal: 0,
+    kanjiPracticedChars: [],
+    kanjiTotal: 0,
+    speakingCompletedIds: [],
+    speakingTotal: 0,
+    writingCompletedIds: [],
+    writingTotal: 0,
   };
 }
 

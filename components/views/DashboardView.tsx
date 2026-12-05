@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Play,
   ArrowRight,
@@ -16,6 +16,9 @@ import {
   Library,
   Award,
   TrendingUp,
+  Mic,
+  PenLine,
+  Layers,
 } from 'lucide-react';
 import { useKoto } from '@/context/KotoContext';
 import { getLessonMeta } from '@/lib/minna-index';
@@ -26,6 +29,11 @@ import {
   normalizeExamJlptLevel,
   summarizeExamAttemptsByLevel,
 } from '@/lib/minna/jlpt-standards';
+import {
+  LESSON_STAGE_META,
+  resolveLesson7PillarSummary,
+  resolveNextRecommendedStep,
+} from '@/lib/study-flow';
 
 type CadenceMode = 'sprint' | 'standard' | 'deep';
 
@@ -96,8 +104,10 @@ export function DashboardView() {
     lessonDraft,
     lessonStats,
     activeLessonNumber,
+    setActiveLessonNumber,
     completedLessons,
     openMinnaLesson,
+    writingSubmissions,
   } = useKoto();
 
   const [cadence, setCadence] = useState<CadenceMode>('standard');
@@ -149,6 +159,27 @@ export function DashboardView() {
   const readinessPct = Math.round((levelBestScore / 180) * 100);
   const dayLabels = DAY_LABELS_LOCALE[uiLocale];
 
+  const lessonSummary = useMemo(
+    () =>
+      resolveLesson7PillarSummary({
+        lessonNumber: activeLessonNumber,
+        stat: lessonStats[String(activeLessonNumber)],
+        srsCards,
+        writingSubmissions,
+      }),
+    [activeLessonNumber, lessonStats, srsCards, writingSubmissions]
+  );
+
+  const nextStep = useMemo(
+    () =>
+      resolveNextRecommendedStep({
+        summary: lessonSummary,
+        dueCount,
+        uiLocale,
+      }),
+    [lessonSummary, dueCount, uiLocale]
+  );
+
   return (
     <div className="space-y-8">
       {/* Greeting Header & Cadence Selector */}
@@ -174,8 +205,8 @@ export function DashboardView() {
           <p className="text-sm text-on-surface-variant mt-1.5 max-w-2xl">
             {dueCount > 0
               ? t(
-                  `Hôm nay có ${dueCount} thẻ SRS cần ôn tập, và Bài ${lessonCode} (${activeMeta.titleVi}) đã sẵn sàng đầy đủ 6 kỹ năng.`,
-                  `${dueCount} items are queued for SRS review today, and Minna Lesson ${lessonCode} (${activeMeta.titleEn}) is ready across all 6 skills.`
+                  `Hôm nay có ${dueCount} thẻ SRS cần ôn tập, và Bài ${lessonCode} (${activeMeta.titleVi}) đã sẵn sàng đầy đủ 7 kỹ năng.`,
+                  `${dueCount} items are queued for SRS review today, and Minna Lesson ${lessonCode} (${activeMeta.titleEn}) is ready across all 7 skills.`
                 )
               : t(
                   `Không gian học bắt đầu sạch ở 0%. Hãy mở Bài ${lessonCode} (${activeMeta.titleVi}) hoặc nạp từ vựng để khởi tạo đường cong ghi nhớ.`,
@@ -284,6 +315,61 @@ export function DashboardView() {
               </div>
             </div>
           </div>
+        </div>
+      </section>
+
+      {/* Next Recommended Step Guidance Bar */}
+      <section className="rounded-lg bg-surface-container-lowest border border-on-surface/12 p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="space-y-1.5 min-w-0">
+          <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono text-outline tabular-nums">
+            <span className="text-primary font-bold uppercase tracking-wider">
+              {t('BƯỚC HỌC TIẾP THEO', 'NEXT RECOMMENDED STEP')}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span className="text-secondary font-semibold">{nextStep.stageLabel}</span>
+            <span aria-hidden="true">·</span>
+            <span className="text-on-surface font-semibold">
+              {t(
+                `Bài ${lessonCode}: ${lessonSummary.doneCount}/8 kỹ năng`,
+                `Lesson ${lessonCode}: ${lessonSummary.doneCount}/8 modules`
+              )}
+            </span>
+          </div>
+          <h3 className="font-serif text-lg sm:text-xl font-bold text-on-surface">
+            {nextStep.title}
+          </h3>
+          <p className="text-xs text-on-surface-variant">{nextStep.description}</p>
+          <div className="flex flex-wrap items-center gap-3 pt-1 text-[11px] font-mono text-outline tabular-nums">
+            <span>
+              {t('1. Nạp', '1. Input')} {lessonSummary.stageDoneCounts.input.done}/
+              {lessonSummary.stageDoneCounts.input.total}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>
+              {t('2. Luyện', '2. Practice')} {lessonSummary.stageDoneCounts.practice.done}/
+              {lessonSummary.stageDoneCounts.practice.total}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>
+              {t('3. Dùng', '3. Output')} {lessonSummary.stageDoneCounts.output.done}/
+              {lessonSummary.stageDoneCounts.output.total}
+            </span>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              if (nextStep.nextLessonNumber) {
+                setActiveLessonNumber(nextStep.nextLessonNumber);
+              }
+              setRoute(nextStep.targetRoute);
+            }}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-md bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <span>{nextStep.ctaLabel}</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
         </div>
       </section>
 
@@ -534,51 +620,67 @@ export function DashboardView() {
         </div>
       </section>
 
-      {/* Core Pillars Bento Grid */}
+      {/* Core Pillars Bento Grid: 7 Core Pillars + Sentence Drills */}
       <section>
-        <div className="flex items-center justify-between mb-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
           <div>
             <h2 className="font-serif text-xl font-bold text-on-surface">
-              {t('6 Trụ cột Kỹ năng Cốt lõi', 'Six Core Mastery Pillars')}
+              {t('7 Kỹ năng Cốt lõi & Bài tập', '7 Core Pillars & Drills')}
             </h2>
             <p className="text-xs text-outline">
               {t(
-                `Truy cập thẳng các phòng luyện tập đồng bộ giáo trình ${activeJlpt}`,
-                `Direct entry into specialized studios synced to your ${activeJlpt} curriculum`
+                `Đầy đủ 3 chặng Nạp – Luyện – Dùng đồng bộ Bài ${lessonCode} (${activeMeta.jlpt})`,
+                `All Input, Practice & Output studios synced to Lesson ${lessonCode} (${activeMeta.jlpt})`
               )}
             </p>
           </div>
           <button
             type="button"
             onClick={() => setRoute('jlpt-exam-center')}
-            className="text-xs font-semibold text-secondary hover:underline flex items-center gap-1 cursor-pointer"
+            className="text-xs font-semibold text-secondary hover:underline flex items-center gap-1 cursor-pointer whitespace-nowrap"
           >
             <Award className="w-3.5 h-3.5" />
             <span>{t('Xem Thi thử & Phân tích điểm', 'View JLPT Telemetry')}</span>
           </button>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-          {/* Vocabulary Lab */}
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+          {/* 1. Vocabulary Lab */}
           <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-5 hover:border-primary/35 transition-colors flex flex-col justify-between">
             <div>
-              <div className="flex items-center justify-between mb-3">
+              <div className="flex items-center justify-between gap-2 mb-3">
                 <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-secondary">
-                  <BookOpen className="w-4 h-4" />
-                  {t('Phòng Lab Từ vựng', 'Vocabulary Lab')}
+                  <BookOpen className="w-4 h-4 shrink-0" />
+                  {t('Kho Từ vựng', 'Vocabulary Lab')}
                 </span>
-                <span className="text-[11px] font-mono text-outline tabular-nums">
-                  {srsMasteredCount} {t('Thành thạo', 'Mastered')}
+                <span
+                  className={`inline-flex items-center gap-1 text-[11px] font-mono tabular-nums ${
+                    lessonSummary.statuses['vocabulary-lab'].state === 'done'
+                      ? 'text-tertiary font-semibold'
+                      : 'text-outline'
+                  }`}
+                >
+                  {lessonSummary.statuses['vocabulary-lab'].state === 'done' && (
+                    <CheckCircle2 className="w-3 h-3" />
+                  )}
+                  <span>
+                    {lessonSummary.statuses['vocabulary-lab'].detailLabel !== '—'
+                      ? `${lessonSummary.statuses['vocabulary-lab'].detailLabel} SRS`
+                      : `${srsMasteredCount} ${t('thạo', 'mastered')}`}
+                  </span>
                 </span>
               </div>
+              <div className="text-[10px] font-mono uppercase tracking-wider text-outline mb-1">
+                {uiLocale === 'vi' ? LESSON_STAGE_META.input.labelVi : LESSON_STAGE_META.input.labelEn}
+              </div>
               <div className="flex items-baseline justify-between gap-2">
-                <div className="font-serif text-2xl font-bold text-on-surface">
+                <div className="font-serif text-xl font-bold text-on-surface">
                   喫茶店 <span className="text-xs font-sans font-normal text-outline">きっさてん</span>
                 </div>
                 <button
                   type="button"
                   onClick={() => speakJapanese('喫茶店')}
-                  className="p-1.5 rounded-lg bg-surface-container-low hover:bg-primary-fixed/40 text-secondary cursor-pointer"
+                  className="p-1.5 rounded-lg bg-surface-container-low hover:bg-primary-fixed/40 text-secondary cursor-pointer shrink-0"
                   aria-label={t('Nghe phát âm', 'Play pronunciation')}
                 >
                   <Volume2 className="w-3.5 h-3.5" />
@@ -586,112 +688,198 @@ export function DashboardView() {
               </div>
               <p className="text-xs text-on-surface-variant mt-1">
                 {t(
-                  'Quán cà phê truyền thống Nhật Bản · Đồ thị Pitch & 750 từ vựng N5.',
-                  'Traditional Japanese retro tearoom & pour-over coffeehouse.'
+                  `Từ vựng Bài ${lessonCode}, đồ thị Pitch & nạp thẻ nhớ SM-2.`,
+                  `Lesson ${lessonCode} deck, pitch contours & SM-2 queuing.`
                 )}
               </p>
             </div>
             <button
               type="button"
-              onClick={() => openVocab('kissaten')}
+              onClick={() => openMinnaLesson(activeLessonNumber, 'vocabulary-lab')}
               className="mt-4 text-xs font-semibold text-primary hover:underline flex items-center gap-1 cursor-pointer"
             >
-              <span>{t('Khám phá kho Từ vựng', 'Inspect Lexical Graph')}</span>
+              <span>{t('Mở Kho Từ vựng', 'Open Vocabulary Lab')}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
 
-          {/* Kanji Studio */}
+          {/* 2. Kanji Studio */}
           <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-5 hover:border-primary/35 transition-colors flex flex-col justify-between">
             <div>
-              <div className="flex items-center justify-between mb-3">
+              <div className="flex items-center justify-between gap-2 mb-3">
                 <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary">
-                  <Grid2x2 className="w-4 h-4" />
-                  {t('Xưởng Kanji & Nét viết', 'Kanji Intelligence')}
+                  <Grid2x2 className="w-4 h-4 shrink-0" />
+                  {t('Luyện Kanji', 'Kanji Studio')}
                 </span>
-                <span className="text-[11px] font-mono text-outline tabular-nums">
-                  {bookmarkedKanji.length} {t('Đã lưu', 'Saved')}
+                <span
+                  className={`inline-flex items-center gap-1 text-[11px] font-mono tabular-nums ${
+                    lessonSummary.statuses['kanji-studio'].state === 'done'
+                      ? 'text-tertiary font-semibold'
+                      : 'text-outline'
+                  }`}
+                >
+                  {lessonSummary.statuses['kanji-studio'].state === 'done' && (
+                    <CheckCircle2 className="w-3 h-3" />
+                  )}
+                  <span>
+                    {lessonSummary.statuses['kanji-studio'].detailLabel !== '—'
+                      ? lessonSummary.statuses['kanji-studio'].detailLabel
+                      : `${bookmarkedKanji.length} ${t('đã lưu', 'saved')}`}
+                  </span>
                 </span>
               </div>
-              <div className="flex items-center gap-4">
-                <div className="w-12 h-12 rounded-md bg-surface-container-low border border-outline-variant/30 flex items-center justify-center font-serif text-3xl font-bold text-primary">
+              <div className="text-[10px] font-mono uppercase tracking-wider text-outline mb-1">
+                {uiLocale === 'vi' ? LESSON_STAGE_META.input.labelVi : LESSON_STAGE_META.input.labelEn}
+              </div>
+              <div className="flex items-center gap-3">
+                <div className="w-11 h-11 rounded-md bg-surface-container-low border border-outline-variant/30 flex items-center justify-center font-serif text-2xl font-bold text-primary shrink-0">
                   時
                 </div>
-                <div>
-                  <div className="text-sm font-semibold text-on-surface">
-                    {t('Thời (Thời gian / Giờ)', 'Time / Hour')}
+                <div className="min-w-0">
+                  <div className="text-sm font-semibold text-on-surface truncate">
+                    {t('Nét viết & Chấm chữ', 'Strokes & Handwriting')}
                   </div>
-                  <div className="text-xs text-outline">
-                    {t('Bộ 日 · 10 nét · 150 KanjiVG N5', 'Radical #72 日 · 10 Strokes')}
+                  <div className="text-xs text-outline truncate">
+                    {t('KanjiVG · Đánh dấu đã ôn', 'KanjiVG · Practice tracking')}
                   </div>
                 </div>
               </div>
             </div>
             <button
               type="button"
-              onClick={() => openKanji('時')}
+              onClick={() => openMinnaLesson(activeLessonNumber, 'kanji-studio')}
               className="mt-4 text-xs font-semibold text-primary hover:underline flex items-center gap-1 cursor-pointer"
             >
-              <span>{t('Xem thứ tự nét & Tập viết', 'Dissect Strokes & Calligraphy')}</span>
+              <span>{t('Luyện nét Kanji', 'Practice Kanji')}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
 
-          {/* Grammar Studio */}
+          {/* 3. Grammar Studio */}
           <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-5 hover:border-primary/35 transition-colors flex flex-col justify-between">
             <div>
-              <div className="flex items-center justify-between mb-3">
+              <div className="flex items-center justify-between gap-2 mb-3">
                 <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-tertiary">
-                  <GitBranch className="w-4 h-4" />
-                  {t('Xưởng Ngữ pháp', 'Grammar Studio')}
+                  <GitBranch className="w-4 h-4 shrink-0" />
+                  {t('Ngữ pháp', 'Grammar Studio')}
                 </span>
-                <span className="text-[11px] font-mono text-outline tabular-nums">
-                  {completedLessons.length} / 74 {t('Bài', 'Units')}
+                <span
+                  className={`inline-flex items-center gap-1 text-[11px] font-mono tabular-nums ${
+                    lessonSummary.statuses['grammar-studio'].state === 'done'
+                      ? 'text-tertiary font-semibold'
+                      : 'text-outline'
+                  }`}
+                >
+                  {lessonSummary.statuses['grammar-studio'].state === 'done' && (
+                    <CheckCircle2 className="w-3 h-3" />
+                  )}
+                  <span>{lessonSummary.statuses['grammar-studio'].detailLabel}</span>
                 </span>
               </div>
-              <div className="font-serif text-xl font-bold text-on-surface">
-                〜に vs. 〜で
+              <div className="text-[10px] font-mono uppercase tracking-wider text-outline mb-1">
+                {uiLocale === 'vi' ? LESSON_STAGE_META.practice.labelVi : LESSON_STAGE_META.practice.labelEn}
+              </div>
+              <div className="font-serif text-lg font-bold text-on-surface truncate">
+                {activeMeta.grammarSummary[0] || '〜は〜です'}
               </div>
               <p className="text-xs text-on-surface-variant mt-1">
                 {t(
-                  'Đối chiếu ngữ pháp & Dojo chia thể xuyên suốt 74 bài N5–N3.',
-                  'Contrastive grammar & Conjugation Dojo across all 74 N5–N3 lessons.'
+                  'Giải thích cấu trúc, Dojo chia thể & kiểm tra hiểu bài.',
+                  'Pattern breakdowns, Conjugation Dojo & checkpoints.'
                 )}
               </p>
             </div>
             <button
               type="button"
-              onClick={() => openGrammar('ni-vs-de')}
+              onClick={() => openMinnaLesson(activeLessonNumber, 'grammar-studio')}
               className="mt-4 text-xs font-semibold text-primary hover:underline flex items-center gap-1 cursor-pointer"
             >
-              <span>{t('Đối chiếu & Làm Quiz', 'Compare & Drill Pattern')}</span>
+              <span>{t('Học Ngữ pháp', 'Open Grammar Studio')}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
 
-          {/* Listening & Shadowing */}
+          {/* 4. Sentence Drills (Minna Lesson Studio) */}
           <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-5 hover:border-primary/35 transition-colors flex flex-col justify-between">
             <div>
-              <div className="flex items-center justify-between mb-3">
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-secondary">
-                  <Headphones className="w-4 h-4" />
-                  {t('Nghe & Shadowing', 'Listening & Shadowing')}
+              <div className="flex items-center justify-between gap-2 mb-3">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary">
+                  <Layers className="w-4 h-4 shrink-0" />
+                  {t('Bài tập Minna', 'Lesson Drills')}
                 </span>
-                <span className="text-[11px] font-mono text-outline">Gemini Audio</span>
+                <span
+                  className={`inline-flex items-center gap-1 text-[11px] font-mono tabular-nums ${
+                    lessonSummary.statuses.lesson.state === 'done'
+                      ? 'text-tertiary font-semibold'
+                      : 'text-outline'
+                  }`}
+                >
+                  {lessonSummary.statuses.lesson.state === 'done' && (
+                    <CheckCircle2 className="w-3 h-3" />
+                  )}
+                  <span>{lessonSummary.statuses.lesson.detailLabel}</span>
+                </span>
+              </div>
+              <div className="text-[10px] font-mono uppercase tracking-wider text-outline mb-1">
+                {uiLocale === 'vi' ? LESSON_STAGE_META.practice.labelVi : LESSON_STAGE_META.practice.labelEn}
               </div>
               <div className="text-sm font-semibold text-on-surface">
-                {t('Nhại âm & Chấm phát âm thực tế', 'Acoustic Shadowing & Pitch Contour')}
+                {t(`Ghép câu & Trắc nghiệm Bài ${lessonCode}`, `Lesson ${lessonCode} Sentence Drills`)}
               </div>
               <p className="text-xs text-on-surface-variant mt-1">
                 {t(
-                  'Đọc phân vai Kaiwa, vẽ cao độ mora & thu âm chấm phát âm qua Gemini.',
-                  'Tokenized native cadence with pitch contour visualization & AI grading.'
+                  'Kéo thả trật tự câu, bài tập luyện mẫu câu & tổng kết độ thạo.',
+                  'Word-order assembly, drills & mastery breakdown.'
                 )}
               </p>
             </div>
             <button
               type="button"
-              onClick={() => setRoute('listening-and-shadowing')}
+              onClick={() => openMinnaLesson(activeLessonNumber, 'lesson')}
+              className="mt-4 text-xs font-semibold text-primary hover:underline flex items-center gap-1 cursor-pointer"
+            >
+              <span>{t('Làm Bài tập', 'Open Drills')}</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          {/* 5. Listening & Shadowing */}
+          <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-5 hover:border-primary/35 transition-colors flex flex-col justify-between">
+            <div>
+              <div className="flex items-center justify-between gap-2 mb-3">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-secondary">
+                  <Headphones className="w-4 h-4 shrink-0" />
+                  {t('Nghe & Shadowing', 'Listening Lab')}
+                </span>
+                <span
+                  className={`inline-flex items-center gap-1 text-[11px] font-mono tabular-nums ${
+                    lessonSummary.statuses['listening-and-shadowing'].state === 'done'
+                      ? 'text-tertiary font-semibold'
+                      : 'text-outline'
+                  }`}
+                >
+                  {lessonSummary.statuses['listening-and-shadowing'].state === 'done' && (
+                    <CheckCircle2 className="w-3 h-3" />
+                  )}
+                  <span>{lessonSummary.statuses['listening-and-shadowing'].detailLabel}</span>
+                </span>
+              </div>
+              <div className="text-[10px] font-mono uppercase tracking-wider text-outline mb-1">
+                {uiLocale === 'vi' ? LESSON_STAGE_META.practice.labelVi : LESSON_STAGE_META.practice.labelEn}
+              </div>
+              <div className="text-sm font-semibold text-on-surface">
+                {t('Nghe hiểu, chép chính tả & Pitch', 'Audio, Dictation & Pitch')}
+              </div>
+              <p className="text-xs text-on-surface-variant mt-1">
+                {t(
+                  'Nghe phân vai Kaiwa, vẽ cao độ mora & trắc nghiệm nghe hiểu.',
+                  'Native cadence, pitch contours & listening check.'
+                )}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => openMinnaLesson(activeLessonNumber, 'listening-and-shadowing')}
               className="mt-4 text-xs font-semibold text-primary hover:underline flex items-center gap-1 cursor-pointer"
             >
               <span>{t('Vào phòng Nghe', 'Enter Acoustic Lab')}</span>
@@ -699,69 +887,134 @@ export function DashboardView() {
             </button>
           </div>
 
-          {/* AI Sensei Roleplay */}
+          {/* 6. Reading & Library */}
           <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-5 hover:border-primary/35 transition-colors flex flex-col justify-between">
             <div>
-              <div className="flex items-center justify-between mb-3">
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary">
-                  <MessageSquare className="w-4 h-4" />
-                  {t('Hội thoại AI Sensei', 'AI Sensei Roleplay')}
+              <div className="flex items-center justify-between gap-2 mb-3">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-tertiary">
+                  <Library className="w-4 h-4 shrink-0" />
+                  {t('Đọc hiểu', 'Reading Archive')}
                 </span>
-                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-primary-fixed text-primary font-bold">
-                  LIVE GEMINI
+                <span
+                  className={`inline-flex items-center gap-1 text-[11px] font-mono tabular-nums ${
+                    lessonSummary.statuses['reading-and-library'].state === 'done'
+                      ? 'text-tertiary font-semibold'
+                      : 'text-outline'
+                  }`}
+                >
+                  {lessonSummary.statuses['reading-and-library'].state === 'done' && (
+                    <CheckCircle2 className="w-3 h-3" />
+                  )}
+                  <span>{lessonSummary.statuses['reading-and-library'].detailLabel}</span>
                 </span>
               </div>
+              <div className="text-[10px] font-mono uppercase tracking-wider text-outline mb-1">
+                {uiLocale === 'vi' ? LESSON_STAGE_META.practice.labelVi : LESSON_STAGE_META.practice.labelEn}
+              </div>
               <div className="text-sm font-semibold text-on-surface">
-                {t(
-                  `Đồng bộ Bài ${lessonCode}: ${activeMeta.titleJp}`,
-                  'Ginza Retro Kissaten Rengetsu'
-                )}
+                {t('Bài đọc song ngữ có Furigana', 'Bilingual Graded Readers')}
               </div>
               <p className="text-xs text-on-surface-variant mt-1">
                 {t(
-                  'Luyện phản xạ trực tiếp bám sát từ vựng/ngữ pháp bài học và lưu lịch sử lỗi.',
-                  'Converse in natural polite Japanese with real-time morphology & Keigo coaching.'
+                  'Bật/tắt Furigana, bấm nghe từng câu & câu hỏi đọc hiểu.',
+                  'Toggleable furigana, sentence audio & comprehension quiz.'
                 )}
               </p>
             </div>
             <button
               type="button"
-              onClick={() => setRoute('ai-sensei-tutor')}
+              onClick={() => openMinnaLesson(activeLessonNumber, 'reading-and-library')}
               className="mt-4 text-xs font-semibold text-primary hover:underline flex items-center gap-1 cursor-pointer"
             >
-              <span>{t('Bắt đầu hội thoại', 'Start Dialogue Session')}</span>
+              <span>{t('Mở Bài đọc', 'Open Reading')}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
 
-          {/* Reading & Library */}
+          {/* 7. Speaking & Dialogue (Kaiwa) */}
           <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-5 hover:border-primary/35 transition-colors flex flex-col justify-between">
             <div>
-              <div className="flex items-center justify-between mb-3">
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-tertiary">
-                  <Library className="w-4 h-4" />
-                  {t('Thư viện Đọc hiểu', 'Reading & Library')}
+              <div className="flex items-center justify-between gap-2 mb-3">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-secondary">
+                  <Mic className="w-4 h-4 shrink-0" />
+                  {t('Luyện nói Kaiwa', 'Speaking Kaiwa')}
                 </span>
-                <span className="text-[11px] font-mono text-outline">
-                  {t('74 Bài đọc', '74 Readers')}
+                <span
+                  className={`inline-flex items-center gap-1 text-[11px] font-mono tabular-nums ${
+                    lessonSummary.statuses['speaking-and-dialogue'].state === 'done'
+                      ? 'text-tertiary font-semibold'
+                      : 'text-outline'
+                  }`}
+                >
+                  {lessonSummary.statuses['speaking-and-dialogue'].state === 'done' && (
+                    <CheckCircle2 className="w-3 h-3" />
+                  )}
+                  <span>{lessonSummary.statuses['speaking-and-dialogue'].detailLabel}</span>
                 </span>
               </div>
+              <div className="text-[10px] font-mono uppercase tracking-wider text-outline mb-1">
+                {uiLocale === 'vi' ? LESSON_STAGE_META.output.labelVi : LESSON_STAGE_META.output.labelEn}
+              </div>
               <div className="text-sm font-semibold text-on-surface">
-                東京の小さな喫茶店 ({t('Quán cà phê nhỏ Tokyo', 'Tokyo’s Little Cafe')})
+                {t('Nhại âm & Tự kiểm tra phát âm', 'Dialogue & Pronunciation Check')}
               </div>
               <p className="text-xs text-on-surface-variant mt-1">
                 {t(
-                  'Đọc hiểu song ngữ có bật/tắt Furigana, bấm nghe từng câu & câu hỏi kiểm tra.',
-                  'Toggleable furigana immersion passages with click-to-pronounce sentences.'
+                  'Ghi âm chấm điểm AI hoặc tự kiểm tra 3 tiêu chí phát âm ngoại tuyến.',
+                  'AI pronunciation scoring or offline 3-point self-check.'
                 )}
               </p>
             </div>
             <button
               type="button"
-              onClick={() => setRoute('reading-and-library')}
+              onClick={() => openMinnaLesson(activeLessonNumber, 'speaking-and-dialogue')}
               className="mt-4 text-xs font-semibold text-primary hover:underline flex items-center gap-1 cursor-pointer"
             >
-              <span>{t('Mở Thư viện Đọc', 'Open Reading Archive')}</span>
+              <span>{t('Vào Luyện nói', 'Open Speaking')}</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          {/* 8. Writing & Composition (Sakubun) */}
+          <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-5 hover:border-primary/35 transition-colors flex flex-col justify-between">
+            <div>
+              <div className="flex items-center justify-between gap-2 mb-3">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary">
+                  <PenLine className="w-4 h-4 shrink-0" />
+                  {t('Luyện viết Sakubun', 'Writing Sakubun')}
+                </span>
+                <span
+                  className={`inline-flex items-center gap-1 text-[11px] font-mono tabular-nums ${
+                    lessonSummary.statuses['writing-and-composition'].state === 'done'
+                      ? 'text-tertiary font-semibold'
+                      : 'text-outline'
+                  }`}
+                >
+                  {lessonSummary.statuses['writing-and-composition'].state === 'done' && (
+                    <CheckCircle2 className="w-3 h-3" />
+                  )}
+                  <span>{lessonSummary.statuses['writing-and-composition'].detailLabel}</span>
+                </span>
+              </div>
+              <div className="text-[10px] font-mono uppercase tracking-wider text-outline mb-1">
+                {uiLocale === 'vi' ? LESSON_STAGE_META.output.labelVi : LESSON_STAGE_META.output.labelEn}
+              </div>
+              <div className="text-sm font-semibold text-on-surface">
+                {t('Viết đoạn văn & Kiểm tra mẫu câu', 'Composition & Pattern Check')}
+              </div>
+              <p className="text-xs text-on-surface-variant mt-1">
+                {t(
+                  'Tự kiểm tra mẫu câu ngoại tuyến hoặc nhờ Sensei AI sửa chi tiết.',
+                  'Offline grammar pattern check or detailed AI Sensei review.'
+                )}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => openMinnaLesson(activeLessonNumber, 'writing-and-composition')}
+              className="mt-4 text-xs font-semibold text-primary hover:underline flex items-center gap-1 cursor-pointer"
+            >
+              <span>{t('Vào Luyện viết', 'Open Writing')}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>

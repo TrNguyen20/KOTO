@@ -47,6 +47,14 @@ export interface LessonStatRecord {
   listeningAnswers: Record<string, string>;
   readingAnswers?: Record<string, string>;
   readingChoice: string;
+  vocabQueuedCount?: number;
+  vocabTotal?: number;
+  kanjiPracticedChars?: string[];
+  kanjiTotal?: number;
+  speakingCompletedIds?: string[];
+  speakingTotal?: number;
+  writingCompletedIds?: string[];
+  writingTotal?: number;
 }
 
 export interface ExamAttemptRecord {

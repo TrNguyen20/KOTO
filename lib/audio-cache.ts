@@ -327,7 +327,7 @@ async function fetchFromBrowserGeminiTts(
     return null;
   }
 
-  const ttsAi = createBrowserGeminiClient(apiKey, 'v1beta');
+  const ttsAi = await createBrowserGeminiClient(apiKey, 'v1beta');
 
   const callModel = async (model: string, includeSpeechMetadata: boolean) => {
     return ttsAi.models.generateContent({

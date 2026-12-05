@@ -105,6 +105,23 @@ function sanitizeLessonStatsMap(
           ? v.readingAnswers
           : {},
       readingChoice: typeof v.readingChoice === 'string' ? v.readingChoice : '',
+      vocabQueuedCount:
+        typeof v.vocabQueuedCount === 'number' ? Math.max(0, v.vocabQueuedCount) : 0,
+      vocabTotal: typeof v.vocabTotal === 'number' ? Math.max(0, v.vocabTotal) : 0,
+      kanjiPracticedChars: Array.isArray(v.kanjiPracticedChars)
+        ? v.kanjiPracticedChars.filter((c): c is string => typeof c === 'string').slice(0, 40)
+        : [],
+      kanjiTotal: typeof v.kanjiTotal === 'number' ? Math.max(0, v.kanjiTotal) : 0,
+      speakingCompletedIds: Array.isArray(v.speakingCompletedIds)
+        ? v.speakingCompletedIds.filter((c): c is string => typeof c === 'string').slice(0, 40)
+        : [],
+      speakingTotal:
+        typeof v.speakingTotal === 'number' ? Math.max(0, v.speakingTotal) : 0,
+      writingCompletedIds: Array.isArray(v.writingCompletedIds)
+        ? v.writingCompletedIds.filter((c): c is string => typeof c === 'string').slice(0, 20)
+        : [],
+      writingTotal:
+        typeof v.writingTotal === 'number' ? Math.max(0, v.writingTotal) : 0,
     };
   }
   return out;

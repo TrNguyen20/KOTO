@@ -1,6 +1,6 @@
 'use client';
 
-import { GoogleGenAI } from '@google/genai';
+import type { GoogleGenAI } from '@google/genai';
 import { UiLocale } from '@/lib/koto-i18n';
 
 export const GEMINI_KEY_STORAGE = 'koto_gemini_api_key_v1';
@@ -122,18 +122,19 @@ export function maskGeminiKey(key: string | null | undefined): string {
   return `${clean.slice(0, 6)}••••••${clean.slice(-4)}`;
 }
 
-export function createBrowserGeminiClient(
+export async function createBrowserGeminiClient(
   apiKey: string,
   apiVersion?: 'v1' | 'v1beta'
-): GoogleGenAI {
+): Promise<GoogleGenAI> {
+  const { GoogleGenAI: GoogleGenAICtor } = await import('@google/genai');
   if (apiVersion) {
-    return new GoogleGenAI({
+    return new GoogleGenAICtor({
       apiKey: apiKey.trim(),
       apiVersion,
       httpOptions: { apiVersion },
     });
   }
-  return new GoogleGenAI({
+  return new GoogleGenAICtor({
     apiKey: apiKey.trim(),
   });
 }
@@ -251,7 +252,7 @@ export async function validateGeminiApiKey(
     };
   }
 
-  const ai = createBrowserGeminiClient(trimmed);
+  const ai = await createBrowserGeminiClient(trimmed);
   const candidateModels = [PRIMARY_TEXT_MODEL, FALLBACK_TEXT_MODEL];
   let lastError: unknown = null;
 

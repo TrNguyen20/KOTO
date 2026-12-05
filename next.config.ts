@@ -36,6 +36,7 @@ export default function createNextConfig(phase: string): NextConfig {
     outputFileTracingExcludes: {
       '*': [
         '**/*.map',
+        '**/*.d.ts',
         '**/node_modules/firebase-tools/**',
         '**/node_modules/eslint/**',
         '**/node_modules/eslint-config-next/**',
@@ -56,6 +57,7 @@ export default function createNextConfig(phase: string): NextConfig {
         '**/node_modules/next/dist/compiled/@edge-runtime/primitives/**',
         '**/node_modules/next/dist/compiled/next-server/*-turbo*.runtime.*',
         '**/node_modules/next/dist/compiled/next-server/*-experimental*.runtime.*',
+        '**/node_modules/next/dist/compiled/next-server/**/*.dev.js',
         '**/node_modules/next/dist/compiled/terser/**',
         '**/node_modules/next/dist/compiled/cssnano-simple/**',
         '**/node_modules/next/dist/compiled/@ampproject/**',
@@ -68,16 +70,25 @@ export default function createNextConfig(phase: string): NextConfig {
     experimental: {
       devtoolSegmentExplorer: false,
       optimizePackageImports: ['lucide-react', 'motion'],
+      cpus: 4,
+      memoryBasedWorkersCount: true,
+      webpackBuildWorker: true,
+      parallelServerBuildTraces: true,
+      preloadEntriesOnStart: false,
     },
-    webpack: (config, { dev }) => {
-      // HMR is disabled in AI Studio via DISABLE_HMR env var.
-      // Do not modify—file watching is disabled to prevent flickering during agent edits.
-      if (dev && process.env.DISABLE_HMR === 'true') {
-        config.watchOptions = {
-          ignored: /.*/,
-        };
-      }
-      return config;
-    },
+    ...(isDev
+      ? {
+          webpack: (config) => {
+            // HMR is disabled in AI Studio via DISABLE_HMR env var.
+            // Do not modify—file watching is disabled to prevent flickering during agent edits.
+            if (process.env.DISABLE_HMR === 'true') {
+              config.watchOptions = {
+                ignored: /.*/,
+              };
+            }
+            return config;
+          },
+        }
+      : {}),
   };
 }

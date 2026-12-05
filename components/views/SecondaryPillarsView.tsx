@@ -35,6 +35,7 @@ import { RubySegment } from '@/lib/koto-data';
 import { RubyText } from '@/components/RubyText';
 import { useMinnaLesson } from '@/hooks/use-minna-lesson';
 import { LessonSwitcherBar } from '@/components/LessonSwitcherBar';
+import { GuidedNextStepBar } from '@/components/GuidedNextStepBar';
 import { formatSrsIntervalPreview } from '@/lib/koto-srs';
 import { getLessonWritingPrompts } from '@/lib/minna-writing-prompts';
 import { buildListeningPitchPhrases, parseKaiwaDialogue } from '@/lib/pitch-accent';
@@ -448,6 +449,9 @@ export function SpeakingDialogueView() {
     speakingText,
     activeDialogueTurn,
     setRoute,
+    lessonStats,
+    recordLessonSkillProgress,
+    showToast,
     uiLocale,
     t,
   } = useKoto();
@@ -456,6 +460,11 @@ export function SpeakingDialogueView() {
 
   const [scope, setScope] = useState<'minna' | 'situational'>('minna');
   const [selectedPromptId, setSelectedPromptId] = useState<string>('');
+  const [selfCheckItems, setSelfCheckItems] = useState<Record<string, boolean>>({
+    mora: false,
+    particle: false,
+    pitch: false,
+  });
 
   const lessonPrompts = useMemo(() => {
     if (!pack) return [];
@@ -517,11 +526,27 @@ export function SpeakingDialogueView() {
     [activePrompt.pitchMoras, activePrompt.jp]
   );
 
+  const completedSpeakingIds =
+    lessonStats[String(activeLessonNumber)]?.speakingCompletedIds ?? [];
+
+  const markSpeakingPromptDone = (promptId: string) => {
+    if (scope !== 'minna') return;
+    recordLessonSkillProgress(activeLessonNumber, {
+      speakingCompletedId: promptId,
+      speakingTotal: lessonPrompts.length,
+    });
+  };
+
   const shadowing = useAudioShadowing({
     targetJapanese: activePrompt.jp,
     jlptLevel: meta.jlpt,
     lessonNumber: scope === 'minna' ? meta.lessonNumber : undefined,
     uiLocale,
+    onEvaluated: (evalResult) => {
+      if (scope === 'minna' && evalResult.overallScore >= 60) {
+        markSpeakingPromptDone(activePrompt.id);
+      }
+    },
   });
 
   const playActiveModel = () => {
@@ -608,32 +633,43 @@ export function SpeakingDialogueView() {
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <div className="lg:col-span-4 space-y-2.5">
-            {activeList.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => {
-                  setSelectedPromptId(p.id);
-                  shadowing.resetTake();
-                }}
-                className={`w-full p-4 rounded-lg border text-left cursor-pointer transition-colors ${
-                  activePrompt.id === p.id
-                    ? 'bg-primary-fixed/25 border-primary'
-                    : 'bg-surface-container-lowest border-on-surface/10 hover:border-primary/40'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2 text-[10px] font-mono text-outline uppercase">
-                  <span>{p.speaker}</span>
-                  <span>
-                    {scope === 'minna'
-                      ? `L${String(meta.lessonNumber).padStart(2, '0')}`
-                      : t('Tình huống', 'Scenario')}
-                  </span>
-                </div>
-                <div className="text-xs font-bold text-on-surface mt-0.5">{p.title}</div>
-                <div className="font-serif text-sm text-primary mt-1 line-clamp-2">{p.jp}</div>
-              </button>
-            ))}
+            {activeList.map((p) => {
+              const isDone = scope === 'minna' && completedSpeakingIds.includes(p.id);
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedPromptId(p.id);
+                    shadowing.resetTake();
+                    setSelfCheckItems({ mora: false, particle: false, pitch: false });
+                  }}
+                  className={`w-full p-4 rounded-lg border text-left cursor-pointer transition-colors ${
+                    activePrompt.id === p.id
+                      ? 'bg-primary-fixed/25 border-primary'
+                      : isDone
+                        ? 'bg-tertiary-fixed/15 border-tertiary/30 hover:border-primary/40'
+                        : 'bg-surface-container-lowest border-on-surface/10 hover:border-primary/40'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2 text-[10px] font-mono text-outline uppercase">
+                    <span>{p.speaker}</span>
+                    <span className="inline-flex items-center gap-1">
+                      {isDone && (
+                        <CheckCircle2 className="w-3 h-3 text-tertiary shrink-0" />
+                      )}
+                      <span>
+                        {scope === 'minna'
+                          ? `L${String(meta.lessonNumber).padStart(2, '0')}`
+                          : t('Tình huống', 'Scenario')}
+                      </span>
+                    </span>
+                  </div>
+                  <div className="text-xs font-bold text-on-surface mt-0.5">{p.title}</div>
+                  <div className="font-serif text-sm text-primary mt-1 line-clamp-2">{p.jp}</div>
+                </button>
+              );
+            })}
           </div>
 
           <div className="lg:col-span-8 bg-surface-container-lowest rounded-lg border border-on-surface/10 p-6 space-y-5">
@@ -902,8 +938,114 @@ export function SpeakingDialogueView() {
                 </div>
               </div>
             )}
+            {/* Offline / Self-Check Speaking Verification (No AI Key Required) */}
+            {scope === 'minna' && (
+              <div className="p-4 rounded-md bg-surface-container-low border border-outline-variant/20 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-[11px] font-mono uppercase tracking-wider text-secondary font-bold">
+                      {t('Tự kiểm tra phát âm (Không cần AI)', 'Offline Pronunciation Self-Check')}
+                    </div>
+                    <p className="text-xs text-on-surface-variant mt-0.5">
+                      {t(
+                        'Nghe giọng mẫu, thu âm đối chiếu và tự đánh dấu 3 tiêu chí để ghi nhận hoàn thành câu nói này.',
+                        'Listen to the model, compare your recording, and check all 3 criteria to log this prompt.'
+                      )}
+                    </p>
+                  </div>
+                  {completedSpeakingIds.includes(activePrompt.id) && (
+                    <span className="inline-flex items-center gap-1 text-[11px] font-mono font-bold text-tertiary">
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <span>{t('Đã hoàn thành', 'Practiced')}</span>
+                    </span>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+                  {(
+                    [
+                      {
+                        key: 'mora',
+                        label: t('Đọc rõ từng nhịp mora', 'Clear mora rhythm'),
+                      },
+                      {
+                        key: 'particle',
+                        label: t('Đọc đúng trợ từ', 'Accurate particles'),
+                      },
+                      {
+                        key: 'pitch',
+                        label: t('Khớp cao độ câu mẫu', 'Matched pitch contour'),
+                      },
+                    ] as const
+                  ).map((item) => {
+                    const checked = Boolean(selfCheckItems[item.key]);
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        onClick={() =>
+                          setSelfCheckItems((prev) => ({
+                            ...prev,
+                            [item.key]: !prev[item.key],
+                          }))
+                        }
+                        className={`p-2.5 rounded-md border text-left flex items-center gap-2 cursor-pointer transition-colors ${
+                          checked
+                            ? 'bg-tertiary-fixed/30 border-tertiary/40 text-tertiary font-semibold'
+                            : 'bg-surface-container-lowest border-on-surface/10 text-on-surface-variant'
+                        }`}
+                      >
+                        <CheckCircle2
+                          className={`w-3.5 h-3.5 shrink-0 ${
+                            checked ? 'text-tertiary' : 'text-outline/50'
+                          }`}
+                        />
+                        <span>{item.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-mono text-outline tabular-nums">
+                    {t(
+                      `Tiến độ Kaiwa Bài ${String(meta.lessonNumber).padStart(2, '0')}: ${completedSpeakingIds.length}/${lessonPrompts.length} mẫu`,
+                      `Lesson ${String(meta.lessonNumber).padStart(2, '0')} Kaiwa: ${completedSpeakingIds.length}/${lessonPrompts.length} prompts`
+                    )}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      markSpeakingPromptDone(activePrompt.id);
+                      showToast(
+                        t(
+                          `Đã ghi nhận hoàn thành mẫu nói "${activePrompt.title}".`,
+                          `Marked "${activePrompt.title}" as practiced.`
+                        )
+                      );
+                    }}
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md text-xs font-semibold cursor-pointer whitespace-nowrap ${
+                      completedSpeakingIds.includes(activePrompt.id)
+                        ? 'bg-tertiary-fixed/40 text-tertiary border border-tertiary/30'
+                        : 'bg-secondary text-on-secondary hover:opacity-95'
+                    }`}
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>
+                      {completedSpeakingIds.includes(activePrompt.id)
+                        ? t('Đã lưu hoàn thành câu này', 'Saved Prompt Completion')
+                        : t('Xác nhận đã luyện câu này', 'Confirm Prompt Practiced')}
+                    </span>
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
+      )}
+
+      {scope === 'minna' && (
+        <GuidedNextStepBar currentRoute="speaking-and-dialogue" />
       )}
     </div>
   );
@@ -1397,6 +1539,8 @@ export function ReadingLibraryView() {
                   })}
                 </div>
               </div>
+
+              <GuidedNextStepBar currentRoute="reading-and-library" />
             </div>
           )}
         </div>
@@ -1550,6 +1694,55 @@ export function ReadingLibraryView() {
 /* ============================================================================
  * 4. Writing & Composition Lab (Lesson L01-L25 Contextualized Prompts)
  * ========================================================================== */
+function evaluateLocalWritingSelfCheck(
+  draftText: string,
+  targetGrammar: string[],
+  suggestedVocab: string[]
+) {
+  const clean = draftText.trim();
+  const hasJapanese = /[\u3040-\u30ff\u4e00-\u9faf]/.test(clean);
+  const lengthOk = clean.length >= 6 && hasJapanese;
+
+  const grammarTokens = targetGrammar
+    .flatMap((pattern) =>
+      pattern
+        .replace(/[〜～／/・\s]/g, ' ')
+        .split(' ')
+        .map((s) => s.trim())
+        .filter((s) => s.length >= 1)
+    )
+    .filter((tok, idx, arr) => arr.indexOf(tok) === idx);
+
+  const matchedGrammarTokens = grammarTokens.filter((tok) => clean.includes(tok));
+  const matchedVocab = suggestedVocab.filter((w) => clean.includes(w));
+  const hasPoliteEnding = /(です|ます|ません|でした|ました|じゃありません|か|。)$/.test(clean);
+
+  const grammarRatio =
+    grammarTokens.length > 0 ? matchedGrammarTokens.length / grammarTokens.length : 1;
+  const vocabRatio =
+    suggestedVocab.length > 0 ? matchedVocab.length / suggestedVocab.length : 1;
+
+  const score = Math.min(
+    95,
+    Math.round(
+      (lengthOk ? 35 : 10) +
+        grammarRatio * 35 +
+        Math.min(1, vocabRatio * 1.5) * 15 +
+        (hasPoliteEnding ? 15 : 5)
+    )
+  );
+
+  return {
+    lengthOk,
+    hasPoliteEnding,
+    matchedGrammarTokens,
+    grammarTokens,
+    matchedVocab,
+    targetGrammarUsed: lengthOk && (grammarTokens.length === 0 || matchedGrammarTokens.length > 0),
+    score,
+  };
+}
+
 export function WritingCompositionView() {
   const {
     activeLessonNumber,
@@ -1559,8 +1752,10 @@ export function WritingCompositionView() {
     writingSubmissions,
     saveWritingSubmission,
     deleteWritingSubmission,
+    lessonStats,
     geminiKeyActive,
     setGeminiKeyModalOpen,
+    showToast,
   } = useKoto();
   const isVi = uiLocale === 'vi';
   const clampedLesson = Math.max(1, Math.min(74, activeLessonNumber));
@@ -1576,6 +1771,7 @@ export function WritingCompositionView() {
 
   const [draftsByPromptId, setDraftsByPromptId] = useState<Record<string, string>>({});
   const draft = draftsByPromptId[activePrompt.id] ?? '';
+  const [localCheckPromptId, setLocalCheckPromptId] = useState<string | null>(null);
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -1595,6 +1791,26 @@ export function WritingCompositionView() {
   >({});
 
   const result = resultByPromptId[activePrompt.id] ?? null;
+  const savedWritingIds = useMemo(
+    () =>
+      new Set([
+        ...(lessonStats[String(clampedLesson)]?.writingCompletedIds ?? []),
+        ...writingSubmissions
+          .filter((item) => item.lessonNumber === clampedLesson)
+          .map((item) => item.promptId),
+      ]),
+    [lessonStats, writingSubmissions, clampedLesson]
+  );
+
+  const localSelfCheck = useMemo(
+    () =>
+      evaluateLocalWritingSelfCheck(
+        draft,
+        activePrompt.targetGrammar,
+        activePrompt.suggestedVocab
+      ),
+    [draft, activePrompt.targetGrammar, activePrompt.suggestedVocab]
+  );
 
   const filteredArchive = useMemo(() => {
     if (historyFilter === 'all') return writingSubmissions;
@@ -1696,7 +1912,7 @@ export function WritingCompositionView() {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         {prompts.map((p, idx) => {
           const selected = p.id === activePrompt.id;
-          const evaluated = Boolean(resultByPromptId[p.id]);
+          const evaluated = Boolean(resultByPromptId[p.id]) || savedWritingIds.has(p.id);
           return (
             <button
               key={p.id}
@@ -1803,24 +2019,120 @@ export function WritingCompositionView() {
         />
 
         {!geminiKeyActive ? (
-          <div className="p-4 rounded-md bg-surface-container border border-dashed border-on-surface/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-start gap-2.5 text-xs text-outline">
-              <Lock className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>
-                {t(
-                  'Tính năng chấm bài AI Sensei đang ở trạng thái xám (chưa kích hoạt). Nhập Gemini API Key cá nhân để Sensei chấm câu tự động.',
-                  'AI Sensei composition grading is inactive. Enter your personal Gemini API key to unlock automatic feedback.'
-                )}
-              </span>
+          <div className="space-y-3">
+            <div className="p-4 rounded-md bg-surface-container border border-dashed border-on-surface/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-start gap-2.5 text-xs text-outline">
+                <Lock className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>
+                  {t(
+                    'Chưa bật Gemini API Key — Bạn vẫn có thể tự kiểm tra mẫu câu & lưu bài ngay bên dưới, hoặc nhập Key để Sensei AI sửa chi tiết.',
+                    'Gemini API key inactive — You can still run Local Pattern Self-Check & save your draft below, or enter a key for AI Sensei critique.'
+                  )}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setGeminiKeyModalOpen(true)}
+                className="px-4 py-2 rounded-md bg-surface-container-lowest border border-on-surface/20 hover:border-primary/50 text-xs font-semibold text-on-surface inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+              >
+                <KeyRound className="w-3.5 h-3.5 text-primary" />
+                <span>{t('Nhập Key kích hoạt AI Sensei', 'Enter Key to Unlock')}</span>
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => setGeminiKeyModalOpen(true)}
-              className="px-4 py-2 rounded-md bg-surface-container-lowest border border-on-surface/20 hover:border-primary/50 text-xs font-semibold text-on-surface inline-flex items-center gap-1.5 cursor-pointer shrink-0"
-            >
-              <KeyRound className="w-3.5 h-3.5 text-primary" />
-              <span>{t('Nhập Key kích hoạt AI Sensei', 'Enter Key to Unlock')}</span>
-            </button>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                disabled={!draft.trim()}
+                onClick={() => {
+                  setLocalCheckPromptId(activePrompt.id);
+                  saveWritingSubmission({
+                    lessonNumber: activePrompt.lesson,
+                    promptId: activePrompt.id,
+                    promptTitle: activePrompt.title,
+                    submissionText: draft.trim(),
+                    correctedJapanese: activePrompt.sampleStarter,
+                    romaji: '',
+                    naturalnessScore: localSelfCheck.score,
+                    targetGrammarUsed: localSelfCheck.targetGrammarUsed,
+                    grammarCheckNote: t(
+                      `[Tự kiểm tra cục bộ] Khớp ${localSelfCheck.matchedGrammarTokens.length}/${localSelfCheck.grammarTokens.length} thành phần ngữ pháp · ${localSelfCheck.matchedVocab.length}/${activePrompt.suggestedVocab.length} từ gợi ý.`,
+                      `[Local Self-Check] Matched ${localSelfCheck.matchedGrammarTokens.length}/${localSelfCheck.grammarTokens.length} grammar tokens · ${localSelfCheck.matchedVocab.length}/${activePrompt.suggestedVocab.length} suggested words.`
+                    ),
+                    feedback: t(
+                      'Đã lưu bản viết theo chế độ tự kiểm tra không cần AI. Hãy đối chiếu với câu mẫu bên cạnh.',
+                      'Saved under offline Self-Check mode. Compare your sentence against the model pattern.'
+                    ),
+                    keyTakeaway: `${activePrompt.targetGrammar.join(' · ')}`,
+                    uiLocale,
+                  });
+                  showToast(
+                    t(
+                      `Đã tự kiểm tra & lưu bài viết Bài ${String(activePrompt.lesson).padStart(2, '0')}.`,
+                      `Saved self-checked writing for Lesson ${String(activePrompt.lesson).padStart(2, '0')}.`
+                    )
+                  );
+                }}
+                className="px-4 py-2.5 rounded-md bg-secondary text-on-secondary text-xs font-semibold hover:opacity-95 disabled:opacity-50 inline-flex items-center gap-2 cursor-pointer"
+              >
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                <span>{t('Tự kiểm tra mẫu câu & Lưu bài', 'Self-Check Pattern & Save')}</span>
+              </button>
+            </div>
+
+            {(localCheckPromptId === activePrompt.id || draft.trim().length > 0) && (
+              <div className="p-4 rounded-md bg-surface-container-low border border-outline-variant/20 space-y-2.5 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-bold text-secondary">
+                    {t('Kiểm tra nhanh cấu trúc (Offline)', 'Quick Structure Check (Offline)')}
+                  </span>
+                  <span className="font-mono font-bold text-on-surface tabular-nums">
+                    {t('Ước lượng khớp mẫu:', 'Pattern Match:')} {localSelfCheck.score}%
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px]">
+                  <div className="p-2 rounded-sm bg-surface-container-lowest border border-on-surface/10">
+                    <span className="text-outline">{t('Độ dài câu:', 'Sentence length:')}</span>{' '}
+                    <strong className={localSelfCheck.lengthOk ? 'text-tertiary' : 'text-error'}>
+                      {localSelfCheck.lengthOk ? t('Đạt', 'OK') : t('Quá ngắn', 'Too short')}
+                    </strong>
+                  </div>
+                  <div className="p-2 rounded-sm bg-surface-container-lowest border border-on-surface/10">
+                    <span className="text-outline">{t('Ngữ pháp yêu cầu:', 'Target grammar:')}</span>{' '}
+                    <strong
+                      className={localSelfCheck.targetGrammarUsed ? 'text-tertiary' : 'text-error'}
+                    >
+                      {localSelfCheck.matchedGrammarTokens.length}/
+                      {Math.max(1, localSelfCheck.grammarTokens.length)}
+                    </strong>
+                  </div>
+                  <div className="p-2 rounded-sm bg-surface-container-lowest border border-on-surface/10">
+                    <span className="text-outline">{t('Từ gợi ý đã dùng:', 'Suggested vocab:')}</span>{' '}
+                    <strong className="text-on-surface">
+                      {localSelfCheck.matchedVocab.length}/{activePrompt.suggestedVocab.length}
+                    </strong>
+                  </div>
+                </div>
+                <div className="p-2.5 rounded-sm bg-surface-container-lowest border border-on-surface/10 flex items-center justify-between gap-2">
+                  <div>
+                    <span className="text-[10px] font-mono uppercase text-outline block">
+                      {t('Câu mẫu tham khảo:', 'Model Reference:')}
+                    </span>
+                    <span className="font-serif text-sm font-bold text-on-surface">
+                      {activePrompt.sampleStarter}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => speakJapanese(activePrompt.sampleStarter)}
+                    className="p-1.5 rounded-sm border border-on-surface/10 text-secondary hover:text-primary shrink-0 cursor-pointer"
+                    aria-label={t('Nghe câu mẫu', 'Play model sentence')}
+                  >
+                    <Volume2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         ) : (
           <button
@@ -2099,6 +2411,8 @@ export function WritingCompositionView() {
           </div>
         )}
       </section>
+
+      <GuidedNextStepBar currentRoute="writing-and-composition" />
     </div>
   );
 }

@@ -24,6 +24,7 @@ import { useMinnaLesson } from '@/hooks/use-minna-lesson';
 import { LessonSwitcherBar } from '@/components/LessonSwitcherBar';
 import { postSenseiApi } from '@/lib/sensei-client';
 import { ConjugationDrillLab } from '@/components/ConjugationDrillLab';
+import { GuidedNextStepBar } from '@/components/GuidedNextStepBar';
 
 type GrammarScope = 'minna' | 'conjugation' | 'core';
 
@@ -620,6 +621,7 @@ export function GrammarStudioView() {
               </div>
             </>
           ) : null}
+          <GuidedNextStepBar currentRoute="grammar-studio" />
         </div>
       ) : (
         <>

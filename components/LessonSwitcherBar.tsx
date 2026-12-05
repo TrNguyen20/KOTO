@@ -1,25 +1,51 @@
 'use client';
 
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
   CheckCircle2,
   Circle,
   BookOpen,
+  Grid2x2,
   Layers,
   Headphones,
   FileText,
   Sparkles,
+  Mic,
+  PenTool,
   Award,
 } from 'lucide-react';
 import { useKoto } from '@/context/KotoContext';
 import { MINNA_LESSONS_META, getLessonMeta } from '@/lib/minna-index';
+import {
+  LESSON_FLOW_MODULES,
+  LESSON_STAGE_META,
+  LessonModuleRoute,
+  LessonStageId,
+  resolveLesson7PillarSummary,
+} from '@/lib/study-flow';
 
 interface LessonSwitcherBarProps {
   showSkillLinks?: boolean;
   showCompleteToggle?: boolean;
 }
+
+const MODULE_ICONS: Record<
+  LessonModuleRoute,
+  React.ComponentType<{ className?: string }>
+> = {
+  'vocabulary-lab': BookOpen,
+  'kanji-studio': Grid2x2,
+  'grammar-studio': Layers,
+  lesson: Sparkles,
+  'listening-and-shadowing': Headphones,
+  'reading-and-library': FileText,
+  'speaking-and-dialogue': Mic,
+  'writing-and-composition': PenTool,
+};
+
+const STAGE_ORDER: LessonStageId[] = ['input', 'practice', 'output'];
 
 export function LessonSwitcherBar({
   showSkillLinks = false,
@@ -31,6 +57,8 @@ export function LessonSwitcherBar({
     completedLessons,
     toggleLessonComplete,
     lessonStats,
+    srsCards,
+    writingSubmissions,
     route,
     setRoute,
     uiLocale,
@@ -43,6 +71,17 @@ export function LessonSwitcherBar({
   const isMastered = Boolean(activeStat?.mastered);
   const masteryScore = activeStat?.overallScore ?? 0;
   const levelLessons = MINNA_LESSONS_META.filter((l) => l.jlpt === meta.jlpt);
+
+  const summary = useMemo(
+    () =>
+      resolveLesson7PillarSummary({
+        lessonNumber: activeLessonNumber,
+        stat: activeStat,
+        srsCards,
+        writingSubmissions,
+      }),
+    [activeLessonNumber, activeStat, srsCards, writingSubmissions]
+  );
 
   return (
     <div className="bg-surface-container-lowest rounded-lg border border-on-surface/12 p-3.5 sm:p-4 space-y-3">
@@ -132,7 +171,8 @@ export function LessonSwitcherBar({
         {/* Lesson Status & Complete Toggle */}
         <div className="flex flex-wrap items-center justify-between lg:justify-end gap-2.5">
           <div className="text-xs text-outline font-mono tabular-nums">
-            Minna {meta.jlpt === 'N5' ? 'I' : meta.jlpt === 'N4' ? 'II' : 'Chūkyū'} · {t('Chương', 'Unit')} {String(meta.unitNumber).padStart(2, '0')} ·{' '}
+            Minna {meta.jlpt === 'N5' ? 'I' : meta.jlpt === 'N4' ? 'II' : 'Chūkyū'} ·{' '}
+            {t('Chương', 'Unit')} {String(meta.unitNumber).padStart(2, '0')} ·{' '}
             <span className="text-on-surface font-semibold">
               {meta.jlpt === 'N3'
                 ? `${completedLessons.filter((n) => n >= 51 && n <= 74).length}/24 N3`
@@ -178,58 +218,130 @@ export function LessonSwitcherBar({
               ) : (
                 <Circle className="w-3.5 h-3.5" />
               )}
-              <span>{isCompleted ? t('Đã hoàn thành', 'Completed') : t('Đánh dấu xong', 'Mark Complete')}</span>
+              <span>
+                {isCompleted ? t('Đã hoàn thành', 'Completed') : t('Đánh dấu xong', 'Mark Complete')}
+              </span>
             </button>
           )}
         </div>
       </div>
 
-      {/* Title & Optional 6-Skill Quick Switch */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2.5 border-t border-on-surface/10">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="font-mono font-bold text-primary">
-              {t('BÀI', 'LESSON')} {String(meta.lessonNumber).padStart(2, '0')}
-            </span>
-            <span className="text-outline">·</span>
-            <span className="font-serif font-bold text-on-surface">{meta.titleJp}</span>
-            <span className="text-outline hidden sm:inline">·</span>
-            <span className="text-on-surface-variant truncate">
-              {uiLocale === 'vi' ? meta.titleVi : meta.titleEn}
-            </span>
-          </div>
+      {/* Title & Overall 7-Pillar Lesson Progress */}
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-on-surface/10">
+        <div className="flex flex-wrap items-center gap-2 text-xs min-w-0">
+          <span className="font-mono font-bold text-primary whitespace-nowrap">
+            {t('BÀI', 'LESSON')} {String(meta.lessonNumber).padStart(2, '0')}
+          </span>
+          <span className="text-outline" aria-hidden="true">
+            ·
+          </span>
+          <span className="font-serif font-bold text-on-surface whitespace-nowrap">
+            {meta.titleJp}
+          </span>
+          <span className="text-outline hidden sm:inline" aria-hidden="true">
+            ·
+          </span>
+          <span className="text-on-surface-variant truncate">
+            {uiLocale === 'vi' ? meta.titleVi : meta.titleEn}
+          </span>
         </div>
 
-        {showSkillLinks && (
-          <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
-            {[
-              { r: 'lesson' as const, label: t('Bài tập', 'Exercises'), icon: Sparkles },
-              { r: 'vocabulary-lab' as const, label: t('Từ vựng', 'Vocab'), icon: BookOpen },
-              { r: 'grammar-studio' as const, label: t('Ngữ pháp', 'Grammar'), icon: Layers },
-              { r: 'listening-and-shadowing' as const, label: t('Nghe', 'Listening'), icon: Headphones },
-              { r: 'reading-and-library' as const, label: t('Đọc', 'Reading'), icon: FileText },
-            ].map((item) => {
-              const Icon = item.icon;
-              const isActive = route === item.r;
-              return (
-                <button
-                  key={item.r}
-                  type="button"
-                  onClick={() => setRoute(item.r)}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-sm text-[11px] font-medium whitespace-nowrap border cursor-pointer transition-colors ${
-                    isActive
-                      ? 'bg-primary text-on-primary border-primary'
-                      : 'bg-surface-container-low text-on-surface-variant border-on-surface/10 hover:bg-surface-container'
-                  }`}
-                >
-                  <Icon className="w-3 h-3" />
-                  <span>{item.label}</span>
-                </button>
-              );
-            })}
-          </div>
-        )}
+        <div className="flex items-center gap-2 text-[11px] font-mono text-outline tabular-nums whitespace-nowrap">
+          <span>
+            {t(
+              `Tiến độ bài: ${summary.doneCount}/${summary.totalModules} phần`,
+              `Lesson Flow: ${summary.doneCount}/${summary.totalModules} done`
+            )}
+          </span>
+          <span aria-hidden="true">·</span>
+          <span
+            className={`font-bold ${
+              summary.doneCount === summary.totalModules
+                ? 'text-tertiary'
+                : summary.overall7Pct > 0
+                  ? 'text-primary'
+                  : 'text-outline'
+            }`}
+          >
+            {summary.overall7Pct}%
+          </span>
+        </div>
       </div>
+
+      {/* 3-Stage Guided Skill Navigation (1. Input · 2. Practice · 3. Output) */}
+      {showSkillLinks && (
+        <div className="pt-2.5 border-t border-on-surface/8 flex flex-wrap items-center gap-x-4 gap-y-2">
+          {STAGE_ORDER.map((stageId, stageIdx) => {
+            const stageMeta = LESSON_STAGE_META[stageId];
+            const stageModules = LESSON_FLOW_MODULES.filter((m) => m.stage === stageId);
+            const stageCount = summary.stageDoneCounts[stageId];
+
+            return (
+              <div
+                key={stageId}
+                className={`flex flex-wrap items-center gap-1.5 ${
+                  stageIdx > 0 ? 'lg:pl-3 lg:border-l lg:border-on-surface/10' : ''
+                }`}
+              >
+                <span className="text-[10px] font-mono uppercase tracking-wider text-outline font-bold whitespace-nowrap mr-0.5 tabular-nums">
+                  {uiLocale === 'vi' ? stageMeta.labelVi : stageMeta.labelEn}
+                  <span className="ml-1 text-outline/75 font-normal">
+                    ({stageCount.done}/{stageCount.total})
+                  </span>
+                </span>
+
+                <div className="flex flex-wrap items-center gap-1">
+                  {stageModules.map((mod) => {
+                    const Icon = MODULE_ICONS[mod.route];
+                    const isActive = route === mod.route;
+                    const modStatus = summary.statuses[mod.route];
+                    const isDone = modStatus.state === 'done';
+                    const isStarted = modStatus.state === 'in-progress';
+
+                    return (
+                      <button
+                        key={mod.route}
+                        type="button"
+                        onClick={() => setRoute(mod.route)}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-sm text-[11px] font-medium whitespace-nowrap shrink-0 border cursor-pointer transition-colors ${
+                          isActive
+                            ? 'bg-primary text-on-primary border-primary font-semibold'
+                            : isDone
+                              ? 'bg-tertiary-fixed/25 text-tertiary border-tertiary/30 hover:bg-tertiary-fixed/40'
+                              : isStarted
+                                ? 'bg-secondary-fixed/30 text-secondary border-secondary/30 hover:bg-secondary-fixed/50'
+                                : 'bg-surface-container-low text-on-surface-variant border-on-surface/12 hover:bg-surface-container hover:text-on-surface'
+                        }`}
+                        title={`${uiLocale === 'vi' ? mod.fullVi : mod.fullEn} (${modStatus.detailLabel})`}
+                      >
+                        {isDone && !isActive ? (
+                          <CheckCircle2 className="w-3 h-3 text-tertiary shrink-0" />
+                        ) : (
+                          <Icon className="w-3 h-3 shrink-0" />
+                        )}
+                        <span>{uiLocale === 'vi' ? mod.shortVi : mod.shortEn}</span>
+                        {modStatus.detailLabel !== '—' && (
+                          <span
+                            className={`text-[10px] font-mono tabular-nums ${
+                              isActive
+                                ? 'text-on-primary/85'
+                                : isDone
+                                  ? 'text-tertiary font-bold'
+                                  : 'text-secondary font-semibold'
+                            }`}
+                          >
+                            {modStatus.detailLabel}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

@@ -20,6 +20,7 @@ import { LESSON_CHALLENGES, LessonTile } from '@/lib/koto-data';
 import { useMinnaLesson } from '@/hooks/use-minna-lesson';
 import { LessonSwitcherBar } from '@/components/LessonSwitcherBar';
 import { ConjugationDrillLab } from '@/components/ConjugationDrillLab';
+import { GuidedNextStepBar } from '@/components/GuidedNextStepBar';
 import { AVAILABLE_LESSONS_COUNT } from '@/lib/minna-index';
 import {
   computeLessonMasteryBreakdown,
@@ -784,6 +785,7 @@ export function InteractiveLessonView() {
               </button>
             </aside>
           </div>
+          <GuidedNextStepBar currentRoute="lesson" />
             </>
           )}
         </>

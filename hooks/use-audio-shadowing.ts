@@ -96,8 +96,19 @@ export function useAudioShadowing(options: {
   jlptLevel?: JlptLevel;
   lessonNumber?: number;
   uiLocale?: UiLocale;
+  onEvaluated?: (evalResult: PronunciationEvaluation) => void;
 }) {
-  const { targetJapanese, jlptLevel = 'N5', lessonNumber, uiLocale = 'vi' } = options;
+  const {
+    targetJapanese,
+    jlptLevel = 'N5',
+    lessonNumber,
+    uiLocale = 'vi',
+    onEvaluated,
+  } = options;
+  const onEvaluatedRef = useRef(onEvaluated);
+  useEffect(() => {
+    onEvaluatedRef.current = onEvaluated;
+  }, [onEvaluated]);
 
   const [status, setStatus] = useState<'idle' | 'recording' | 'analyzing' | 'ready'>('idle');
   const [liveTranscript, setLiveTranscript] = useState('');
@@ -215,24 +226,29 @@ export function useAudioShadowing(options: {
           throw new Error(data.error || 'Gemini audio analysis unavailable');
         }
 
-        setEvaluation({
+        const evalPayload: PronunciationEvaluation = {
           overallScore: Number(data.overallScore) || 0,
           moraAccuracyScore: Number(data.moraAccuracyScore) || 0,
           particleAccuracy: Number(data.particleAccuracy) || 0,
           intonationScore: Number(data.intonationScore) || 0,
-          heardJapanese: data.heardJapanese || capturedTranscript || (uiLocale === 'vi' ? '(Đã phân tích âm thanh)' : '(Audio analyzed)'),
+          heardJapanese:
+            data.heardJapanese ||
+            capturedTranscript ||
+            (uiLocale === 'vi' ? '(Đã phân tích âm thanh)' : '(Audio analyzed)'),
           moraFeedback: data.moraFeedback || '',
           particleFeedback: data.particleFeedback || '',
           intonationTip: data.intonationTip || '',
           modelTip: data.modelTip || '',
           evaluationSource: 'gemini-audio',
-        });
+        };
+        setEvaluation(evalPayload);
+        onEvaluatedRef.current?.(evalPayload);
         setStatus('ready');
       } catch (err) {
         // Fallback strictly uses real SpeechRecognition transcript when available
         if (capturedTranscript.trim()) {
           const sim = computeNormalizedSimilarity(capturedTranscript, targetJapanese);
-          setEvaluation({
+          const fallbackPayload: PronunciationEvaluation = {
             overallScore: sim,
             moraAccuracyScore: sim,
             particleAccuracy: Math.max(25, Math.min(100, sim - 4)),
@@ -259,7 +275,9 @@ export function useAudioShadowing(options: {
                 ? 'Thử ghi âm lại ở tốc độ 1.0× và đối chiếu trực tiếp với giọng mẫu.'
                 : 'Re-record at 1.0× cadence and verify your recording audio beside the native prompt.',
             evaluationSource: 'web-speech-fallback',
-          });
+          };
+          setEvaluation(fallbackPayload);
+          onEvaluatedRef.current?.(fallbackPayload);
           setStatus('ready');
         } else {
           const msg =

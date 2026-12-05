@@ -33,7 +33,7 @@ async function generateWithFallback(
   apiKey: string,
   params: Omit<GenerateContentParameters, 'model'>
 ) {
-  const ai = createBrowserGeminiClient(apiKey);
+  const ai = await createBrowserGeminiClient(apiKey);
   try {
     return await ai.models.generateContent({
       model: PRIMARY_TEXT_MODEL,
