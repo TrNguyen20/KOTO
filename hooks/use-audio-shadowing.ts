@@ -4,6 +4,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { JlptLevel } from '@/lib/koto-data';
 import { UiLocale } from '@/lib/koto-i18n';
 import { postSenseiApi } from '@/lib/sensei-client';
+import {
+  analyzeRecordedAudioMoraPacing,
+  MoraAcousticAnalysis,
+} from '@/lib/mora-analyzer';
 
 export interface PronunciationEvaluation {
   overallScore: number;
@@ -15,7 +19,8 @@ export interface PronunciationEvaluation {
   particleFeedback: string;
   intonationTip: string;
   modelTip: string;
-  evaluationSource: 'gemini-audio' | 'web-speech-fallback';
+  evaluationSource: 'gemini-audio' | 'web-speech-fallback' | 'local-mora-acoustic';
+  acoustic?: MoraAcousticAnalysis | null;
 }
 
 interface SpeechRecognitionAlternativeLike {
@@ -93,6 +98,8 @@ function blobToBase64(blob: Blob): Promise<string> {
 
 export function useAudioShadowing(options: {
   targetJapanese: string;
+  pitchMoras?: string[];
+  speechRate?: number;
   jlptLevel?: JlptLevel;
   lessonNumber?: number;
   uiLocale?: UiLocale;
@@ -100,6 +107,8 @@ export function useAudioShadowing(options: {
 }) {
   const {
     targetJapanese,
+    pitchMoras,
+    speechRate = 1.0,
     jlptLevel = 'N5',
     lessonNumber,
     uiLocale = 'vi',
@@ -116,6 +125,7 @@ export function useAudioShadowing(options: {
   const [durationSec, setDurationSec] = useState(0);
   const [levels, setLevels] = useState<number[]>([18, 24, 16, 28, 20, 26, 18, 22, 16, 24, 20, 18]);
   const [evaluation, setEvaluation] = useState<PronunciationEvaluation | null>(null);
+  const [acousticAnalysis, setAcousticAnalysis] = useState<MoraAcousticAnalysis | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -177,6 +187,7 @@ export function useAudioShadowing(options: {
     setLiveTranscript('');
     transcriptRef.current = '';
     setEvaluation(null);
+    setAcousticAnalysis(null);
     setErrorMessage(null);
     setDurationSec(0);
     setStatus('idle');
@@ -186,6 +197,15 @@ export function useAudioShadowing(options: {
     async (audioBlob: Blob | null, capturedTranscript: string) => {
       setStatus('analyzing');
       setErrorMessage(null);
+
+      // Compute 100% offline Web Audio mora pacing + energy envelope alongside AI/STT
+      const acousticPromise = audioBlob
+        ? analyzeRecordedAudioMoraPacing(audioBlob, {
+            targetJapanese,
+            pitchMoras,
+            speechRate,
+          }).catch(() => null)
+        : Promise.resolve(null);
 
       try {
         let audioBase64: string | undefined;
@@ -197,30 +217,35 @@ export function useAudioShadowing(options: {
           if (semi !== -1) audioMimeType = audioMimeType.slice(0, semi);
         }
 
-        const { ok, data } = await postSenseiApi<{
-          overallScore?: number;
-          moraAccuracyScore?: number;
-          particleAccuracy?: number;
-          intonationScore?: number;
-          heardJapanese?: string;
-          moraFeedback?: string;
-          particleFeedback?: string;
-          intonationTip?: string;
-          modelTip?: string;
-        }>(
-          {
-            action: 'pronunciation_evaluate',
-            message: targetJapanese,
-            targetJapanese,
-            transcriptHint: capturedTranscript,
-            audioBase64,
-            audioMimeType,
-            jlptLevel,
-            lessonNumber,
-            uiLocale,
-          },
-          uiLocale
-        );
+        const [{ ok, data }, acoustic] = await Promise.all([
+          postSenseiApi<{
+            overallScore?: number;
+            moraAccuracyScore?: number;
+            particleAccuracy?: number;
+            intonationScore?: number;
+            heardJapanese?: string;
+            moraFeedback?: string;
+            particleFeedback?: string;
+            intonationTip?: string;
+            modelTip?: string;
+          }>(
+            {
+              action: 'pronunciation_evaluate',
+              message: targetJapanese,
+              targetJapanese,
+              transcriptHint: capturedTranscript,
+              audioBase64,
+              audioMimeType,
+              jlptLevel,
+              lessonNumber,
+              uiLocale,
+            },
+            uiLocale
+          ),
+          acousticPromise,
+        ]);
+
+        setAcousticAnalysis(acoustic);
 
         if (!ok) {
           throw new Error(data.error || 'Gemini audio analysis unavailable');
@@ -240,44 +265,105 @@ export function useAudioShadowing(options: {
           intonationTip: data.intonationTip || '',
           modelTip: data.modelTip || '',
           evaluationSource: 'gemini-audio',
+          acoustic,
         };
         setEvaluation(evalPayload);
         onEvaluatedRef.current?.(evalPayload);
         setStatus('ready');
       } catch (err) {
-        // Fallback strictly uses real SpeechRecognition transcript when available
+        const acoustic = await acousticPromise;
+        setAcousticAnalysis(acoustic);
+
+        const buildPacingHint = (a: MoraAcousticAnalysis | null): string => {
+          if (!a) return '';
+          if (a.pacingVerdict === 'steady') {
+            return uiLocale === 'vi'
+              ? `Nhịp phát âm ổn định (${a.voicedDurationSec}s cho ~${a.moraCount} mora · ${a.measuredMorasPerSec} mora/giây).`
+              : `Steady mora cadence (${a.voicedDurationSec}s across ~${a.moraCount} moras · ${a.measuredMorasPerSec} moras/s).`;
+          }
+          if (a.pacingVerdict === 'too-fast') {
+            return uiLocale === 'vi'
+              ? `Bạn đọc hơi nhanh (${a.voicedDurationSec}s so với chuẩn ${a.expectedDurationSec}s). Hãy kéo đủ trường âm và âm ngắt 「っ」.`
+              : `Slightly fast (${a.voicedDurationSec}s vs ${a.expectedDurationSec}s target). Give full beats to long vowels and 「っ」.`;
+          }
+          if (a.pacingVerdict === 'too-slow') {
+            return uiLocale === 'vi'
+              ? `Nhịp hơi chậm (${a.voicedDurationSec}s so với chuẩn ${a.expectedDurationSec}s). Thử nối mượt cụm từ theo mẫu.`
+              : `Pacing is slower than target (${a.voicedDurationSec}s vs ${a.expectedDurationSec}s). Try linking phrases smoothly.`;
+          }
+          return uiLocale === 'vi'
+            ? `Đoạn thu có tiếng nói ngắn (${a.voicedDurationSec}s). Hãy giữ micro gần và đọc trọn câu.`
+            : `Short or quiet speech detected (${a.voicedDurationSec}s). Hold closer to the mic and finish the sentence.`;
+        };
+
         if (capturedTranscript.trim()) {
           const sim = computeNormalizedSimilarity(capturedTranscript, targetJapanese);
+          const moraScore = acoustic ? acoustic.moraRhythmScore : sim;
+          const combinedScore = acoustic
+            ? Math.round(sim * 0.65 + acoustic.moraRhythmScore * 0.35)
+            : sim;
+
           const fallbackPayload: PronunciationEvaluation = {
-            overallScore: sim,
-            moraAccuracyScore: sim,
-            particleAccuracy: Math.max(25, Math.min(100, sim - 4)),
-            intonationScore: Math.max(30, Math.min(100, sim - 8)),
+            overallScore: combinedScore,
+            moraAccuracyScore: moraScore,
+            particleAccuracy: sim,
+            intonationScore: acoustic ? acoustic.moraRhythmScore : sim,
             heardJapanese: capturedTranscript,
             moraFeedback:
-              uiLocale === 'vi'
+              buildPacingHint(acoustic) ||
+              (uiLocale === 'vi'
                 ? `Trình nhận diện giọng nói nghe được 「${capturedTranscript}」 (khớp ${sim}% với câu mẫu).`
-                : `Web Speech API recognized 「${capturedTranscript}」 (${sim}% match to target script).`,
+                : `Web Speech API recognized 「${capturedTranscript}」 (${sim}% match to target script).`),
             particleFeedback:
               sim >= 85
                 ? uiLocale === 'vi'
-                  ? 'Các trợ từ trọng tâm được phát âm khá rõ ràng.'
-                  : 'Target particles matched browser Japanese speech recognition cleanly.'
+                  ? 'Các trợ từ trọng tâm được nhận diện khớp với câu mẫu.'
+                  : 'Target particles matched Japanese speech recognition cleanly.'
                 : uiLocale === 'vi'
-                  ? 'Hãy phát âm rõ hơn các trợ từ (は・が・を・に・で) giữa các danh từ.'
-                  : 'Enunciate particles (は・が・を・に・で) slightly more distinctly between nouns.',
+                  ? 'Hãy phát âm rõ hơn các trợ từ (は・が・を・に・で) giữa các cụm danh từ.'
+                  : 'Enunciate particles (は・が・を・に・で) more distinctly between noun phrases.',
             intonationTip:
               uiLocale === 'vi'
-                ? 'Nghe lại bản thu âm bên dưới để so sánh trực tiếp với đường cao độ Pitch Accent.'
-                : 'Compare your recorded playback below directly against the Tokyo pitch contour curve.',
+                ? 'Bấm "Đối chiếu A → B" để nghe nối tiếp giọng mẫu và giọng bạn nhằm kiểm tra cao độ.'
+                : 'Use "Compare A → B" below to hear the native model immediately followed by your take.',
             modelTip:
               uiLocale === 'vi'
-                ? 'Thử ghi âm lại ở tốc độ 1.0× và đối chiếu trực tiếp với giọng mẫu.'
-                : 'Re-record at 1.0× cadence and verify your recording audio beside the native prompt.',
+                ? 'Bạn có thể bật "Lặp A-B" + khoảng nghỉ 1.5s để nhại âm chuẩn nhịp từng mora.'
+                : 'Enable "Loop A-B" with a 1.5s shadowing gap to lock onto each mora beat.',
             evaluationSource: 'web-speech-fallback',
+            acoustic,
           };
           setEvaluation(fallbackPayload);
           onEvaluatedRef.current?.(fallbackPayload);
+          setStatus('ready');
+        } else if (acoustic) {
+          const localPayload: PronunciationEvaluation = {
+            overallScore: acoustic.moraRhythmScore,
+            moraAccuracyScore: acoustic.moraRhythmScore,
+            particleAccuracy: acoustic.moraRhythmScore,
+            intonationScore: acoustic.moraRhythmScore,
+            heardJapanese:
+              uiLocale === 'vi'
+                ? '(Phân tích nhịp âm học ngoại tuyến)'
+                : '(Offline acoustic mora timing analysis)',
+            moraFeedback: buildPacingHint(acoustic),
+            particleFeedback:
+              uiLocale === 'vi'
+                ? 'Chế độ ngoại tuyến đang đo biên độ tiếng nói & nhịp mora; bấm Đối chiếu A → B để tự kiểm tra trợ từ.'
+                : 'Offline mode measured voiced energy & mora tempo; use Compare A → B to verify particle clarity by ear.',
+            intonationTip:
+              uiLocale === 'vi'
+                ? 'Đối chiếu biểu đồ năng lượng của bạn với đường cao độ Pitch Accent ở trên.'
+                : 'Compare your voiced energy profile against the target Pitch Accent contour above.',
+            modelTip:
+              uiLocale === 'vi'
+                ? 'Nếu chưa có mạng/STT, hãy đánh dấu 3 tiêu chí tự kiểm tra bên dưới sau khi nghe đối chiếu A → B.'
+                : 'When offline without STT, use Compare A → B and check off the 3 self-check criteria below.',
+            evaluationSource: 'local-mora-acoustic',
+            acoustic,
+          };
+          setEvaluation(localPayload);
+          onEvaluatedRef.current?.(localPayload);
           setStatus('ready');
         } else {
           const msg =
@@ -295,7 +381,7 @@ export function useAudioShadowing(options: {
         }
       }
     },
-    [targetJapanese, jlptLevel, lessonNumber, uiLocale]
+    [targetJapanese, pitchMoras, speechRate, jlptLevel, lessonNumber, uiLocale]
   );
 
   const startRecording = useCallback(async () => {
@@ -443,6 +529,7 @@ export function useAudioShadowing(options: {
     durationSec,
     levels,
     evaluation,
+    acousticAnalysis,
     errorMessage,
     startRecording,
     stopRecording,

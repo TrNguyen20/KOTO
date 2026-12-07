@@ -46,7 +46,7 @@ const N4_MIX_FORMS: ConjugationTargetForm[] = [
 ];
 
 type DojoMode = 'targeted' | 'sprint-60s' | 'particles';
-type ScopeMode = 'all' | 'n5' | 'n4' | 'n3' | 'up-to-lesson';
+type ScopeMode = 'all' | 'n5' | 'n4' | 'n3' | 'n2' | 'n1' | 'up-to-lesson';
 
 interface SprintWrongEntry {
   prompt: string;
@@ -90,7 +90,11 @@ export function ConjugationDrillLab({
               ? 'N4'
               : scopeMode === 'n3'
                 ? 'N3'
-                : 'all',
+                : scopeMode === 'n2'
+                  ? 'N2'
+                  : scopeMode === 'n1'
+                    ? 'N1'
+                    : 'all',
         maxLesson:
           scopeMode === 'up-to-lesson' ? Math.max(8, effectiveLesson) : undefined,
       }),
@@ -176,6 +180,8 @@ export function ConjugationDrillLab({
       if (scopeMode === 'n5') return pt.jlpt === 'N5';
       if (scopeMode === 'n4') return pt.jlpt === 'N4';
       if (scopeMode === 'n3') return pt.jlpt === 'N3';
+      if (scopeMode === 'n2') return pt.jlpt === 'N2';
+      if (scopeMode === 'n1') return pt.jlpt === 'N1';
       if (scopeMode === 'up-to-lesson') return pt.lesson <= Math.max(10, effectiveLesson);
       return true;
     });
@@ -226,7 +232,11 @@ export function ConjugationDrillLab({
             ? 'N4'
             : nextScope === 'n3'
               ? 'N3'
-              : 'all',
+              : nextScope === 'n2'
+                ? 'N2'
+                : nextScope === 'n1'
+                  ? 'N1'
+                  : 'all',
       maxLesson: nextScope === 'up-to-lesson' ? Math.max(8, effectiveLesson) : undefined,
     });
     setQuestion(pickQuestion(nextPool, nextForm, question.item.id));
@@ -511,10 +521,12 @@ export function ConjugationDrillLab({
               }}
               className="w-full px-3 py-1.5 rounded-md bg-surface-container-low border border-on-surface/15 text-xs font-semibold text-on-surface outline-none focus:border-primary"
             >
-              <option value="all">{t('Toàn bộ N5 + N4 + N3 (L04–74)', 'All N5 + N4 + N3 (L04–74)')}</option>
+              <option value="all">{t('Toàn bộ N5–N1 (L04–102)', 'All N5–N1 (L04–102)')}</option>
               <option value="n5">{t('Chỉ N5 (Bài 04–25)', 'N5 Core Only (L04–25)')}</option>
               <option value="n4">{t('Chỉ N4 Unit 6–10 (Bài 26–50)', 'N4 Unit 6–10 Only (L26–50)')}</option>
               <option value="n3">{t('Chỉ N3 Trung cấp Unit 11–15 (Bài 51–74)', 'N3 Chūkyū Unit 11–15 (L51–74)')}</option>
+              <option value="n2">{t('Chỉ N2 Thượng trung cấp Unit 16–19 (Bài 75–90)', 'N2 Jōkyū Unit 16–19 (L75–90)')}</option>
+              <option value="n1">{t('Chỉ N1 Cao cấp Unit 20–22 (Bài 91–102)', 'N1 Mastery Unit 20–22 (L91–102)')}</option>
               <option value="up-to-lesson">
                 {t(`Theo tiến độ (Đến Bài ${Math.max(8, effectiveLesson)})`, `Up to Lesson ${Math.max(8, effectiveLesson)}`)}
               </option>

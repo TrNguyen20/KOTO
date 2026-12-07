@@ -476,8 +476,8 @@ export function resolveNextRecommendedStep(params: {
     stageLabel: isVi ? 'Tổng kiểm tra' : 'Mastery Check',
     title: isVi ? 'Thử sức Đề thi thử JLPT' : 'Take a JLPT Mock Exam',
     description: isVi
-      ? 'Đánh giá toàn diện trình độ N5–N3 và phát hiện lỗ hổng kiến thức.'
-      : 'Evaluate comprehensive readiness across N5–N3.',
+      ? 'Đánh giá toàn diện trình độ N5–N1 và phát hiện lỗ hổng kiến thức.'
+      : 'Evaluate comprehensive readiness across N5–N1.',
     ctaLabel: isVi ? 'Vào Thi thử JLPT' : 'Open Exam Center',
   };
 }

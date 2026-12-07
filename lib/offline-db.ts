@@ -10,6 +10,7 @@ import {
   WritingSubmissionRecord,
 } from '@/lib/koto-db-types';
 import { MinnaLessonPack } from '@/lib/minna-types';
+import { AVAILABLE_LESSONS_COUNT } from '@/lib/minna-index';
 
 const DB_NAME = 'koto_offline_v1';
 const DB_VERSION = 1;
@@ -130,7 +131,7 @@ export async function getAllCachedLessonNumbersFromIdb(): Promise<number[]> {
   if (!Array.isArray(res)) return [];
   return res
     .map((k) => Number(k))
-    .filter((n) => Number.isFinite(n) && n >= 1 && n <= 74)
+    .filter((n) => Number.isFinite(n) && n >= 1 && n <= AVAILABLE_LESSONS_COUNT)
     .sort((a, b) => a - b);
 }
 

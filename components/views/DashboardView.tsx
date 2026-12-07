@@ -139,16 +139,29 @@ export function DashboardView() {
   const activeMeta = getLessonMeta(activeLessonNumber);
   const lessonCode = String(activeLessonNumber).padStart(2, '0');
   const completedTrackCount = completedLessons.filter((n) =>
-    activeMeta.jlpt === 'N3'
-      ? n >= 51 && n <= 74
-      : activeMeta.jlpt === 'N4'
-        ? n >= 26 && n <= 50
-        : n >= 1 && n <= 25
+    activeMeta.jlpt === 'N1'
+      ? n >= 91 && n <= 102
+      : activeMeta.jlpt === 'N2'
+        ? n >= 75 && n <= 90
+        : activeMeta.jlpt === 'N3'
+          ? n >= 51 && n <= 74
+          : activeMeta.jlpt === 'N4'
+            ? n >= 26 && n <= 50
+            : n >= 1 && n <= 25
   ).length;
-  const totalTrackCount = activeMeta.jlpt === 'N3' ? 24 : 25;
+  const totalTrackCount =
+    activeMeta.jlpt === 'N1'
+      ? 12
+      : activeMeta.jlpt === 'N2'
+        ? 16
+        : activeMeta.jlpt === 'N3'
+          ? 24
+          : 25;
   const masteredTrackCount = Object.entries(lessonStats).filter(([k, s]) => {
     const num = Number(k);
     if (!s.mastered) return false;
+    if (activeMeta.jlpt === 'N1') return num >= 91 && num <= 102;
+    if (activeMeta.jlpt === 'N2') return num >= 75 && num <= 90;
     if (activeMeta.jlpt === 'N3') return num >= 51 && num <= 74;
     if (activeMeta.jlpt === 'N4') return num >= 26 && num <= 50;
     return num >= 1 && num <= 25;
@@ -536,7 +549,7 @@ export function DashboardView() {
             onClick={() => setRoute('learning-path')}
             className="mt-4 w-full py-2 rounded-md bg-surface-container-low hover:bg-surface-container text-xs font-semibold text-on-surface transition-colors cursor-pointer"
           >
-            {t('Mở toàn bộ lộ trình 74 bài →', 'Open Full Curriculum Blueprint →')}
+            {t('Mở toàn bộ lộ trình 102 bài →', 'Open Full Curriculum Blueprint →')}
           </button>
         </div>
 

@@ -17,7 +17,11 @@ import {
   Award,
 } from 'lucide-react';
 import { useKoto } from '@/context/KotoContext';
-import { MINNA_LESSONS_META, getLessonMeta } from '@/lib/minna-index';
+import {
+  AVAILABLE_LESSONS_COUNT,
+  MINNA_LESSONS_META,
+  getLessonMeta,
+} from '@/lib/minna-index';
 import {
   LESSON_FLOW_MODULES,
   LESSON_STAGE_META,
@@ -88,13 +92,13 @@ export function LessonSwitcherBar({
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         {/* Level Switcher + Prev/Next + Lesson Select */}
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-sm border border-on-surface/12 bg-surface-container-low p-0.5">
+          <div className="inline-flex flex-wrap rounded-sm border border-on-surface/12 bg-surface-container-low p-0.5">
             <button
               type="button"
               onClick={() => {
                 if (activeLessonNumber > 25) setActiveLessonNumber(1);
               }}
-              className={`px-2.5 py-1 rounded-xs text-[11px] font-mono font-bold transition-colors cursor-pointer whitespace-nowrap ${
+              className={`px-2 py-1 rounded-xs text-[11px] font-mono font-bold transition-colors cursor-pointer whitespace-nowrap ${
                 meta.jlpt === 'N5'
                   ? 'bg-primary text-on-primary'
                   : 'text-on-surface-variant hover:text-on-surface'
@@ -107,7 +111,7 @@ export function LessonSwitcherBar({
               onClick={() => {
                 if (activeLessonNumber <= 25 || activeLessonNumber > 50) setActiveLessonNumber(26);
               }}
-              className={`px-2.5 py-1 rounded-xs text-[11px] font-mono font-bold transition-colors cursor-pointer whitespace-nowrap ${
+              className={`px-2 py-1 rounded-xs text-[11px] font-mono font-bold transition-colors cursor-pointer whitespace-nowrap ${
                 meta.jlpt === 'N4'
                   ? 'bg-secondary text-on-secondary'
                   : 'text-on-surface-variant hover:text-on-surface'
@@ -118,15 +122,41 @@ export function LessonSwitcherBar({
             <button
               type="button"
               onClick={() => {
-                if (activeLessonNumber <= 50) setActiveLessonNumber(51);
+                if (activeLessonNumber <= 50 || activeLessonNumber > 74) setActiveLessonNumber(51);
               }}
-              className={`px-2.5 py-1 rounded-xs text-[11px] font-mono font-bold transition-colors cursor-pointer whitespace-nowrap ${
+              className={`px-2 py-1 rounded-xs text-[11px] font-mono font-bold transition-colors cursor-pointer whitespace-nowrap ${
                 meta.jlpt === 'N3'
                   ? 'bg-tertiary text-on-tertiary'
                   : 'text-on-surface-variant hover:text-on-surface'
               }`}
             >
               {t('N3 (Bài 51–74)', 'N3 (L51–74)')}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (activeLessonNumber <= 74 || activeLessonNumber > 90) setActiveLessonNumber(75);
+              }}
+              className={`px-2 py-1 rounded-xs text-[11px] font-mono font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                meta.jlpt === 'N2'
+                  ? 'bg-primary text-on-primary'
+                  : 'text-on-surface-variant hover:text-on-surface'
+              }`}
+            >
+              {t('N2 (Bài 75–90)', 'N2 (L75–90)')}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (activeLessonNumber <= 90) setActiveLessonNumber(91);
+              }}
+              className={`px-2 py-1 rounded-xs text-[11px] font-mono font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                meta.jlpt === 'N1'
+                  ? 'bg-secondary text-on-secondary'
+                  : 'text-on-surface-variant hover:text-on-surface'
+              }`}
+            >
+              {t('N1 (Bài 91–102)', 'N1 (L91–102)')}
             </button>
           </div>
 
@@ -158,8 +188,10 @@ export function LessonSwitcherBar({
 
             <button
               type="button"
-              onClick={() => setActiveLessonNumber(Math.min(74, activeLessonNumber + 1))}
-              disabled={activeLessonNumber >= 74}
+              onClick={() =>
+                setActiveLessonNumber(Math.min(AVAILABLE_LESSONS_COUNT, activeLessonNumber + 1))
+              }
+              disabled={activeLessonNumber >= AVAILABLE_LESSONS_COUNT}
               aria-label={t('Bài tiếp theo', 'Next Lesson')}
               className="p-1.5 rounded-md border border-on-surface/12 bg-surface-container-low hover:bg-surface-container disabled:opacity-40 cursor-pointer"
             >
@@ -171,14 +203,26 @@ export function LessonSwitcherBar({
         {/* Lesson Status & Complete Toggle */}
         <div className="flex flex-wrap items-center justify-between lg:justify-end gap-2.5">
           <div className="text-xs text-outline font-mono tabular-nums">
-            Minna {meta.jlpt === 'N5' ? 'I' : meta.jlpt === 'N4' ? 'II' : 'Chūkyū'} ·{' '}
-            {t('Chương', 'Unit')} {String(meta.unitNumber).padStart(2, '0')} ·{' '}
+            {meta.jlpt === 'N5'
+              ? 'Minna I'
+              : meta.jlpt === 'N4'
+                ? 'Minna II'
+                : meta.jlpt === 'N3'
+                  ? 'Chūkyū'
+                  : meta.jlpt === 'N2'
+                    ? 'Jōkyū N2'
+                    : 'Mastery N1'}{' '}
+            · {t('Chương', 'Unit')} {String(meta.unitNumber).padStart(2, '0')} ·{' '}
             <span className="text-on-surface font-semibold">
-              {meta.jlpt === 'N3'
-                ? `${completedLessons.filter((n) => n >= 51 && n <= 74).length}/24 N3`
-                : meta.jlpt === 'N4'
-                  ? `${completedLessons.filter((n) => n >= 26 && n <= 50).length}/25 N4`
-                  : `${completedLessons.filter((n) => n >= 1 && n <= 25).length}/25 N5`}
+              {meta.jlpt === 'N1'
+                ? `${completedLessons.filter((n) => n >= 91 && n <= 102).length}/12 N1`
+                : meta.jlpt === 'N2'
+                  ? `${completedLessons.filter((n) => n >= 75 && n <= 90).length}/16 N2`
+                  : meta.jlpt === 'N3'
+                    ? `${completedLessons.filter((n) => n >= 51 && n <= 74).length}/24 N3`
+                    : meta.jlpt === 'N4'
+                      ? `${completedLessons.filter((n) => n >= 26 && n <= 50).length}/25 N4`
+                      : `${completedLessons.filter((n) => n >= 1 && n <= 25).length}/25 N5`}
             </span>
           </div>
 

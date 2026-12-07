@@ -8,6 +8,11 @@ import {
   PRIMARY_TTS_MODEL,
 } from '@/lib/gemini-key';
 
+import { TtsVoiceName } from '@/lib/koto-db-types';
+import { MinnaLessonPack } from '@/lib/minna-types';
+
+export type { TtsVoiceName };
+
 const DB_NAME = 'koto_audio_vault_v1';
 const DB_VERSION = 1;
 const STORE_CLIPS = 'clips';
@@ -16,11 +21,17 @@ const MAX_MEMORY_ENTRIES = 64;
 const MAX_IDB_BYTES = 180 * 1024 * 1024; // 180 MB cap
 const MAX_IDB_ENTRIES = 3500;
 
-export type TtsVoiceName = 'Kore' | 'Aoede' | 'Puck' | 'Charon' | 'Fenrir' | 'Zephyr';
-
 export interface AudioClipData {
   data: ArrayBuffer;
   mimeType: string;
+}
+
+export interface AudioVaultStats {
+  clipCount: number;
+  totalBytes: number;
+  maxBytes: number;
+  geminiCachedCount: number;
+  urlCachedCount: number;
 }
 
 interface StoredAudioClip {
@@ -465,3 +476,233 @@ export function prefetchJapaneseAudio(
   if (!cleanText || cleanText.length > 1500) return;
   void resolveJapaneseAudio({ text: cleanText, voice }).catch(() => null);
 }
+
+export async function getAudioVaultStats(): Promise<AudioVaultStats> {
+  const db = await openAudioDb();
+  if (!db) {
+    return {
+      clipCount: memoryCache.size,
+      totalBytes: 0,
+      maxBytes: MAX_IDB_BYTES,
+      geminiCachedCount: 0,
+      urlCachedCount: 0,
+    };
+  }
+
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(STORE_CLIPS, 'readonly');
+      const store = tx.objectStore(STORE_CLIPS);
+      let clipCount = 0;
+      let totalBytes = 0;
+      let geminiCachedCount = 0;
+      let urlCachedCount = 0;
+
+      const req = store.openCursor();
+      req.onsuccess = () => {
+        const cursor = req.result;
+        if (cursor) {
+          const val = cursor.value as StoredAudioClip;
+          clipCount += 1;
+          totalBytes += val.byteLength || val.data?.byteLength || 0;
+          if (val.key.startsWith('tts:')) geminiCachedCount += 1;
+          else if (val.key.startsWith('url:')) urlCachedCount += 1;
+          cursor.continue();
+          return;
+        }
+        resolve({
+          clipCount,
+          totalBytes,
+          maxBytes: MAX_IDB_BYTES,
+          geminiCachedCount,
+          urlCachedCount,
+        });
+      };
+      req.onerror = () =>
+        resolve({
+          clipCount: 0,
+          totalBytes: 0,
+          maxBytes: MAX_IDB_BYTES,
+          geminiCachedCount: 0,
+          urlCachedCount: 0,
+        });
+    } catch {
+      resolve({
+        clipCount: 0,
+        totalBytes: 0,
+        maxBytes: MAX_IDB_BYTES,
+        geminiCachedCount: 0,
+        urlCachedCount: 0,
+      });
+    }
+  });
+}
+
+export async function clearAudioVault(): Promise<void> {
+  memoryCache.clear();
+  const db = await openAudioDb();
+  if (!db) return;
+
+  await new Promise<void>((resolve) => {
+    try {
+      const tx = db.transaction(STORE_CLIPS, 'readwrite');
+      tx.objectStore(STORE_CLIPS).clear();
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    } catch {
+      resolve();
+    }
+  });
+}
+
+export interface LessonAudioPhrase {
+  text: string;
+  explicitUrl?: string;
+}
+
+export function extractLessonAudioPhrases(pack: MinnaLessonPack): LessonAudioPhrase[] {
+  const seen = new Set<string>();
+  const phrases: LessonAudioPhrase[] = [];
+
+  const pushPhrase = (raw: string | undefined, explicitUrl?: string) => {
+    const text = (raw || '').trim();
+    if (!text || text.length > 1200 || seen.has(text)) return;
+    seen.add(text);
+    phrases.push({ text, explicitUrl });
+  };
+
+  for (const v of pack.vocabulary ?? []) {
+    pushPhrase(v.word || v.reading, v.audioUrl);
+  }
+  for (const g of pack.grammar ?? []) {
+    for (const ex of g.examples ?? []) {
+      pushPhrase(ex.jp);
+    }
+  }
+  for (const l of pack.listening ?? []) {
+    pushPhrase(l.plain, l.audioUrl);
+  }
+  for (const s of pack.speaking ?? []) {
+    pushPhrase(s.jp);
+  }
+
+  return phrases;
+}
+
+export async function isClipCachedInVault(
+  text: string,
+  voice: TtsVoiceName = 'Kore',
+  explicitUrl?: string
+): Promise<boolean> {
+  if (explicitUrl) {
+    const key = `url:${explicitUrl}`;
+    if (getMemoryClip(key) || (await getIdbClip(key))) return true;
+  }
+  const cleanText = text.trim();
+  if (!cleanText) return false;
+  const cacheKey = await computeCacheKey(voice, cleanText);
+  if (getMemoryClip(cacheKey)) return true;
+  const hit = await getIdbClip(cacheKey);
+  return Boolean(hit);
+}
+
+export async function countLessonCachedAudioClips(
+  pack: MinnaLessonPack,
+  voice: TtsVoiceName = 'Kore'
+): Promise<{ cached: number; total: number }> {
+  const phrases = extractLessonAudioPhrases(pack);
+  let cached = 0;
+  for (const p of phrases) {
+    if (await isClipCachedInVault(p.text, voice, p.explicitUrl)) {
+      cached += 1;
+    }
+  }
+  return { cached, total: phrases.length };
+}
+
+export async function prewarmLessonAudio(
+  pack: MinnaLessonPack,
+  voice: TtsVoiceName = 'Kore',
+  options?: {
+    onProgress?: (done: number, total: number, cachedCount: number) => void;
+    signal?: AbortSignal;
+  }
+): Promise<{
+  total: number;
+  cachedCount: number;
+  newlyFetched: number;
+  usedWebSpeechOffline: boolean;
+}> {
+  const phrases = extractLessonAudioPhrases(pack);
+  const total = phrases.length;
+  const hasGeminiKey = Boolean(getStoredGeminiKey());
+  const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine;
+
+  let done = 0;
+  let cachedCount = 0;
+  let newlyFetched = 0;
+
+  if (!hasGeminiKey || !isOnline) {
+    // Check already vaulted clips + explicit URLs when possible
+    for (const phrase of phrases) {
+      if (options?.signal?.aborted) break;
+      const already = await isClipCachedInVault(phrase.text, voice, phrase.explicitUrl);
+      if (already) {
+        cachedCount += 1;
+      } else if (phrase.explicitUrl && isOnline) {
+        const clip = await fetchExplicitAudioUrl(phrase.explicitUrl);
+        if (clip) {
+          cachedCount += 1;
+          newlyFetched += 1;
+        }
+      }
+      done += 1;
+      options?.onProgress?.(done, total, cachedCount);
+    }
+    return {
+      total,
+      cachedCount,
+      newlyFetched,
+      usedWebSpeechOffline: !hasGeminiKey,
+    };
+  }
+
+  let cursor = 0;
+  const concurrency = 2;
+
+  const worker = async () => {
+    while (cursor < phrases.length) {
+      if (options?.signal?.aborted) return;
+      const item = phrases[cursor];
+      cursor += 1;
+      if (!item) continue;
+
+      const hadBefore = await isClipCachedInVault(item.text, voice, item.explicitUrl);
+      if (hadBefore) {
+        cachedCount += 1;
+      } else {
+        const clip = await resolveJapaneseAudio({
+          text: item.text,
+          voice,
+          explicitUrl: item.explicitUrl,
+        });
+        if (clip) {
+          cachedCount += 1;
+          newlyFetched += 1;
+        }
+      }
+      done += 1;
+      options?.onProgress?.(done, total, cachedCount);
+    }
+  };
+
+  await Promise.all(Array.from({ length: Math.min(concurrency, total) }, () => worker()));
+
+  return {
+    total,
+    cachedCount,
+    newlyFetched,
+    usedWebSpeechOffline: false,
+  };
+}
+

@@ -1,3 +1,4 @@
+import { getLessonMeta } from '@/lib/minna-index';
 import {
   getKanjiVgPackFromIdb,
   saveKanjiVgPackToIdb,
@@ -14,7 +15,14 @@ export type KanjiVgPackId =
   | 'u12'
   | 'u13'
   | 'u14'
-  | 'u15';
+  | 'u15'
+  | 'u16'
+  | 'u17'
+  | 'u18'
+  | 'u19'
+  | 'u20'
+  | 'u21'
+  | 'u22';
 
 const ALL_PACK_IDS: KanjiVgPackId[] = [
   'n5',
@@ -28,6 +36,13 @@ const ALL_PACK_IDS: KanjiVgPackId[] = [
   'u13',
   'u14',
   'u15',
+  'u16',
+  'u17',
+  'u18',
+  'u19',
+  'u20',
+  'u21',
+  'u22',
 ];
 
 const strokeMemoryMap: Record<string, string[]> = {};
@@ -36,8 +51,8 @@ const inFlightPacks = new Map<KanjiVgPackId, Promise<Record<string, string[]>>>(
 
 export function getKanjiVgPackIdForLesson(lessonNumber: number): KanjiVgPackId {
   if (lessonNumber <= 25) return 'n5';
-  const unitNum = Math.min(15, Math.max(6, Math.ceil(lessonNumber / 5)));
-  return `u${unitNum}` as KanjiVgPackId;
+  const unitNum = getLessonMeta(Math.max(1, lessonNumber)).unitNumber;
+  return `u${Math.max(6, Math.min(22, unitNum))}` as KanjiVgPackId;
 }
 
 async function importKanjiVgJson(
@@ -86,6 +101,34 @@ async function importKanjiVgJson(
     }
     case 'u15': {
       const mod = await import('@/lib/kanjivg-n3-unit15.json');
+      return mod.default as Record<string, string[]>;
+    }
+    case 'u16': {
+      const mod = await import('@/lib/kanjivg-n2-unit16.json');
+      return mod.default as Record<string, string[]>;
+    }
+    case 'u17': {
+      const mod = await import('@/lib/kanjivg-n2-unit17.json');
+      return mod.default as Record<string, string[]>;
+    }
+    case 'u18': {
+      const mod = await import('@/lib/kanjivg-n2-unit18.json');
+      return mod.default as Record<string, string[]>;
+    }
+    case 'u19': {
+      const mod = await import('@/lib/kanjivg-n2-unit19.json');
+      return mod.default as Record<string, string[]>;
+    }
+    case 'u20': {
+      const mod = await import('@/lib/kanjivg-n1-unit20.json');
+      return mod.default as Record<string, string[]>;
+    }
+    case 'u21': {
+      const mod = await import('@/lib/kanjivg-n1-unit21.json');
+      return mod.default as Record<string, string[]>;
+    }
+    case 'u22': {
+      const mod = await import('@/lib/kanjivg-n1-unit22.json');
       return mod.default as Record<string, string[]>;
     }
   }

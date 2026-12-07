@@ -1,7 +1,7 @@
 import { JlptLevel } from '@/lib/koto-data';
 import { ExamAttemptRecord } from '@/lib/koto-db-types';
 
-export type ExamJlptLevel = 'N5' | 'N4' | 'N3';
+export type ExamJlptLevel = 'N5' | 'N4' | 'N3' | 'N2' | 'N1';
 export type ExamQuestionKind = 'drill' | 'grammar' | 'reading' | 'listening';
 export type ExamSectionId = 'lang_read' | 'vocab' | 'grammar_read' | 'listening';
 export type ExamVerdict = 'PASS' | 'FAIL_CUTOFF' | 'FAIL_SCORE';
@@ -20,6 +20,15 @@ export type ExamScope =
   | 'n3-unit14'
   | 'n3-unit15'
   | 'all-n3'
+  | 'n2-unit16'
+  | 'n2-unit17'
+  | 'n2-unit18'
+  | 'n2-unit19'
+  | 'all-n2'
+  | 'n1-unit20'
+  | 'n1-unit21'
+  | 'n1-unit22'
+  | 'all-n1'
   | 'all-available'
   | 'studied-only';
 
@@ -173,11 +182,115 @@ export const JLPT_STANDARDS: Record<ExamJlptLevel, JlptLevelStandard> = {
       },
     ],
   },
+  N2: {
+    level: 'N2',
+    totalMax: 180,
+    passScore: 90,
+    officialMinutesNoteVi: 'Thi thật: 155 phút · Đỗ ≥ 90/180 · Liệt < 19/60 ở cả 3 phần thi',
+    officialMinutesNoteEn: 'Official: 155m · Pass ≥ 90/180 · Cutoff < 19/60 across all 3 sections',
+    sections: [
+      {
+        id: 'vocab',
+        kinds: ['drill'],
+        labelVi: 'Tiết 1 · Kiến thức ngôn ngữ (Hán tự & Từ vựng N2)',
+        labelEn: 'Section 1 · Language Knowledge (N2 Vocab)',
+        shortLabelVi: 'Từ vựng (文字・語彙)',
+        shortLabelEn: 'Vocabulary',
+        maxScore: 60,
+        minPass: 19,
+        mockSeconds: 7 * 60,
+        remediationRoute: 'vocabulary-lab',
+        remediationLabelVi: 'Mở Lab Từ vựng',
+        remediationLabelEn: 'Open Vocabulary Lab',
+      },
+      {
+        id: 'grammar_read',
+        kinds: ['grammar', 'reading'],
+        labelVi: 'Tiết 2 · Ngữ pháp & Đọc hiểu chuyên sâu',
+        labelEn: 'Section 2 · N2 Grammar & Reading',
+        shortLabelVi: 'Ngữ pháp · Đọc hiểu',
+        shortLabelEn: 'Grammar & Reading',
+        maxScore: 60,
+        minPass: 19,
+        mockSeconds: 15 * 60,
+        remediationRoute: 'grammar-studio',
+        remediationLabelVi: 'Mở Studio Ngữ pháp',
+        remediationLabelEn: 'Open Grammar Studio',
+      },
+      {
+        id: 'listening',
+        kinds: ['listening'],
+        labelVi: 'Tiết 3 · Nghe hiểu (聴解 N2)',
+        labelEn: 'Section 3 · Listening (N2 聴解)',
+        shortLabelVi: 'Nghe hiểu (聴解)',
+        shortLabelEn: 'Listening (聴解)',
+        maxScore: 60,
+        minPass: 19,
+        mockSeconds: 10 * 60,
+        remediationRoute: 'listening-and-shadowing',
+        remediationLabelVi: 'Mở Lab Nghe hiểu',
+        remediationLabelEn: 'Open Listening Lab',
+      },
+    ],
+  },
+  N1: {
+    level: 'N1',
+    totalMax: 180,
+    passScore: 100,
+    officialMinutesNoteVi: 'Thi thật: 170 phút · Đỗ ≥ 100/180 · Liệt < 19/60 ở cả 3 phần thi',
+    officialMinutesNoteEn: 'Official: 170m · Pass ≥ 100/180 · Cutoff < 19/60 across all 3 sections',
+    sections: [
+      {
+        id: 'vocab',
+        kinds: ['drill'],
+        labelVi: 'Tiết 1 · Kiến thức ngôn ngữ (Hán tự & Từ vựng N1)',
+        labelEn: 'Section 1 · Language Knowledge (N1 Vocab)',
+        shortLabelVi: 'Từ vựng (文字・語彙)',
+        shortLabelEn: 'Vocabulary',
+        maxScore: 60,
+        minPass: 19,
+        mockSeconds: 7 * 60,
+        remediationRoute: 'vocabulary-lab',
+        remediationLabelVi: 'Mở Lab Từ vựng',
+        remediationLabelEn: 'Open Vocabulary Lab',
+      },
+      {
+        id: 'grammar_read',
+        kinds: ['grammar', 'reading'],
+        labelVi: 'Tiết 2 · Ngữ pháp & Đọc hiểu học thuật N1',
+        labelEn: 'Section 2 · N1 Grammar & Reading',
+        shortLabelVi: 'Ngữ pháp · Đọc hiểu',
+        shortLabelEn: 'Grammar & Reading',
+        maxScore: 60,
+        minPass: 19,
+        mockSeconds: 16 * 60,
+        remediationRoute: 'grammar-studio',
+        remediationLabelVi: 'Mở Studio Ngữ pháp',
+        remediationLabelEn: 'Open Grammar Studio',
+      },
+      {
+        id: 'listening',
+        kinds: ['listening'],
+        labelVi: 'Tiết 3 · Nghe hiểu (聴解 N1)',
+        labelEn: 'Section 3 · Listening (N1 聴解)',
+        shortLabelVi: 'Nghe hiểu (聴解)',
+        shortLabelEn: 'Listening (聴解)',
+        maxScore: 60,
+        minPass: 19,
+        mockSeconds: 11 * 60,
+        remediationRoute: 'listening-and-shadowing',
+        remediationLabelVi: 'Mở Lab Nghe hiểu',
+        remediationLabelEn: 'Open Listening Lab',
+      },
+    ],
+  },
 };
 
 export function normalizeExamJlptLevel(jlpt?: JlptLevel | string): ExamJlptLevel {
+  if (jlpt === 'N1') return 'N1';
+  if (jlpt === 'N2') return 'N2';
+  if (jlpt === 'N3') return 'N3';
   if (jlpt === 'N4') return 'N4';
-  if (jlpt === 'N3' || jlpt === 'N2' || jlpt === 'N1') return 'N3';
   return 'N5';
 }
 
@@ -185,6 +298,8 @@ export function resolveScopeJlptLevel(
   scope: ExamScope | string,
   fallbackActiveJlpt?: JlptLevel
 ): ExamJlptLevel {
+  if (scope === 'all-n1' || scope.startsWith('n1-')) return 'N1';
+  if (scope === 'all-n2' || scope.startsWith('n2-')) return 'N2';
   if (scope === 'all-n3' || scope.startsWith('n3-')) return 'N3';
   if (scope === 'all-n4' || scope.startsWith('n4-')) return 'N4';
   if (scope === 'all-n5') return 'N5';
@@ -192,13 +307,21 @@ export function resolveScopeJlptLevel(
 }
 
 export function getLessonJlptLevel(lessonNumber: number): ExamJlptLevel {
+  if (lessonNumber >= 91) return 'N1';
+  if (lessonNumber >= 75) return 'N2';
   if (lessonNumber >= 51) return 'N3';
   if (lessonNumber >= 26) return 'N4';
   return 'N5';
 }
 
 export function isFullLevelScope(scope: ExamScope | string): boolean {
-  return scope === 'all-n5' || scope === 'all-n4' || scope === 'all-n3';
+  return (
+    scope === 'all-n5' ||
+    scope === 'all-n4' ||
+    scope === 'all-n3' ||
+    scope === 'all-n2' ||
+    scope === 'all-n1'
+  );
 }
 
 export function stripOptionEnglishGloss(raw: string): string {
@@ -380,6 +503,8 @@ export function summarizeExamAttemptsByLevel(
     N5: createEmpty('N5'),
     N4: createEmpty('N4'),
     N3: createEmpty('N3'),
+    N2: createEmpty('N2'),
+    N1: createEmpty('N1'),
   };
 
   for (const att of attempts) {

@@ -1,4 +1,4 @@
-import { MINNA_LESSONS_META } from '@/lib/minna-index';
+import { AVAILABLE_LESSONS_COUNT, MINNA_LESSONS_META } from '@/lib/minna-index';
 
 export interface LessonWritingPrompt {
   id: string;
@@ -976,10 +976,290 @@ const CURATED_LESSON_PROMPTS: Record<number, Omit<LessonWritingPrompt, 'id' | 'l
       sampleStarter: '仕事や学業で忙しい毎日にもかかわらず、第74課まで学習を続けてきました。これからどこまで日本語を伸ばせるかは、日々の実践次第です。',
     },
   ],
+  75: [
+    {
+      title: 'Formal Business Cover Letter (拝啓・〜にあたり)',
+      instructionEn: 'Draft an opening business greeting marking the start of a project or alliance using 〜にあたり and formal humble expressions (〜申し上げます / 〜いたします).',
+      instructionVi: 'Soạn phần mở đầu thư tín thương mại nhân dịp khởi động dự án hoặc hợp tác bằng 〜にあたり và khiêm nhường ngữ trang trọng (〜申し上げます / 〜いたします).',
+      targetGrammar: ['〜にあたり・〜にあたって', '〜を契機に（けいきに）', '〜に際して（にさいして）'],
+      suggestedVocab: ['拝啓', '貴社', '業務提携', '添付'],
+      sampleStarter: '拝啓、貴社におかれましてはますますご清栄のこととお慶び申し上げます。このたび、新たな協業を開始するにあたり、実施計画書を添付いたします。',
+    },
+  ],
+  76: [
+    {
+      title: 'Grounded Project Proposal Review (〜を踏まえて・〜に応じて)',
+      instructionEn: 'Write a short meeting memo proposing how to resolve two departments’ debate based on data (〜を踏まえて) and scale budgets flexibly (〜に応じて).',
+      instructionVi: 'Viết bản ghi nhớ cuộc họp đề xuất hướng xử lý bất đồng dựa trên dữ liệu (〜を踏まえて) và điều chỉnh ngân sách linh hoạt (〜に応じて).',
+      targetGrammar: ['〜を踏まえて・〜を踏まえ', '〜に応じて・〜に応じ', '〜をめぐって・〜をめぐる'],
+      suggestedVocab: ['企画案', '議事録', '規模', '承認'],
+      sampleStarter: '新規企画案をめぐって意見が分かれましたが、調査データを踏まえて議論を再開します。今後の展開に応じて予算枠も柔軟に見直す方針です。',
+    },
+  ],
+  77: [
+    {
+      title: 'Contract Clauses & Fair Mediation (〜にかかわらず・〜のもとで)',
+      instructionEn: 'State a fair negotiation rule applying regardless of company size (〜にかかわらず) and conclude with an administrative notice using 〜につき.',
+      instructionVi: 'Nêu nguyên tắc đàm phán công bằng không phân biệt quy mô (〜にかかわらず) và kết bằng thông báo nghiệp vụ với 〜につき.',
+      targetGrammar: ['〜にかかわらず・〜に関わらず', '〜のもとで・〜のもとに', '〜につき'],
+      suggestedVocab: ['条項', '妥協点', '合意', '締結'],
+      sampleStarter: '企業規模の大小にかかわらず、透明性の高い基準のもとで条項を確認する必要があります。最終確認完了につき、来週契約を締結いたします。',
+    },
+  ],
+  78: [
+    {
+      title: 'Process Reform & Accountability (〜ざるを得ない・〜わけにはいかない)',
+      instructionEn: 'Explain why an issue cannot be left unaddressed (〜わけにはいかない) and why structural reform must be executed (〜ざるを得ない).',
+      instructionVi: 'Giải thích vì sao không thể trì hoãn xử lý sự cố (〜わけにはいかない) và buộc phải cải cách quy trình tận gốc (〜ざるを得ない).',
+      targetGrammar: ['〜ざるを得ない', '〜わけにはいかない', '〜にほかならない'],
+      suggestedVocab: ['業務改善', '抜本的', '徹底', '信頼回復'],
+      sampleStarter: '現場の負担が増えている以上、先送りにするわけにはいきません。信頼を取り戻すためにも、抜本的な業務改善を断行せざるを得ません。',
+    },
+  ],
+  79: [
+    {
+      title: 'Household Inflation Strategy (〜どころではない・〜つつも)',
+      instructionEn: 'Describe rising living costs using 〜どころではない and outline realistic fixed-cost savings using 〜つつ（も） and 〜といったところだ.',
+      instructionVi: 'Phản ánh áp lực vật giá leo thang bằng 〜どころではない và nêu kế hoạch cắt giảm chi phí khả thi dùng 〜つつ（も） / 〜といったところだ.',
+      targetGrammar: ['〜どころではない・〜どころか', '〜といったところだ・〜といったところ', '〜つつ（も）'],
+      suggestedVocab: ['物価高騰', '固定費', '抑制', '家計簿'],
+      sampleStarter: '生活必需品の値上がりが続き、外食どころではない状況です。危機感を覚えつつも、まずは通信費などの固定費から見直しています。',
+    },
+  ],
+  80: [
+    {
+      title: 'Work-Style Reform Trade-offs (〜ものの・〜反面・〜からといって)',
+      instructionEn: 'Evaluate flexible work or wage policies by acknowledging progress (〜ものの), weighing a trade-off (〜反面), and noting limits (〜からといって).',
+      instructionVi: 'Đánh giá chính sách làm việc linh hoạt hoặc tăng lương: ghi nhận tiến bộ (〜ものの), chỉ ra mặt trái (〜反面) và giới hạn tất yếu (〜からといって).',
+      targetGrammar: ['〜ものの', '〜反面・〜半面', '〜からといって'],
+      suggestedVocab: ['働き方改革', '時差出勤', '人材確保', '評価制度'],
+      sampleStarter: '在宅勤務が導入されたものの、仕事と生活の線引きが難しい反面もあります。制度を整えたからといって、すぐに定着するわけではありません。',
+    },
+  ],
+  81: [
+    {
+      title: 'Market Competition Lessons (〜だけに・〜ばかりに・〜末に)',
+      instructionEn: 'Analyze why short-sighted discounting backfires (〜ばかりに) and how durable value emerges after long validation (〜末に).',
+      instructionVi: 'Phân tích hệ lụy của việc chạy theo giảm giá ngắn hạn (〜ばかりに) và giá trị bền vững kết tinh sau kiểm chứng dài hơi (〜末に).',
+      targetGrammar: ['〜だけに', '〜ばかりに', '〜末に・〜の末（に）'],
+      suggestedVocab: ['新規参入', 'シェア拡大', '競争優位', '撤退'],
+      sampleStarter: '期待が高い市場だけに競争も激しくなっています。短期的な売上を狙ったばかりに無理を重ねるより、地道な検証の末に強みを磨くべきです。',
+    },
+  ],
+  82: [
+    {
+      title: 'Financial Risk & Diversification (〜てはじめて・〜かねない)',
+      instructionEn: 'Reflect on a risk only understood after experiencing volatility (〜てはじめて) and warn what neglecting due diligence might trigger (〜かねない).',
+      instructionVi: 'Chiêm nghiệm rủi ro chỉ thấu hiểu sau biến động thực tế (〜てはじめて) và cảnh báo hậu quả nếu lơ là thẩm định (〜かねない).',
+      targetGrammar: ['〜てはじめて', '〜といっても過言ではない', '〜かねない'],
+      suggestedVocab: ['金融市場', '金利変動', '分散投資', '資産保全'],
+      sampleStarter: '市場の急変を経験してはじめて、分散投資の重要性を実感しました。表面の数字だけを信じて検証を怠れば、大きな損失を招きかねません。',
+    },
+  ],
+  83: [
+    {
+      title: 'AI Governance & Human Judgment (〜にわたって・〜を問わず・〜次第だ)',
+      instructionEn: 'Summarize how widely AI tools apply across industries (〜にわたって / 〜を問わず) while stressing human ethics and judgment (〜次第だ).',
+      instructionVi: 'Khái quát mức độ phổ cập của AI trên nhiều lĩnh vực (〜にわたって / 〜を問わず) và nhấn mạnh vai trò phán đoán con người (〜次第だ).',
+      targetGrammar: ['〜にわたって・〜にわたる', '〜を問わず', '〜次第で・〜次第だ'],
+      suggestedVocab: ['生成AI', '情報倫理', 'データ分析', '判断力'],
+      sampleStarter: '生成AIは業種の違いを問わず幅広い業務にわたって活用されています。社会にとって有益な道具になるかどうかは、使い手の倫理観次第です。',
+    },
+  ],
+  84: [
+    {
+      title: 'Green Transition Readiness (〜に伴って・〜につれて・〜に先立って)',
+      instructionEn: 'Describe an intensifying environmental trend (〜につれて) and what technical preparation must happen prior to transition (〜に先立って).',
+      instructionVi: 'Miêu tả xu thế biến đổi môi trường ngày càng rõ rệt (〜につれて) và bước chuẩn bị hạ tầng cần đi trước một nhịp (〜に先立って).',
+      targetGrammar: ['〜に伴って（ともなって）', '〜につれて', '〜に先立って（さきだって）'],
+      suggestedVocab: ['脱炭素', '再生可能エネルギー', '蓄電技術', '設備投資'],
+      sampleStarter: '気候変動の影響が広がるにつれて、企業の環境対策も加速しています。再生可能エネルギーの導入に先立って、安定した蓄電網の整備が急がれます。',
+    },
+  ],
+  85: [
+    {
+      title: 'Medical Ethics & Consent (〜限りにおいて・〜とは限らない・〜に反して)',
+      instructionEn: 'Write a nuanced bioethics paragraph setting strict safety boundaries using 〜限りにおいて and 〜に反して.',
+      instructionVi: 'Viết đoạn luận về đạo đức y sinh, xác lập giới hạn an toàn nghiêm ngặt bằng 〜限りにおいて và 〜に反して.',
+      targetGrammar: ['〜限りにおいて（かぎりにおいて）', '〜とは限らない', '〜に反して（はんして）'],
+      suggestedVocab: ['先端医療', '再生医療', '臨床試験', '尊厳'],
+      sampleStarter: '最新の治療法であっても、すべての患者に有効だとは限りません。本人の同意に反して進めるのではなく、安全と尊厳が守られる限りにおいて推進すべきです。',
+    },
+  ],
+  86: [
+    {
+      title: 'Disaster Resilience & Aerospace Tech (〜にかけては・〜を通じて)',
+      instructionEn: 'Highlight specialized engineering strengths (〜にかけては) and how satellite monitoring helps disaster drills through public outreach (〜を通じて).',
+      instructionVi: 'Làm nổi bật thế mạnh kỹ thuật chuyên sâu (〜にかけては) và cách dữ liệu vệ tinh hỗ trợ phòng chống thiên tai (〜を通じて).',
+      targetGrammar: ['〜にかけては', '〜を通じて・〜を通して', '〜に耐える（たえる）'],
+      suggestedVocab: ['耐震構造', '防災訓練', '気象衛星', '避難経路'],
+      sampleStarter: '極限環境での耐震技術にかけては、長年の研究実績が強みです。衛星データの公開を通じて、住民一人ひとりの防災意識も高まっています。',
+    },
+  ],
+  87: [
+    {
+      title: 'Aging Society & Community Support (〜において・〜に関して・〜を巡って)',
+      instructionEn: 'Discuss policy debates around pensions or eldercare (〜を巡って / 〜に関して) in modern society (〜において).',
+      instructionVi: 'Bàn luận vấn đề an sinh tuổi già trong xã hội hiện đại (〜において) cùng các quan điểm xoay quanh lương hưu và chăm sóc (〜を巡って / 〜に関して).',
+      targetGrammar: ['〜において・〜における', '〜に関して・〜に関する', '〜を巡って・〜を巡る（めぐって）'],
+      suggestedVocab: ['少子高齢化', '社会保障', '年金制度', '孤立'],
+      sampleStarter: '現代社会においては、介護負担の軽減を巡って多様な議論が続いています。高齢者の孤立を防ぐ取り組みに関しては、地域の連携が不可欠です。',
+    },
+  ],
+  88: [
+    {
+      title: 'Constitutional Rights & Mediation (〜に基づき・〜に沿って・〜に反する)',
+      instructionEn: 'Describe how competing human rights should be weighed fairly grounded in precedent (〜に基づき) and transparent rules (〜に沿って).',
+      instructionVi: 'Trình bày cách phân xử hài hòa khi các quyền cơ bản va chạm, dựa trên tiền lệ pháp lý (〜に基づき) và quy chuẩn minh bạch (〜に沿って).',
+      targetGrammar: ['〜に基づき・〜に基づいて', '〜に沿って・〜に沿う（そって）', '〜に反する・〜に反して'],
+      suggestedVocab: ['基本的人権', '法令遵守', '判例', '調停'],
+      sampleStarter: '複数の権利が対立する場面では、従来の判例に基づき冷静に判断すべきです。法令遵守に反する対応を避け、透明な基準に沿って歩み寄ることが大切です。',
+    },
+  ],
+  89: [
+    {
+      title: 'Media Literacy Amid Information Flood (〜とされる・〜と見られている・〜一方だ)',
+      instructionEn: 'Analyze how online information keeps growing (〜一方だ), how public trust can warp (〜と見られている), and why cross-checking is essential (〜とされる).',
+      instructionVi: 'Phân tích đà gia tăng thông tin trên mạng (〜一方だ), nguy cơ sai lệch dư luận (〜と見られている) và thói quen kiểm chứng cần thiết (〜とされる).',
+      targetGrammar: ['〜とされる', '〜と見られている（みられている）', '〜一方だ（いっぽうだ）'],
+      suggestedVocab: ['世論形成', '情報の真偽', '偏向報道', '裏付け'],
+      sampleStarter: 'SNS上の投稿量は増える一方であり、真偽の見極めが一層難しくなると見られています。複数の信頼できる媒体を読み比べることが不可欠とされています。',
+    },
+  ],
+  90: [
+    {
+      title: 'N2 Mastery Synthesis Essay (〜にもかかわらず・〜次第だ・〜に相違ない)',
+      instructionEn: 'Write your N2 capstone reflection connecting Units 16–19: overcome technical barriers (〜にもかかわらず) and affirm your readiness for N1 (〜に相違ない).',
+      instructionVi: 'Viết bài tổng kết N2 nối trọn Units 16–19: vượt qua rào cản thuật ngữ chuyên ngành (〜にもかかわらず) và khẳng định nền tảng vững vàng bước vào N1 (〜に相違ない).',
+      targetGrammar: ['〜にもかかわらず', '〜次第だ（しだいだ）', '〜に相違ない（そういない）'],
+      suggestedVocab: ['総括', '基軸', '核心', '挑戦'],
+      sampleStarter: '専門用語が急増したにもかかわらず、文脈を基軸に読む力が着実に身につきました。この積み重ねが次のN1への揺るぎない土台になるに相違ありません。',
+    },
+  ],
+  91: [
+    {
+      title: 'Philosophical Inquiry & Critical Reflection (〜ずにはおかない・〜にほかならない)',
+      instructionEn: 'Examine a taken-for-granted assumption using N1 philosophical prose patterns: 〜にほかならない, 〜を禁じ得ない, and 〜ずにはおかない.',
+      instructionVi: 'Phân tích một định kiến hay mệnh đề quen thuộc bằng văn phong triết luận N1: 〜にほかならない, 〜を禁じ得ない và 〜ずにはおかない.',
+      targetGrammar: ['〜ずにはおかない', '〜を禁じ得ない（きんじえない）', '〜にほかならない'],
+      suggestedVocab: ['命題', '抽象概念', '論理的推論', '覚醒'],
+      sampleStarter: '日常の常識を問い直す営みは、知性の覚醒にほかなりません。論理的推論によって矛盾を掘り下げる作業は、思考をさらに深い地平へ導かずにはおかないのです。',
+    },
+  ],
+  92: [
+    {
+      title: 'Empirical Integrity & Peer Review (〜を余儀なくされる・〜なくして)',
+      instructionEn: 'Argue why science cannot exist without reproducibility (〜なくして) and express commitment to research honesty (〜てやまない).',
+      instructionVi: 'Lập luận vì sao khoa học không thể tồn tại nếu thiếu tính tái lập (〜なくして) và bày tỏ niềm mong mỏi giữ trọn liêm chính học thuật (〜てやまない).',
+      targetGrammar: ['〜を余儀なくされる（よぎなくされる）', '〜なくして（は）', '〜てやまない'],
+      suggestedVocab: ['仮説検証', '再現性', '査読', '実証研究'],
+      sampleStarter: '厳格な仮説検証なくして、理論が科学として認められることはありません。査読の厳しさが誠実な研究の質を守り続けることを願ってやみません。',
+    },
+  ],
+  93: [
+    {
+      title: 'Inner Stillness vs. Metric Obsession (〜極まりない・〜だにしない・〜すら)',
+      instructionEn: 'Critique quantifying human worth by numbers (〜極まりない) and contrast hurried modern life where even stillness is lost (〜すら / 〜だに).',
+      instructionVi: 'Phê phán lối đo đếm giá trị con người bằng con số (〜極まりない) và khắc họa nhịp sống vội vã khiến ngay cả sự tĩnh lặng cũng đánh mất (〜すら / 〜だに).',
+      targetGrammar: ['〜極まりない・〜極まる（きわまりない）', '〜だに（しない）', '〜すら'],
+      suggestedVocab: ['存在意義', '虚無感', '静寂', '覚醒'],
+      sampleStarter: '通知に追われる日々では静寂を味わう余裕すら失われ、以前なら想像だにしなかった虚無感に襲われることがあります。人の価値を数値だけで測るのは愚か極まりない発想です。',
+    },
+  ],
+  94: [
+    {
+      title: 'Standards of Academic Debate (〜にあたらない・〜とは・〜をもって)',
+      instructionEn: 'Define constructive academic critique (〜とは), insist on citing objective evidence (〜をもって), and reject dishonesty (〜にあたらない).',
+      instructionVi: 'Định nghĩa phản biện học thuật đích thực (〜とは), đề cao chứng cứ khách quan (〜をもって) và bác bỏ hành vi gian dối tư liệu (〜にあたらない).',
+      targetGrammar: ['〜にあたらない', '〜とは（定義・驚き・なんと〜だ）', '〜をもって'],
+      suggestedVocab: ['批判的検討', '典拠', '論駁', '論拠'],
+      sampleStarter: '学術的批判とは相手を傷つけることではなく、確かな典拠をもって論拠を磨き合う営みである。根拠を欠いた感情的な非難など、反論するにあたらない。',
+    },
+  ],
+  95: [
+    {
+      title: 'Constitutional Checks & Public Trust (〜まじき・〜にかたくない・〜であれ)',
+      instructionEn: 'Write a crisp editorial on governance ethics using 〜であれ〜であれ, 〜にかたくない, and 〜まじき.',
+      instructionVi: 'Viết bài bình luận ngắn về liêm chính công quyền sử dụng 〜であれ〜であれ, 〜にかたくない và 〜まじき.',
+      targetGrammar: ['〜まじき', '〜にかたくない', '〜であれ〜であれ'],
+      suggestedVocab: ['立憲主義', '三権分立', '統治機構', '内閣'],
+      sampleStarter: 'どのような支持基盤を持つ内閣であれ、法の上に立つことは許されません。監督機能を損なえば国民の不信が広がることは想像にかたくなく、権限の私物化は許すまじき行為です。',
+    },
+  ],
+  96: [
+    {
+      title: 'Multilateral Diplomacy & Readiness (〜とあって・〜ともなると・〜に至るまで)',
+      instructionEn: 'Report on a high-stakes diplomatic summit using 〜とあって and describe the comprehensive scope of national readiness using 〜ともなると〜に至るまで.',
+      instructionVi: 'Tường thuật bối cảnh hội nghị ngoại giao cấp cao dùng 〜とあって và mô tả phạm vi chuẩn bị toàn diện cho an ninh quốc gia với 〜ともなると〜に至るまで.',
+      targetGrammar: ['〜とあって', '〜ともなると・〜ともなれば', '〜に至るまで（いたるまで）'],
+      suggestedVocab: ['多国間外交', '安全保障', '在外公館', '地域紛争'],
+      sampleStarter: '地域の安定を巡る緊急協議とあって、各国の大使が連日協議を重ねた。国家の安全保障ともなると、エネルギー網からサイバー防御に至るまで万全の備えが求められる。',
+    },
+  ],
+  97: [
+    {
+      title: 'Fiscal Discipline & Tax Fairness (〜が最後・〜たりとも・〜に至っては)',
+      instructionEn: 'Warn about the point of no return in debt confidence (〜が最後), highlight unfairness (〜に至っては), and demand strict scrutiny (〜たりとも).',
+      instructionVi: 'Cảnh báo hệ lụy dây chuyền khi mất uy tín thị trường (〜が最後), nhấn mạnh bất công thu thuế (〜に至っては) và yêu cầu kiểm soát chi tiêu từng yên (〜たりとも).',
+      targetGrammar: ['〜が最後（がさいご）', '〜たりとも', '〜に至っては（いたっては）'],
+      suggestedVocab: ['財政規律', '徴税制度', '債務膨張', '緊縮策'],
+      sampleStarter: '一度市場の信認を失ったが最後、財政再建の道は険しくなります。ましてや課税の不公平に至っては国民の納得を得られず、一円たりとも無駄を許さない姿勢が問われます。',
+    },
+  ],
+  98: [
+    {
+      title: 'Inclusive Municipalities (〜かたわら・〜べく・〜んばかりに)',
+      instructionEn: 'Describe municipal reforms aiming for social inclusion (〜べく), volunteers balancing work and service (〜かたわら), and vibrant hope (〜んばかりに).',
+      instructionVi: 'Miêu tả cải cách hành chính hướng tới hòa nhập xã hội (〜べく), tình nguyện viên cân bằng công việc và cộng đồng (〜かたわら) cùng kỳ vọng dạt dào (〜んばかりに).',
+      targetGrammar: ['〜かたわら', '〜べく', '〜んばかりに・〜んばかりだ'],
+      suggestedVocab: ['多文化共生', '行政刷新', '社会的包摂', '住民登録'],
+      sampleStarter: '多様な住民が孤立しない街をつくるべく、自治体の手続き見直しが進んでいます。日中は職場で働くかたわら地域教室を支える人々の姿に、共生の未来への期待が溢れんばかりです。',
+    },
+  ],
+  99: [
+    {
+      title: 'Aesthetics of Negative Space (〜ごとき・〜べからず・〜ならではの)',
+      instructionEn: 'Compose a literary appreciation piece on yohaku using simile 〜ごとく, unique artistry 〜ならではの, and admonition 〜べからず.',
+      instructionVi: 'Viết đoạn cảm thụ mỹ học về khoảng trống (yohaku) dùng phép ví 〜ごとく, nét tinh hoa riêng có 〜ならではの và lời khuyên thưởng thức 〜べからず.',
+      targetGrammar: ['〜ごとき・〜ごとく', '〜べからず・〜べからざる', '〜ならではの'],
+      suggestedVocab: ['余情', '美意識', '韻文', '粋'],
+      sampleStarter: '古典詩歌の余白は、読者の心に波紋のごとく豊かな余情を広げてくれます。それは磨き抜かれた引き算ならではの美であり、拙速に結論を急ぐべからざる世界です。',
+    },
+  ],
+  100: [
+    {
+      title: 'Classical Impermanence & Solace (〜といえども・〜ともなく・〜をよそに)',
+      instructionEn: 'Write a modern zuihitsu reflection inspired by Mujōkan using 〜といえども, 〜をよそに, and 〜ともなく.',
+      instructionVi: 'Viết một đoạn tùy bút hiện đại lấy cảm hứng từ Vô thường quan bằng mẫu 〜といえども, 〜をよそに và 〜ともなく.',
+      targetGrammar: ['〜といえども', '〜ともなく・〜ともなしに', '〜をよそに'],
+      suggestedVocab: ['無常観', '随筆', '物の哀れ', '枯淡'],
+      sampleStarter: 'どれほど栄華を誇った建築といえども、季節の移ろいをよそに永遠を保つことはできません。暮れゆく空を見るでもなく眺めていると、静かな無常観が心に漂います。',
+    },
+  ],
+  101: [
+    {
+      title: 'Cross-Cultural Nuance & Translation (〜ないではおかない・〜に値する・〜てからというもの)',
+      instructionEn: 'Reflect on how comparing languages changed your worldview (〜てからというもの) and why deep literary translation merits respect (〜に値する).',
+      instructionVi: 'Chia sẻ bước ngoặt nhận thức từ khi đối chiếu các hệ ngôn ngữ (〜てからというもの) và vì sao dịch thuật tinh tế xứng đáng được trân trọng (〜に値する).',
+      targetGrammar: ['〜ないではおかない', '〜に値する（あたいする）', '〜てからというもの'],
+      suggestedVocab: ['語彙体系', '文化的文脈', '意訳', '言語感覚'],
+      sampleStarter: '多言語の文化的文脈を比較するようになってからというもの、一言の重みに目を向けるようになりました。行間の感覚を汲み取った誠実な意訳は、深い敬意に値します。',
+    },
+  ],
+  102: [
+    {
+      title: 'N1 Mastery Capstone Manifesto (〜を極める・〜をもってしても・〜に堪える)',
+      instructionEn: 'Close your 102-lesson journey: affirm what tools cannot replace (〜をもってしても) and declare the strength of your honed voice (〜を極める / 〜に堪える).',
+      instructionVi: 'Khép lại hành trình 102 bài bằng tuyên ngôn trưởng thành: điều công cụ tự động không thể thay thế (〜をもってしても) và bản lĩnh ngôn ngữ đủ sức kiểm chứng thực tiễn (〜を極める / 〜に堪える).',
+      targetGrammar: ['〜を極める（きわめる）', '〜をもってしても', '〜に堪える・〜に足る（たえる・たる）'],
+      suggestedVocab: ['至高', '叡智・英知', '鍛錬', '礎'],
+      sampleStarter: '第102課までの長い鍛錬を経て築いた礎は、いかなる自動ツールをもってしても代えられない力となりました。先人の英知を尊び、実社会の検証に堪える言葉を紡ぎ続けます。',
+    },
+  ],
 };
 
 export function getLessonWritingPrompts(lessonNumber: number): LessonWritingPrompt[] {
-  const clamped = Math.max(1, Math.min(74, lessonNumber));
+  const clamped = Math.max(1, Math.min(AVAILABLE_LESSONS_COUNT, lessonNumber));
   const curated = CURATED_LESSON_PROMPTS[clamped];
   const meta = MINNA_LESSONS_META.find((m) => m.lessonNumber === clamped);
 

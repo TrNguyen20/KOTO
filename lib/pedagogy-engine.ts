@@ -7,7 +7,7 @@ import {
   StudyGoalTrack,
 } from '@/lib/koto-db-types';
 import { computeLessonMasteryBreakdown } from '@/lib/koto-srs';
-import { getLessonMeta } from '@/lib/minna-index';
+import { AVAILABLE_LESSONS_COUNT, getLessonMeta } from '@/lib/minna-index';
 import { loadAllN5Lessons } from '@/lib/minna/n5-engine';
 
 export function normalizeFuriganaMode(
@@ -163,7 +163,12 @@ export function resolveLearnerDiagnosticInsight(params: {
         .sort((a, b) => a.pct - b.pct)[0];
       return { lessonNum, weakest };
     })
-    .filter((entry) => Boolean(entry.weakest) && entry.lessonNum >= 1 && entry.lessonNum <= 74);
+    .filter(
+      (entry) =>
+        Boolean(entry.weakest) &&
+        entry.lessonNum >= 1 &&
+        entry.lessonNum <= AVAILABLE_LESSONS_COUNT
+    );
 
   const activeWeak = lessonCandidates.find((c) => c.lessonNum === activeLessonNumber);
   const pickedWeak =
@@ -318,11 +323,11 @@ export function resolveLearnerDiagnosticInsight(params: {
 }
 
 /* ============================================================================
- * 5-Minute Adaptive Placement Diagnostic (N5 -> N4 -> N3)
+ * 5-Minute Adaptive Placement Diagnostic (N5 -> N4 -> N3 -> N2 -> N1)
  * ========================================================================== */
 export interface PlacementQuestion {
   id: string;
-  level: 'N5' | 'N4' | 'N3';
+  level: 'N5' | 'N4' | 'N3' | 'N2' | 'N1';
   lesson: number;
   kind: 'grammar' | 'drill';
   prompt: string;
@@ -334,13 +339,15 @@ export interface PlacementQuestion {
 }
 
 export interface PlacementScoreResult {
-  recommendedLevel: 'N5' | 'N4' | 'N3';
+  recommendedLevel: 'N5' | 'N4' | 'N3' | 'N2' | 'N1';
   recommendedLesson: number;
   overallPct: number;
   answeredCount: number;
   n5Pct: number;
   n4Pct: number;
   n3Pct: number;
+  n2Pct: number;
+  n1Pct: number;
   suggestedFuriganaMode: FuriganaMode;
 }
 
@@ -348,7 +355,7 @@ export async function generateAdaptivePlacementQuestions(): Promise<PlacementQue
   const allLessons = await loadAllN5Lessons();
 
   const pickFromLessons = (
-    level: 'N5' | 'N4' | 'N3',
+    level: 'N5' | 'N4' | 'N3' | 'N2' | 'N1',
     targetLessons: number[]
   ): PlacementQuestion[] => {
     const picked: PlacementQuestion[] = [];
@@ -357,7 +364,7 @@ export async function generateAdaptivePlacementQuestions(): Promise<PlacementQue
       if (!pack) continue;
 
       const firstGrammar = pack.grammar[0]?.quiz?.[0];
-      if (firstGrammar && picked.length < 4) {
+      if (firstGrammar && picked.length < 3) {
         const idx = firstGrammar.options.findIndex((o) => o.key === firstGrammar.correctKey);
         if (idx >= 0) {
           picked.push({
@@ -377,7 +384,7 @@ export async function generateAdaptivePlacementQuestions(): Promise<PlacementQue
       }
 
       const firstDrill = pack.exercises.drills[0];
-      if (firstDrill && picked.length < 4) {
+      if (firstDrill && picked.length < 3) {
         picked.push({
           id: `place-${level}-${num}-d-${firstDrill.id}`,
           level,
@@ -392,24 +399,28 @@ export async function generateAdaptivePlacementQuestions(): Promise<PlacementQue
         });
       }
     }
-    return picked.slice(0, 4);
+    return picked.slice(0, 3);
   };
 
-  const n5Qs = pickFromLessons('N5', [2, 6, 14, 21, 1, 9, 18]);
-  const n4Qs = pickFromLessons('N4', [27, 33, 41, 49, 26, 37, 45]);
-  const n3Qs = pickFromLessons('N3', [52, 58, 64, 72, 51, 61, 69]);
+  const n5Qs = pickFromLessons('N5', [2, 10, 21, 1, 14]);
+  const n4Qs = pickFromLessons('N4', [27, 36, 48, 30, 41]);
+  const n3Qs = pickFromLessons('N3', [52, 62, 72, 56, 68]);
+  const n2Qs = pickFromLessons('N2', [76, 83, 89, 78, 86]);
+  const n1Qs = pickFromLessons('N1', [91, 96, 101, 93, 99]);
 
-  return [...n5Qs, ...n4Qs, ...n3Qs];
+  return [...n5Qs, ...n4Qs, ...n3Qs, ...n2Qs, ...n1Qs];
 }
 
 export function scoreAdaptivePlacement(
   questions: PlacementQuestion[],
   answers: Record<string, number>
 ): PlacementScoreResult {
-  const byLevel: Record<'N5' | 'N4' | 'N3', { correct: number; total: number }> = {
+  const byLevel: Record<'N5' | 'N4' | 'N3' | 'N2' | 'N1', { correct: number; total: number }> = {
     N5: { correct: 0, total: 0 },
     N4: { correct: 0, total: 0 },
     N3: { correct: 0, total: 0 },
+    N2: { correct: 0, total: 0 },
+    N1: { correct: 0, total: 0 },
   };
 
   let totalCorrect = 0;
@@ -431,24 +442,37 @@ export function scoreAdaptivePlacement(
   const n5Pct = pct(byLevel.N5.correct, byLevel.N5.total);
   const n4Pct = pct(byLevel.N4.correct, byLevel.N4.total);
   const n3Pct = pct(byLevel.N3.correct, byLevel.N3.total);
+  const n2Pct = pct(byLevel.N2.correct, byLevel.N2.total);
+  const n1Pct = pct(byLevel.N1.correct, byLevel.N1.total);
   const overallPct = pct(totalCorrect, questions.length);
 
-  let recommendedLevel: 'N5' | 'N4' | 'N3' = 'N5';
+  let recommendedLevel: 'N5' | 'N4' | 'N3' | 'N2' | 'N1' = 'N5';
   let recommendedLesson = 1;
 
   if (n5Pct < 65) {
     recommendedLevel = 'N5';
-    recommendedLesson = n5Pct < 25 ? 1 : n5Pct < 50 ? 9 : 17;
+    recommendedLesson = n5Pct < 35 ? 1 : n5Pct < 55 ? 9 : 17;
   } else if (n4Pct < 65) {
     recommendedLevel = 'N4';
-    recommendedLesson = n4Pct < 25 ? 26 : n4Pct < 50 ? 34 : 42;
-  } else {
+    recommendedLesson = n4Pct < 35 ? 26 : n4Pct < 55 ? 34 : 42;
+  } else if (n3Pct < 65) {
     recommendedLevel = 'N3';
-    recommendedLesson = n3Pct < 40 ? 51 : n3Pct < 70 ? 59 : 67;
+    recommendedLesson = n3Pct < 35 ? 51 : n3Pct < 55 ? 59 : 67;
+  } else if (n2Pct < 65) {
+    recommendedLevel = 'N2';
+    recommendedLesson = n2Pct < 35 ? 75 : n2Pct < 55 ? 81 : 86;
+  } else {
+    recommendedLevel = 'N1';
+    recommendedLesson = n1Pct < 40 ? 91 : n1Pct < 70 ? 95 : 99;
   }
 
   const suggestedFuriganaMode: FuriganaMode =
-    recommendedLevel === 'N3' || overallPct >= 75 ? 'smart' : 'always';
+    recommendedLevel === 'N3' ||
+    recommendedLevel === 'N2' ||
+    recommendedLevel === 'N1' ||
+    overallPct >= 75
+      ? 'smart'
+      : 'always';
 
   return {
     recommendedLevel,
@@ -458,6 +482,8 @@ export function scoreAdaptivePlacement(
     n5Pct,
     n4Pct,
     n3Pct,
+    n2Pct,
+    n1Pct,
     suggestedFuriganaMode,
   };
 }

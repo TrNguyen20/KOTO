@@ -76,8 +76,8 @@ service cloud.firestore {
       data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
       data.role in ['admin', 'student'] &&
       data.status in ['pending', 'active', 'suspended'] &&
-      data.activeLessonNumber is number && data.activeLessonNumber >= 1 && data.activeLessonNumber <= 74 &&
-      data.completedLessonsCount is number && data.completedLessonsCount >= 0 && data.completedLessonsCount <= 74 &&
+      data.activeLessonNumber is number && data.activeLessonNumber >= 1 && data.activeLessonNumber <= 102 &&
+      data.completedLessonsCount is number && data.completedLessonsCount >= 0 && data.completedLessonsCount <= 102 &&
       data.createdAt is timestamp &&
       data.updatedAt is timestamp &&
       data.lastLoginAt is timestamp;
@@ -138,13 +138,17 @@ service cloud.firestore {
         'showRomaji',
         'audioEnabled',
         'speechRate',
+        'preferredVoice',
+        'progressUpdatedAtMs',
+        'lastSyncedDeviceId',
+        'lastSyncedDeviceLabel',
         'uiLocale',
         'updatedAt'
       ]) &&
       data.uid == userId &&
       data.activeJlpt in ['N5', 'N4', 'N3', 'N2', 'N1'] &&
-      data.activeLessonNumber is number && data.activeLessonNumber >= 1 && data.activeLessonNumber <= 74 &&
-      data.completedLessons is list && data.completedLessons.size() <= 74 &&
+      data.activeLessonNumber is number && data.activeLessonNumber >= 1 && data.activeLessonNumber <= 102 &&
+      data.completedLessons is list && data.completedLessons.size() <= 102 &&
       (data.completedLessons.size() == 0 || data.completedLessons[0] is number) &&
       data.srsQueue is list && data.srsQueue.size() <= 500 &&
       data.srsReviewedCount is number && data.srsReviewedCount >= 0 && data.srsReviewedCount <= 100000 &&
@@ -153,7 +157,7 @@ service cloud.firestore {
       data.bookmarkedKanji is list && data.bookmarkedKanji.size() <= 500 &&
       (data.bookmarkedKanji.size() == 0 || data.bookmarkedKanji[0] is string) &&
       data.lessonDraft is map &&
-      (!('lessonStats' in data) || (data.lessonStats is map && data.lessonStats.keys().size() <= 75)) &&
+      (!('lessonStats' in data) || (data.lessonStats is map && data.lessonStats.keys().size() <= 103)) &&
       data.weeklyMinutes is list && data.weeklyMinutes.size() == 7 &&
       data.weeklyMinutes[0] is number &&
       (!('weeklyWeekKey' in data) || (data.weeklyWeekKey is string && data.weeklyWeekKey.size() <= 16)) &&
@@ -166,11 +170,11 @@ service cloud.firestore {
       (!('placementProfile' in data) || (
         data.placementProfile is map &&
         data.placementProfile.keys().hasAll(['level', 'recommendedLesson', 'scorePct', 'answeredCount', 'completedAtMs']) &&
-        data.placementProfile.keys().hasOnly(['level', 'recommendedLesson', 'scorePct', 'answeredCount', 'completedAtMs', 'n5Pct', 'n4Pct', 'n3Pct']) &&
+        data.placementProfile.keys().hasOnly(['level', 'recommendedLesson', 'scorePct', 'answeredCount', 'completedAtMs', 'n5Pct', 'n4Pct', 'n3Pct', 'n2Pct', 'n1Pct']) &&
         data.placementProfile.level in ['N5', 'N4', 'N3', 'N2', 'N1'] &&
         data.placementProfile.recommendedLesson is number &&
         data.placementProfile.recommendedLesson >= 1 &&
-        data.placementProfile.recommendedLesson <= 74 &&
+        data.placementProfile.recommendedLesson <= 102 &&
         data.placementProfile.scorePct is number &&
         data.placementProfile.scorePct >= 0 &&
         data.placementProfile.scorePct <= 100 &&
@@ -183,6 +187,10 @@ service cloud.firestore {
       data.showRomaji is bool &&
       data.audioEnabled is bool &&
       data.speechRate is number && data.speechRate >= 0.5 && data.speechRate <= 2.0 &&
+      (!('preferredVoice' in data) || data.preferredVoice in ['Kore', 'Aoede', 'Puck', 'Charon', 'Fenrir', 'Zephyr']) &&
+      (!('progressUpdatedAtMs' in data) || (data.progressUpdatedAtMs is number && data.progressUpdatedAtMs >= 0)) &&
+      (!('lastSyncedDeviceId' in data) || (isValidId(data.lastSyncedDeviceId) && data.lastSyncedDeviceId.size() <= 64)) &&
+      (!('lastSyncedDeviceLabel' in data) || (data.lastSyncedDeviceLabel is string && data.lastSyncedDeviceLabel.size() <= 64)) &&
       (!('uiLocale' in data) || data.uiLocale in ['vi', 'en']) &&
       data.updatedAt is timestamp;
     }
@@ -233,7 +241,7 @@ service cloud.firestore {
       data.meaning is string && data.meaning.size() <= 500 &&
       data.jlpt in ['N5', 'N4', 'N3', 'N2', 'N1'] &&
       data.context is string && data.context.size() <= 500 &&
-      data.lesson is number && data.lesson >= 0 && data.lesson <= 74 &&
+      data.lesson is number && data.lesson >= 0 && data.lesson <= 102 &&
       data.kind in ['vocab', 'kanji', 'grammar', 'custom'] &&
       data.reps is number && data.reps >= 0 && data.reps <= 10000 &&
       data.intervalDays is number && data.intervalDays >= 0 && data.intervalDays <= 36500 &&
@@ -280,13 +288,13 @@ service cloud.firestore {
       data.uid == userId &&
       data.jlpt in ['N5', 'N4', 'N3', 'N2', 'N1'] &&
       data.mode in ['mock', 'sprint'] &&
-      data.scope in ['all-n5', 'studied-only', 'n4-unit6', 'n4-unit7', 'n4-unit8', 'n4-unit9', 'n4-unit10', 'all-n4', 'n3-unit11', 'n3-unit12', 'n3-unit13', 'n3-unit14', 'n3-unit15', 'all-n3', 'all-available'] &&
+      data.scope in ['all-n5', 'studied-only', 'n4-unit6', 'n4-unit7', 'n4-unit8', 'n4-unit9', 'n4-unit10', 'all-n4', 'n3-unit11', 'n3-unit12', 'n3-unit13', 'n3-unit14', 'n3-unit15', 'all-n3', 'n2-unit16', 'n2-unit17', 'n2-unit18', 'n2-unit19', 'all-n2', 'n1-unit20', 'n1-unit21', 'n1-unit22', 'all-n1', 'all-available'] &&
       data.correctCount is number && data.correctCount >= 0 && data.correctCount <= 200 &&
       data.totalQuestions is number && data.totalQuestions >= 1 && data.totalQuestions <= 200 &&
       data.percentage is number && data.percentage >= 0 && data.percentage <= 100 &&
       data.scaledScore is number && data.scaledScore >= 0 && data.scaledScore <= 180 &&
       data.durationSec is number && data.durationSec >= 0 && data.durationSec <= 14400 &&
-      data.topicStats is map && data.topicStats.keys().size() <= 90 &&
+      data.topicStats is map && data.topicStats.keys().size() <= 140 &&
       data.missedQuestionIds is list && data.missedQuestionIds.size() <= 100 &&
       (data.missedQuestionIds.size() == 0 || data.missedQuestionIds[0] is string) &&
       data.createdAt is timestamp;
@@ -329,7 +337,7 @@ service cloud.firestore {
       data.uid == userId &&
       data.scenarioId is string && data.scenarioId.size() >= 1 && data.scenarioId.size() <= 64 &&
       data.scenarioTitle is string && data.scenarioTitle.size() >= 1 && data.scenarioTitle.size() <= 180 &&
-      data.lessonNumber is number && data.lessonNumber >= 0 && data.lessonNumber <= 74 &&
+      data.lessonNumber is number && data.lessonNumber >= 0 && data.lessonNumber <= 102 &&
       data.uiLocale in ['vi', 'en'] &&
       data.registerPolicy is string && data.registerPolicy.size() >= 1 && data.registerPolicy.size() <= 80 &&
       data.completedGoalIds is list && data.completedGoalIds.size() <= 12 &&
@@ -381,7 +389,7 @@ service cloud.firestore {
       ]) &&
       data.id == submissionId &&
       data.uid == userId &&
-      data.lessonNumber is number && data.lessonNumber >= 1 && data.lessonNumber <= 74 &&
+      data.lessonNumber is number && data.lessonNumber >= 1 && data.lessonNumber <= 102 &&
       data.promptId is string && data.promptId.size() >= 1 && data.promptId.size() <= 64 &&
       data.promptTitle is string && data.promptTitle.size() >= 1 && data.promptTitle.size() <= 180 &&
       data.submissionText is string && data.submissionText.size() >= 1 && data.submissionText.size() <= 2000 &&

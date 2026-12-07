@@ -17,7 +17,7 @@ export interface N5SearchEntry {
   sourceId: string;
   kind: 'vocab' | 'kanji' | 'grammar';
   lesson: number;
-  jlpt: 'N5' | 'N4' | 'N3';
+  jlpt: 'N5' | 'N4' | 'N3' | 'N2' | 'N1';
   title: string;
   reading: string;
   romaji: string;
@@ -94,8 +94,7 @@ export async function buildN5SearchIndex(): Promise<N5SearchEntry[]> {
 
   for (const pack of packs) {
     const lessonCode = `L${String(pack.lessonNumber).padStart(2, '0')}`;
-    const jlptLevel: 'N5' | 'N4' | 'N3' =
-      pack.lessonNumber <= 25 ? 'N5' : pack.lessonNumber <= 50 ? 'N4' : 'N3';
+    const jlptLevel = getLessonMeta(pack.lessonNumber).jlpt;
 
     for (const v of pack.vocab) {
       entries.push({
@@ -336,9 +335,27 @@ export async function generateN5ExamQuestions(options: {
                             ? packs.filter((p) => p.lessonNumber >= 71 && p.lessonNumber <= 74)
                             : options.scope === 'all-n3'
                               ? packs.filter((p) => p.lessonNumber >= 51 && p.lessonNumber <= 74)
-                              : options.scope === 'all-available'
-                                ? packs
-                                : packs.filter((p) => p.lessonNumber >= 1 && p.lessonNumber <= 25);
+                              : options.scope === 'n2-unit16'
+                                ? packs.filter((p) => p.lessonNumber >= 75 && p.lessonNumber <= 78)
+                                : options.scope === 'n2-unit17'
+                                  ? packs.filter((p) => p.lessonNumber >= 79 && p.lessonNumber <= 82)
+                                  : options.scope === 'n2-unit18'
+                                    ? packs.filter((p) => p.lessonNumber >= 83 && p.lessonNumber <= 86)
+                                    : options.scope === 'n2-unit19'
+                                      ? packs.filter((p) => p.lessonNumber >= 87 && p.lessonNumber <= 90)
+                                      : options.scope === 'all-n2'
+                                        ? packs.filter((p) => p.lessonNumber >= 75 && p.lessonNumber <= 90)
+                                        : options.scope === 'n1-unit20'
+                                          ? packs.filter((p) => p.lessonNumber >= 91 && p.lessonNumber <= 94)
+                                          : options.scope === 'n1-unit21'
+                                            ? packs.filter((p) => p.lessonNumber >= 95 && p.lessonNumber <= 98)
+                                            : options.scope === 'n1-unit22'
+                                              ? packs.filter((p) => p.lessonNumber >= 99 && p.lessonNumber <= 102)
+                                              : options.scope === 'all-n1'
+                                                ? packs.filter((p) => p.lessonNumber >= 91 && p.lessonNumber <= 102)
+                                                : options.scope === 'all-available'
+                                                  ? packs
+                                                  : packs.filter((p) => p.lessonNumber >= 1 && p.lessonNumber <= 25);
 
   const maxReplays = options.mode === 'mock' ? 1 : 3;
   const pool: DynamicExamQuestion[] = [];

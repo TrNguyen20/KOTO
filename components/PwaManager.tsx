@@ -53,6 +53,7 @@ export function OfflineIndicator() {
     offlineSyncPendingCount,
     isSyncingOffline,
     syncPendingOfflineData,
+    deviceLabel,
     t,
   } = useKoto();
 
@@ -77,8 +78,8 @@ export function OfflineIndicator() {
                 </div>
                 <div className="text-[11px] font-mono text-outline tabular-nums">
                   {t(
-                    `Đã lưu ${offlineCachedCount}/${AVAILABLE_LESSONS_COUNT} bài (N5+N4) · ${offlineSyncPendingCount} thay đổi chờ đồng bộ`,
-                    `${offlineCachedCount}/${AVAILABLE_LESSONS_COUNT} lessons cached · ${offlineSyncPendingCount} changes queued`
+                    `Đã lưu ${offlineCachedCount}/${AVAILABLE_LESSONS_COUNT} bài · ${offlineSyncPendingCount} thay đổi chờ gộp (${deviceLabel})`,
+                    `${offlineCachedCount}/${AVAILABLE_LESSONS_COUNT} lessons cached · ${offlineSyncPendingCount} queued (${deviceLabel})`
                   )}
                 </div>
               </div>
@@ -88,8 +89,8 @@ export function OfflineIndicator() {
               <Loader2 className="w-4 h-4 text-primary animate-spin shrink-0" />
               <span className="font-medium text-on-surface tabular-nums">
                 {t(
-                  `Đang đồng bộ ${offlineSyncPendingCount} thay đổi lên Firestore...`,
-                  `Syncing ${offlineSyncPendingCount} queued changes to Firestore...`
+                  `Đang gộp & đồng bộ ${offlineSyncPendingCount} thay đổi lên Firestore...`,
+                  `Merging & syncing ${offlineSyncPendingCount} queued changes...`
                 )}
               </span>
             </div>
@@ -98,8 +99,8 @@ export function OfflineIndicator() {
               <CloudUpload className="w-4 h-4 text-primary shrink-0" />
               <span className="font-medium text-on-surface tabular-nums">
                 {t(
-                  `Còn ${offlineSyncPendingCount} mục chờ đồng bộ`,
-                  `${offlineSyncPendingCount} items awaiting sync`
+                  `Còn ${offlineSyncPendingCount} mục chờ gộp`,
+                  `${offlineSyncPendingCount} items awaiting merge`
                 )}
               </span>
               <button
@@ -107,7 +108,7 @@ export function OfflineIndicator() {
                 onClick={() => void syncPendingOfflineData()}
                 className="px-2.5 py-1 rounded-xs bg-primary text-on-primary text-[11px] font-semibold cursor-pointer shrink-0"
               >
-                {t('Đồng bộ ngay', 'Sync Now')}
+                {t('Đồng bộ & Gộp ngay', 'Merge & Sync')}
               </button>
             </div>
           )}
@@ -123,6 +124,9 @@ export function PWAInstallCard() {
     offlineCachedCount,
     offlineSyncPendingCount,
     isSyncingOffline,
+    deviceLabel,
+    lastCloudSyncAtMs,
+    lastSyncOriginLabel,
     precacheOfflineLessons,
     syncPendingOfflineData,
     showToast,
@@ -144,8 +148,8 @@ export function PWAInstallCard() {
       const count = await precacheOfflineLessons();
       showToast(
         t(
-          `Đã lưu trọn vẹn ${count}/${AVAILABLE_LESSONS_COUNT} bài Minna (N5 L01–25, N4 L26–50 & N3 L51–74) vào IndexedDB để học offline.`,
-          `Cached ${count}/${AVAILABLE_LESSONS_COUNT} Minna lessons (N5 L01–25, N4 L26–50 & N3 L51–74) in IndexedDB for offline study.`
+          `Đã lưu trọn vẹn ${count}/${AVAILABLE_LESSONS_COUNT} bài (N5–N1) vào IndexedDB để học offline.`,
+          `Cached ${count}/${AVAILABLE_LESSONS_COUNT} lessons (N5–N1) in IndexedDB for offline study.`
         )
       );
     } finally {
@@ -171,8 +175,8 @@ export function PWAInstallCard() {
 
       <p className="text-xs text-outline leading-relaxed">
         {t(
-          `Cài đặt KOTO lên màn hình chính và lưu sẵn ${AVAILABLE_LESSONS_COUNT} bài Minna (N5 Bài 01–25, N4 Bài 26–50 & N3 Bài 51–74) vào IndexedDB để ôn thẻ SRS, đọc ngữ pháp, xem Kanji ngay cả khi không có Internet.`,
-          `Install KOTO to your home screen and keep all ${AVAILABLE_LESSONS_COUNT} Minna lessons (N5 L01–25, N4 L26–50 & N3 L51–74) cached in IndexedDB for offline SRS reviews, grammar, and kanji study.`
+          `Cài đặt KOTO lên màn hình chính và lưu sẵn ${AVAILABLE_LESSONS_COUNT} bài học trọn bộ (N5 L01–25, N4 L26–50, N3 L51–74, N2 L75–90 & N1 L91–102) vào IndexedDB để ôn thẻ SRS, đọc ngữ pháp, xem Kanji ngay cả khi không có Internet.`,
+          `Install KOTO to your home screen and keep all ${AVAILABLE_LESSONS_COUNT} lessons (N5 L01–25, N4 L26–50, N3 L51–74, N2 L75–90 & N1 L91–102) cached in IndexedDB for offline SRS reviews, grammar, and kanji study.`
         )}
       </p>
 
@@ -263,28 +267,40 @@ export function PWAInstallCard() {
           <div>
             <div className="flex items-center justify-between text-xs">
               <span className="font-semibold text-on-surface">
-                {t('Hàng đợi Đồng bộ Firestore', 'Firestore Sync Queue')}
+                {t('Đồng bộ đa thiết bị (CRDT)', 'Multi-Device Merge Queue')}
               </span>
               <span className="font-mono font-bold text-secondary tabular-nums">
                 {offlineSyncPendingCount}
               </span>
             </div>
+            <div className="text-[11px] font-mono text-outline mt-1 tabular-nums">
+              {t('Thiết bị:', 'Device:')} {deviceLabel}
+              {lastCloudSyncAtMs
+                ? ` · ${new Date(lastCloudSyncAtMs).toLocaleTimeString([], {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })}`
+                : ''}
+              {lastSyncOriginLabel && lastSyncOriginLabel !== deviceLabel
+                ? ` (${lastSyncOriginLabel})`
+                : ''}
+            </div>
             <p className="text-[11px] text-outline mt-1">
               {offlineSyncPendingCount === 0
                 ? t(
-                    'Tất cả thẻ SRS, tiến độ bài và bài thi đã khớp với máy chủ.',
-                    'All SRS cards, progress, and exams are synced with the cloud.'
+                    'Tất cả thẻ SRS, tiến độ bài và bài thi đã tự động gộp khớp với máy chủ.',
+                    'All SRS cards, progress, and exams are merged cleanly with the cloud.'
                   )
                 : t(
-                    `Có ${offlineSyncPendingCount} thay đổi được lưu an toàn trong IndexedDB chờ đẩy lên.`,
-                    `${offlineSyncPendingCount} offline changes safely queued in IndexedDB.`
+                    `Có ${offlineSyncPendingCount} thay đổi được lưu an toàn trong IndexedDB chờ gộp theo lô.`,
+                    `${offlineSyncPendingCount} offline changes safely queued in IndexedDB for batch merge.`
                   )}
             </p>
           </div>
           <button
             type="button"
             onClick={() => void syncPendingOfflineData()}
-            disabled={!isOnline || offlineSyncPendingCount === 0 || isSyncingOffline}
+            disabled={!isOnline || isSyncingOffline}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm bg-secondary text-on-secondary text-[11px] font-semibold cursor-pointer disabled:opacity-45 w-fit"
           >
             {isSyncingOffline ? (
@@ -292,7 +308,7 @@ export function PWAInstallCard() {
             ) : (
               <CloudUpload className="w-3.5 h-3.5" />
             )}
-            <span>{t('Đồng bộ lên Firestore', 'Sync Queue Now')}</span>
+            <span>{t('Đồng bộ & Gộp ngay', 'Merge & Sync Now')}</span>
           </button>
         </div>
       </div>

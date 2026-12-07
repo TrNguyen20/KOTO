@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import {
   Play,
@@ -16,6 +16,9 @@ import {
   RotateCcw,
   Sparkles,
   AlertTriangle,
+  Repeat,
+  Timer,
+  HardDriveDownload,
 } from 'lucide-react';
 import { useKoto } from '@/context/KotoContext';
 import { LISTENING_SEGMENTS } from '@/lib/koto-data';
@@ -25,6 +28,11 @@ import { PitchContourSvg } from '@/components/PitchContourSvg';
 import { buildListeningPitchPhrases, parseKaiwaDialogue } from '@/lib/pitch-accent';
 import { useAudioShadowing } from '@/hooks/use-audio-shadowing';
 import { GuidedNextStepBar } from '@/components/GuidedNextStepBar';
+import { ShadowingMoraPanel } from '@/components/ShadowingMoraPanel';
+import {
+  countLessonCachedAudioClips,
+  prewarmLessonAudio,
+} from '@/lib/audio-cache';
 
 type ListeningSource = 'minna' | 'flagship';
 type ListeningMode = 'listen' | 'shadowing' | 'dictation' | 'syntax';
@@ -37,6 +45,12 @@ export function ListeningLabView() {
     stopSpeaking,
     speakingText,
     activeDialogueTurn,
+    preferredVoice,
+    abLoopActive,
+    setAbLoopActive,
+    shadowingGapMs,
+    setShadowingGapMs,
+    showToast,
     lessonStats,
     recordLessonSkillProgress,
     recordSkillMistake,
@@ -56,6 +70,34 @@ export function ListeningLabView() {
   const [compChoiceBySeg, setCompChoiceBySeg] = useState<Record<string, string>>({});
   const [dictationInput, setDictationInput] = useState('');
   const [dictationChecked, setDictationChecked] = useState<boolean | null>(null);
+  const [audioCacheCounts, setAudioCacheCounts] = useState<{ cached: number; total: number }>({
+    cached: 0,
+    total: 0,
+  });
+  const [audioPrewarmBusy, setAudioPrewarmBusy] = useState(false);
+  const [prewarmProgress, setPrewarmProgress] = useState<{ done: number; total: number } | null>(
+    null
+  );
+  const prewarmAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    if (source !== 'minna' || !pack) return;
+    let cancelled = false;
+    void countLessonCachedAudioClips(pack, preferredVoice).then((res) => {
+      if (!cancelled) {
+        setAudioCacheCounts(res);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [source, pack, preferredVoice]);
+
+  useEffect(() => {
+    return () => {
+      prewarmAbortRef.current?.abort();
+    };
+  }, []);
 
   const savedListeningAnswers = lessonStats[String(activeLessonNumber)]?.listeningAnswers ?? {};
   const minnaSegments = pack?.listening ?? [];
@@ -97,6 +139,8 @@ export function ListeningLabView() {
 
   const shadowing = useAudioShadowing({
     targetJapanese: activePlain,
+    pitchMoras: moras,
+    speechRate: speed,
     jlptLevel: meta.jlpt,
     lessonNumber: source === 'minna' ? meta.lessonNumber : undefined,
     uiLocale,
@@ -109,6 +153,44 @@ export function ListeningLabView() {
       speakDialogue(kaiwaTurns, speed);
     } else {
       speakJapanese(activePlain, speed);
+    }
+  };
+
+  const handlePrewarmAudio = async () => {
+    if (!pack || audioPrewarmBusy) return;
+    prewarmAbortRef.current?.abort();
+    const controller = new AbortController();
+    prewarmAbortRef.current = controller;
+    setAudioPrewarmBusy(true);
+    setPrewarmProgress({ done: 0, total: Math.max(1, audioCacheCounts.total) });
+
+    try {
+      const res = await prewarmLessonAudio(pack, preferredVoice, {
+        signal: controller.signal,
+        onProgress: (done, total, cachedCount) => {
+          setPrewarmProgress({ done, total });
+          setAudioCacheCounts({ cached: cachedCount, total });
+        },
+      });
+      setAudioCacheCounts({ cached: res.cachedCount, total: res.total });
+      if (res.usedWebSpeechOffline) {
+        showToast(
+          t(
+            `Chưa bật Gemini Key — Bài ${activeLessonNumber} dùng Web Speech ja-JP tức thì (đã có ${res.cachedCount}/${res.total} clip trong đệm).`,
+            `No Gemini key active — Lesson ${activeLessonNumber} uses instant ja-JP Web Speech (${res.cachedCount}/${res.total} vaulted).`
+          )
+        );
+      } else {
+        showToast(
+          t(
+            `Đã tải sẵn ${res.cachedCount}/${res.total} clip âm thanh Bài ${activeLessonNumber} vào Kho đệm Audio.`,
+            `Pre-warmed ${res.cachedCount}/${res.total} audio clips for Lesson ${activeLessonNumber} in IndexedDB.`
+          )
+        );
+      }
+    } finally {
+      setAudioPrewarmBusy(false);
+      setPrewarmProgress(null);
     }
   };
 
@@ -175,7 +257,7 @@ export function ListeningLabView() {
                   : 'text-on-surface-variant border-transparent'
               }`}
             >
-              {t('Bài Minna (L01–74)', 'Minna Lesson (L01–74)')}
+              {t('Bài học (L01–102)', 'Curriculum (L01–102)')}
             </button>
             <button
               type="button"
@@ -228,12 +310,12 @@ export function ListeningLabView() {
       {source === 'minna' && meta.status === 'coming-soon' ? (
         <div className="bg-surface-container-lowest rounded-lg border border-secondary/30 p-8 text-center space-y-2">
           <div className="text-xs font-mono uppercase text-secondary font-bold">
-            {t('Âm thanh N5–N3 · 74 Bài', 'Minna N5–N3 Audio · 74 Lessons')}
+            {t('Âm thanh N5–N1 · 102 Bài', 'KOTO N5–N1 Audio · 102 Lessons')}
           </div>
           <p className="text-sm text-on-surface-variant">
             {t(
-              `Toàn bộ 74 bài Minna no Nihongo (N5 Bài 01–25, N4 Bài 26–50 & N3 Bài 51–74) hiện đã có đầy đủ hội thoại nghe hiểu và âm vị cao độ.`,
-              `All 74 Minna no Nihongo lessons (N5 L01–25, N4 L26–50 & N3 L51–74) are live with listening dialogues and pitch moras.`
+              `Toàn bộ 102 bài học (N5 B01–25, N4 B26–50, N3 B51–74, N2 B75–90 & N1 B91–102) hiện đã có đầy đủ hội thoại nghe hiểu và âm vị cao độ.`,
+              `All 102 lessons (N5 L01–25, N4 L26–50, N3 L51–74, N2 L75–90 & N1 L91–102) are live with listening dialogues and pitch moras.`
             )}
           </p>
         </div>
@@ -320,7 +402,7 @@ export function ListeningLabView() {
                         ))}
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     {[0.75, 1.0, 1.2].map((r) => (
                       <button
                         key={r}
@@ -335,6 +417,61 @@ export function ListeningLabView() {
                         {r}×
                       </button>
                     ))}
+                    <button
+                      type="button"
+                      onClick={() => setAbLoopActive(!abLoopActive)}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xs text-[11px] font-mono font-semibold cursor-pointer border ${
+                        abLoopActive
+                          ? 'bg-primary text-on-primary border-primary'
+                          : 'bg-surface-container-low text-on-surface-variant border-transparent'
+                      }`}
+                    >
+                      <Repeat className="w-3 h-3 shrink-0" />
+                      <span>{t('Lặp A-B', 'Loop A-B')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setShadowingGapMs(
+                          shadowingGapMs === 0 ? 1500 : shadowingGapMs === 1500 ? 2500 : 0
+                        )
+                      }
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xs text-[11px] font-mono font-semibold cursor-pointer tabular-nums border ${
+                        shadowingGapMs > 0
+                          ? 'bg-secondary-fixed/60 text-secondary border-secondary/30'
+                          : 'bg-surface-container-low text-outline border-transparent'
+                      }`}
+                      title={t('Khoảng nghỉ sau mỗi câu để nhại theo', 'Shadowing pause after each line')}
+                    >
+                      <Timer className="w-3 h-3 shrink-0" />
+                      <span>
+                        {shadowingGapMs === 0
+                          ? t('Nghỉ: 0s', 'Gap: 0s')
+                          : t(`Nghỉ: ${(shadowingGapMs / 1000).toFixed(1)}s`, `Gap: ${(shadowingGapMs / 1000).toFixed(1)}s`)}
+                      </span>
+                    </button>
+                    {source === 'minna' && pack && (
+                      <button
+                        type="button"
+                        onClick={() => void handlePrewarmAudio()}
+                        disabled={audioPrewarmBusy}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xs bg-surface-container-low border border-on-surface/10 hover:border-primary/40 text-[11px] font-mono font-semibold text-on-surface cursor-pointer tabular-nums disabled:opacity-60"
+                      >
+                        {audioPrewarmBusy ? (
+                          <Loader2 className="w-3 h-3 animate-spin text-primary shrink-0" />
+                        ) : (
+                          <HardDriveDownload className="w-3 h-3 text-secondary shrink-0" />
+                        )}
+                        <span>
+                          {prewarmProgress
+                            ? `${prewarmProgress.done}/${prewarmProgress.total}`
+                            : t(
+                                `Tải sẵn Audio (${audioCacheCounts.cached}/${audioCacheCounts.total})`,
+                                `Preload Audio (${audioCacheCounts.cached}/${audioCacheCounts.total})`
+                              )}
+                        </span>
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => setShowEn((v) => !v)}
@@ -380,10 +517,11 @@ export function ListeningLabView() {
                             : t(`Đoạn đang phát ${flagshipIdx + 1}`, `Active Segment ${flagshipIdx + 1}`)}
                           {kaiwaTurns.length > 1
                             ? t(
-                                ` · ${kaiwaTurns.length} lượt thoại (Cao độ 0.9 / 1.15)`,
-                                ` · ${kaiwaTurns.length} Kaiwa Turns (Pitch 0.9 / 1.15)`
+                                ` · ${kaiwaTurns.length} lượt thoại`,
+                                ` · ${kaiwaTurns.length} Kaiwa Turns`
                               )
                             : ''}
+                          {abLoopActive ? t(' · Lặp A-B', ' · A-B Loop') : ''}
                         </span>
                         <span>
                           {activeAudioUrl
@@ -841,33 +979,18 @@ export function ListeningLabView() {
                   )}
                 </div>
 
-                {/* Side-by-side Playback Comparison: My Take vs Native Model */}
-                {shadowing.playbackUrl && (
-                  <div className="p-3.5 rounded-md bg-surface-container-low border border-outline-variant/20 space-y-2.5">
-                    <div className="text-[10px] font-mono uppercase tracking-wider text-outline font-bold">
-                      {t('Nghe đối chiếu giọng mẫu & giọng bạn', 'Side-by-Side Audio Comparison')}
-                    </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={handlePlaySegment}
-                        className="px-3 py-2 rounded-md bg-surface-container-lowest border border-on-surface/10 text-xs font-semibold text-secondary hover:border-primary/40 flex items-center justify-center gap-1.5 cursor-pointer"
-                      >
-                        <Volume2 className="w-3.5 h-3.5" />
-                        <span>{t('Giọng mẫu', 'Native Model')}</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={shadowing.playUserTake}
-                        className="px-3 py-2 rounded-md bg-primary-fixed/30 border border-primary/30 text-xs font-semibold text-primary hover:bg-primary-fixed/50 flex items-center justify-center gap-1.5 cursor-pointer"
-                      >
-                        <Play className="w-3.5 h-3.5 fill-current" />
-                        <span>{t('Giọng của tôi', 'My Recording')}</span>
-                      </button>
-                    </div>
-                    <audio controls src={shadowing.playbackUrl} className="w-full h-8" />
-                  </div>
-                )}
+                {/* Side-by-side A->B Comparison + Offline Mora Pacing Analysis */}
+                <ShadowingMoraPanel
+                  targetJapanese={activePlain}
+                  turns={kaiwaTurns}
+                  audioUrl={activeAudioUrl}
+                  customRate={speed}
+                  playbackUrl={shadowing.playbackUrl}
+                  acoustic={shadowing.acousticAnalysis}
+                  onPlayModel={handlePlaySegment}
+                  onPlayUserTake={shadowing.playUserTake}
+                  showLoopControls={false}
+                />
 
                 {shadowing.errorMessage && (
                   <div className="p-3 rounded-md bg-secondary-fixed/35 border border-secondary/25 text-xs text-on-secondary-fixed flex items-start gap-2">
@@ -876,7 +999,7 @@ export function ListeningLabView() {
                   </div>
                 )}
 
-                {/* Live Gemini Audio / Web Speech Diagnostic Evaluation */}
+                {/* Live Gemini Audio / Web Speech / Offline Mora Diagnostic Evaluation */}
                 {shadowing.evaluation && (
                   <div className="p-4 rounded-md bg-surface-container-low border border-outline-variant/20 space-y-3 text-xs">
                     <div className="flex items-center justify-between">
@@ -885,7 +1008,9 @@ export function ListeningLabView() {
                         <span>
                           {shadowing.evaluation.evaluationSource === 'gemini-audio'
                             ? t('Nhận xét Gemini Multimodal Audio', 'Gemini Multimodal Audio Critique')
-                            : t('Đối chiếu Web Speech', 'Web Speech Transcript Check')}
+                            : shadowing.evaluation.evaluationSource === 'web-speech-fallback'
+                              ? t('Đối chiếu Web Speech + Nhịp Mora', 'Web Speech + Mora Timing Check')
+                              : t('Phân tích nhịp Mora ngoại tuyến', 'Offline Mora Acoustic Analysis')}
                         </span>
                       </span>
                       <span className="font-mono font-bold text-primary tabular-nums">

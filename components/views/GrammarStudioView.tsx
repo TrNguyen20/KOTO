@@ -179,7 +179,7 @@ export function GrammarStudioView() {
                   : 'text-on-surface-variant border-transparent'
               }`}
             >
-              {t('Bài Minna (L01–74)', 'Minna Lesson (L01–74)')}
+              {t('Bài học (L01–102)', 'Curriculum (L01–102)')}
             </button>
             <button
               type="button"
@@ -251,12 +251,12 @@ export function GrammarStudioView() {
           {meta.status === 'coming-soon' ? (
             <div className="bg-surface-container-lowest rounded-lg border border-secondary/30 p-8 text-center space-y-2">
               <div className="text-xs font-mono uppercase text-secondary font-bold">
-                {t('Giáo trình N5–N3 · Đầy đủ 74 bài', 'Minna N5–N3 · All 74 Lessons')}
+                {t('Giáo trình N5–N1 · Đầy đủ 102 bài', 'KOTO N5–N1 · All 102 Lessons')}
               </div>
               <p className="text-sm text-on-surface-variant">
                 {t(
-                  `Toàn bộ 74 bài Minna no Nihongo (N5 Bài 01–25, N4 Bài 26–50 & N3 Bài 51–74) đã sẵn sàng. Mẫu câu Bài ${meta.lessonNumber}: ${meta.grammarSummary.join(' · ')}.`,
-                  `All 74 Minna no Nihongo lessons (N5 L01–25, N4 L26–50 & N3 L51–74) are live. Lesson ${meta.lessonNumber} targets: ${meta.grammarSummary.join(' · ')}.`
+                  `Toàn bộ 102 bài học (N5 B01–25, N4 B26–50, N3 B51–74, N2 B75–90 & N1 B91–102) đã sẵn sàng. Mẫu câu Bài ${meta.lessonNumber}: ${meta.grammarSummary.join(' · ')}.`,
+                  `All 102 lessons (N5 L01–25, N4 L26–50, N3 L51–74, N2 L75–90 & N1 L91–102) are live. Lesson ${meta.lessonNumber} targets: ${meta.grammarSummary.join(' · ')}.`
                 )}
               </p>
             </div>
@@ -304,9 +304,16 @@ export function GrammarStudioView() {
                 <div className="lg:col-span-8 space-y-5">
                   <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-6 space-y-5">
                     <div>
-                      <div className="text-xs font-mono text-primary font-semibold">
-                        JLPT {meta.jlpt} · {t('BÀI', 'LESSON')} {String(meta.lessonNumber).padStart(2, '0')} ·{' '}
-                        {minnaPattern.patternFormula}
+                      <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-primary font-semibold">
+                        <span>
+                          JLPT {meta.jlpt} · {t('BÀI', 'LESSON')} {String(meta.lessonNumber).padStart(2, '0')} ·{' '}
+                          {minnaPattern.patternFormula}
+                        </span>
+                        {minnaPattern.register && (
+                          <span className="px-1.5 py-0.5 rounded-xs bg-tertiary-fixed/70 text-tertiary text-[10px] font-bold">
+                            {minnaPattern.register}
+                          </span>
+                        )}
                       </div>
                       <h2 className="font-serif text-2xl sm:text-3xl font-bold text-on-surface mt-1">
                         {minnaPattern.title}

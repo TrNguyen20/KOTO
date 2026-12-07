@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { MINNA_LESSONS_META } from '../lib/minna-index';
+import { AVAILABLE_LESSONS_COUNT, MINNA_LESSONS_META } from '../lib/minna-index';
 import { N5_UNIT_1_LESSONS } from '../lib/minna/n5-unit1';
 import { N5_UNIT_2_LESSONS } from '../lib/minna/n5-unit2';
 import { N5_UNIT_3_LESSONS } from '../lib/minna/n5-unit3';
@@ -16,6 +16,13 @@ import { N3_UNIT_12_LESSONS } from '../lib/minna/n3-unit12';
 import { N3_UNIT_13_LESSONS } from '../lib/minna/n3-unit13';
 import { N3_UNIT_14_LESSONS } from '../lib/minna/n3-unit14';
 import { N3_UNIT_15_LESSONS } from '../lib/minna/n3-unit15';
+import { N2_UNIT_16_LESSONS } from '../lib/minna/n2-unit16';
+import { N2_UNIT_17_LESSONS } from '../lib/minna/n2-unit17';
+import { N2_UNIT_18_LESSONS } from '../lib/minna/n2-unit18';
+import { N2_UNIT_19_LESSONS } from '../lib/minna/n2-unit19';
+import { N1_UNIT_20_LESSONS } from '../lib/minna/n1-unit20';
+import { N1_UNIT_21_LESSONS } from '../lib/minna/n1-unit21';
+import { N1_UNIT_22_LESSONS } from '../lib/minna/n1-unit22';
 import { getReadingQuestions } from '../lib/minna/reading-questions';
 import { getLessonWritingPrompts } from '../lib/minna-writing-prompts';
 import { MinnaLessonPack } from '../lib/minna-types';
@@ -32,6 +39,13 @@ const KANJIVG_FILES = [
   'lib/kanjivg-n3-unit13.json',
   'lib/kanjivg-n3-unit14.json',
   'lib/kanjivg-n3-unit15.json',
+  'lib/kanjivg-n2-unit16.json',
+  'lib/kanjivg-n2-unit17.json',
+  'lib/kanjivg-n2-unit18.json',
+  'lib/kanjivg-n2-unit19.json',
+  'lib/kanjivg-n1-unit20.json',
+  'lib/kanjivg-n1-unit21.json',
+  'lib/kanjivg-n1-unit22.json',
 ];
 
 function loadAllKanjiVgMap(): Record<string, string[]> {
@@ -60,6 +74,13 @@ const ALL_LESSONS: MinnaLessonPack[] = [
   ...N3_UNIT_13_LESSONS,
   ...N3_UNIT_14_LESSONS,
   ...N3_UNIT_15_LESSONS,
+  ...N2_UNIT_16_LESSONS,
+  ...N2_UNIT_17_LESSONS,
+  ...N2_UNIT_18_LESSONS,
+  ...N2_UNIT_19_LESSONS,
+  ...N1_UNIT_20_LESSONS,
+  ...N1_UNIT_21_LESSONS,
+  ...N1_UNIT_22_LESSONS,
 ];
 
 function runContentLint() {
@@ -68,8 +89,8 @@ function runContentLint() {
   const kanjivg = loadAllKanjiVgMap();
 
   // 1. Metadata check
-  if (MINNA_LESSONS_META.length !== 74) {
-    errors.push(`Expected 74 lesson metadata entries, found ${MINNA_LESSONS_META.length}`);
+  if (MINNA_LESSONS_META.length !== AVAILABLE_LESSONS_COUNT) {
+    errors.push(`Expected ${AVAILABLE_LESSONS_COUNT} lesson metadata entries, found ${MINNA_LESSONS_META.length}`);
   }
   const metaMap = new Map<number, (typeof MINNA_LESSONS_META)[number]>();
   for (const m of MINNA_LESSONS_META) {
@@ -100,7 +121,7 @@ function runContentLint() {
   let totalDrills = 0;
   let totalReadingQ = 0;
 
-  for (let lessonNum = 1; lessonNum <= 74; lessonNum++) {
+  for (let lessonNum = 1; lessonNum <= AVAILABLE_LESSONS_COUNT; lessonNum++) {
     const tag = `L${String(lessonNum).padStart(2, '0')}`;
     const pack = packMap.get(lessonNum);
     if (!pack) {
@@ -265,7 +286,7 @@ function runContentLint() {
   }
 
   console.log(
-    `[KOTO Content Lint] Checked 74 lessons · ${totalVocab} vocab · ${totalKanji} kanji · ${totalGrammar} grammar · ${totalDrills} drills · ${totalReadingQ} reading Qs`
+    `[KOTO Content Lint] Checked ${AVAILABLE_LESSONS_COUNT} lessons · ${totalVocab} vocab · ${totalKanji} kanji · ${totalGrammar} grammar · ${totalDrills} drills · ${totalReadingQ} reading Qs`
   );
   if (warnings.length > 0) {
     console.log(`[KOTO Content Lint] Warnings (${warnings.length}):`);
@@ -283,7 +304,7 @@ function runContentLint() {
     }
     process.exit(1);
   }
-  console.log('[KOTO Content Lint] All 74 lessons passed integrity checks (0 errors).');
+  console.log(`[KOTO Content Lint] All ${AVAILABLE_LESSONS_COUNT} lessons passed integrity checks (0 errors).`);
 }
 
 runContentLint();

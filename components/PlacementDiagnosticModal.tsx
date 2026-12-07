@@ -98,12 +98,12 @@ export function PlacementDiagnosticModal() {
             <Compass className="w-5 h-5 text-primary shrink-0" />
             <div className="min-w-0">
               <h2 className="font-serif text-lg font-bold text-on-surface truncate">
-                {t('Định vị Trình độ & Mục tiêu (N5 → N3)', '5-Min Placement & Adaptive Track')}
+                {t('Định vị Trình độ & Mục tiêu (N5 → N1)', '5-Min Placement & Adaptive Track (N5–N1)')}
               </h2>
               <p className="text-[11px] font-mono text-outline truncate">
                 {t(
-                  '12 câu chẩn đoán nhanh trích từ giáo trình thực tế · Không ghi đè tiến độ đã hoàn thành',
-                  '12 calibrated questions from the live curriculum · Preserves all completed lessons'
+                  '15 câu chẩn đoán nhanh trích từ giáo trình thực tế · Không ghi đè tiến độ đã hoàn thành',
+                  '15 calibrated questions from the live curriculum · Preserves all completed lessons'
                 )}
               </p>
             </div>
@@ -142,8 +142,8 @@ export function PlacementDiagnosticModal() {
                 </div>
                 <p className="text-[11px] text-outline mt-1">
                   {t(
-                    'Ưu tiên Ngữ pháp, Đọc hiểu, Kanji và đề thi chuẩn N5–N3.',
-                    'Prioritizes grammar, reading comprehension, kanji, and JLPT mocks.'
+                    'Ưu tiên Ngữ pháp, Đọc hiểu, Kanji và đề thi chuẩn N5–N1.',
+                    'Prioritizes grammar, reading comprehension, kanji, and N5–N1 JLPT mocks.'
                   )}
                 </p>
               </button>
@@ -185,7 +185,7 @@ export function PlacementDiagnosticModal() {
           {loading ? (
             <div className="py-12 flex items-center justify-center gap-2 text-xs text-outline">
               <Loader2 className="w-4 h-4 animate-spin text-primary" />
-              <span>{t('Đang chuẩn bị 12 câu chẩn đoán...', 'Preparing 12 diagnostic questions...')}</span>
+              <span>{t('Đang chuẩn bị 15 câu chẩn đoán N5–N1...', 'Preparing 15 diagnostic questions...')}</span>
             </div>
           ) : finished ? (
             <div className="space-y-4">
@@ -207,11 +207,13 @@ export function PlacementDiagnosticModal() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-3 gap-2.5 text-center pt-1">
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-center pt-1">
                   {[
                     { label: 'N5 (L01–25)', pct: result.n5Pct },
                     { label: 'N4 (L26–50)', pct: result.n4Pct },
                     { label: 'N3 (L51–74)', pct: result.n3Pct },
+                    { label: 'N2 (L75–90)', pct: result.n2Pct },
+                    { label: 'N1 (L91–102)', pct: result.n1Pct },
                   ].map((item) => (
                     <div
                       key={item.label}
@@ -267,6 +269,8 @@ export function PlacementDiagnosticModal() {
                         n5Pct: result.n5Pct,
                         n4Pct: result.n4Pct,
                         n3Pct: result.n3Pct,
+                        n2Pct: result.n2Pct,
+                        n1Pct: result.n1Pct,
                         suggestedFuriganaMode: result.suggestedFuriganaMode,
                         studyGoal,
                       })

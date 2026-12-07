@@ -5,6 +5,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  onSnapshot,
   query,
   serverTimestamp,
   setDoc,
@@ -34,6 +35,7 @@ import {
   SrsCardKind,
   SrsCardRecord,
   StudyGoalTrack,
+  TtsVoiceName,
   UserAccessStatus,
   UserAccountRecord,
   UserPrivateRecord,
@@ -44,6 +46,9 @@ import {
 } from '@/lib/koto-db-types';
 import { buildDeterministicSrsId, getIsoWeekKey } from '@/lib/koto-srs';
 import { JlptLevel, SRS_REVIEW_CARDS } from '@/lib/koto-data';
+import { AVAILABLE_LESSONS_COUNT } from '@/lib/minna-index';
+import { PendingSyncOperation } from '@/lib/offline-db';
+import { mergeProgressPayloads } from '@/lib/sync-merge';
 
 export interface ProvisionedSessionData {
   account: UserAccountRecord;
@@ -68,7 +73,7 @@ function sanitizeLessonStatsMap(
   raw: unknown
 ): Record<string, LessonStatRecord> {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
-  const entries = Object.entries(raw as Record<string, unknown>).slice(0, 74);
+  const entries = Object.entries(raw as Record<string, unknown>).slice(0, AVAILABLE_LESSONS_COUNT);
   const out: Record<string, LessonStatRecord> = {};
   for (const [key, val] of entries) {
     if (!val || typeof val !== 'object') continue;
@@ -141,7 +146,7 @@ function sanitizeSrsCardForFirestore(uid: string, card: SrsCardRecord): Omit<Srs
     meaning: (card.meaning || '').slice(0, 500),
     jlpt: validJlpt.includes(card.jlpt) ? card.jlpt : 'N5',
     context: (card.context || '').slice(0, 500),
-    lesson: Math.max(0, Math.min(74, Math.round(card.lesson || 0))),
+    lesson: Math.max(0, Math.min(AVAILABLE_LESSONS_COUNT, Math.round(card.lesson || 0))),
     kind: validKinds.includes(card.kind) ? card.kind : 'vocab',
     reps: Math.max(0, Math.min(10000, Math.round(card.reps || 0))),
     intervalDays: Math.max(0, Math.min(36500, Math.round(card.intervalDays || 0))),
@@ -174,7 +179,10 @@ function sanitizePlacementProfile(raw: unknown): PlacementProfile | undefined {
     level: v.level as JlptLevel,
     recommendedLesson: Math.max(
       1,
-      Math.min(74, Math.round(typeof v.recommendedLesson === 'number' ? v.recommendedLesson : 1))
+      Math.min(
+        AVAILABLE_LESSONS_COUNT,
+        Math.round(typeof v.recommendedLesson === 'number' ? v.recommendedLesson : 1)
+      )
     ),
     scorePct: Math.max(
       0,
@@ -198,7 +206,87 @@ function sanitizePlacementProfile(raw: unknown): PlacementProfile | undefined {
   if (typeof v.n3Pct === 'number') {
     out.n3Pct = Math.max(0, Math.min(100, Math.round(v.n3Pct)));
   }
+  if (typeof v.n2Pct === 'number') {
+    out.n2Pct = Math.max(0, Math.min(100, Math.round(v.n2Pct)));
+  }
+  if (typeof v.n1Pct === 'number') {
+    out.n1Pct = Math.max(0, Math.min(100, Math.round(v.n1Pct)));
+  }
   return out;
+}
+
+const VALID_TTS_VOICES: TtsVoiceName[] = [
+  'Kore',
+  'Aoede',
+  'Puck',
+  'Charon',
+  'Fenrir',
+  'Zephyr',
+];
+
+function sanitizePreferredVoice(voice: unknown): TtsVoiceName {
+  return VALID_TTS_VOICES.includes(voice as TtsVoiceName)
+    ? (voice as TtsVoiceName)
+    : 'Kore';
+}
+
+function sanitizeUpdatedAtMs(val: unknown): number {
+  return typeof val === 'number' && Number.isFinite(val) && val >= 0
+    ? Math.round(val)
+    : 0;
+}
+
+function sanitizeDeviceId(val: unknown): string | undefined {
+  if (typeof val !== 'string') return undefined;
+  const cleaned = val.trim().replace(/[^a-zA-Z0-9_\-]/g, '').slice(0, 64);
+  return cleaned.length >= 1 ? cleaned : undefined;
+}
+
+function sanitizeDeviceLabel(val: unknown): string | undefined {
+  if (typeof val !== 'string') return undefined;
+  const cleaned = val.trim().slice(0, 64);
+  return cleaned.length >= 1 ? cleaned : undefined;
+}
+
+function normalizeProgressSnapshot(
+  uid: string,
+  raw: Partial<UserProgressPayload>
+): Omit<UserProgressPayload, 'updatedAt'> {
+  const currentWeekKey = getIsoWeekKey();
+  const zero = createZeroProgressPayload(uid, currentWeekKey);
+  const sameIsoWeek = raw.weeklyWeekKey === currentWeekKey;
+  const placement = sanitizePlacementProfile(raw.placementProfile);
+  const deviceId = sanitizeDeviceId(raw.lastSyncedDeviceId);
+  const deviceLabel = sanitizeDeviceLabel(raw.lastSyncedDeviceLabel);
+
+  return {
+    ...zero,
+    ...raw,
+    uid,
+    weeklyWeekKey: currentWeekKey,
+    weeklyMinutes:
+      sameIsoWeek && Array.isArray(raw.weeklyMinutes) && raw.weeklyMinutes.length === 7
+        ? raw.weeklyMinutes
+        : [0, 0, 0, 0, 0, 0, 0],
+    completedLessons: Array.isArray(raw.completedLessons) ? raw.completedLessons : [],
+    srsQueue: Array.isArray(raw.srsQueue) ? raw.srsQueue : [],
+    studyTasks:
+      Array.isArray(raw.studyTasks) && raw.studyTasks.length > 0
+        ? raw.studyTasks
+        : zero.studyTasks,
+    bookmarkedKanji: Array.isArray(raw.bookmarkedKanji) ? raw.bookmarkedKanji : [],
+    lessonDraft:
+      raw.lessonDraft && typeof raw.lessonDraft === 'object' ? raw.lessonDraft : {},
+    lessonStats: sanitizeLessonStatsMap(raw.lessonStats),
+    furiganaMode: sanitizeFuriganaMode(raw.furiganaMode, raw.showFurigana),
+    studyGoal: sanitizeStudyGoal(raw.studyGoal),
+    ...(placement ? { placementProfile: placement } : {}),
+    preferredVoice: sanitizePreferredVoice(raw.preferredVoice),
+    progressUpdatedAtMs: sanitizeUpdatedAtMs(raw.progressUpdatedAtMs),
+    ...(deviceId ? { lastSyncedDeviceId: deviceId } : {}),
+    ...(deviceLabel ? { lastSyncedDeviceLabel: deviceLabel } : {}),
+    uiLocale: raw.uiLocale === 'en' ? 'en' : 'vi',
+  };
 }
 
 export async function ensureUserProvisioned(user: User): Promise<ProvisionedSessionData> {
@@ -327,34 +415,7 @@ export async function ensureUserProvisioned(user: User): Promise<ProvisionedSess
     }
   } else {
     const raw = progressSnap.data() as Partial<UserProgressPayload>;
-    const zero = createZeroProgressPayload(uid, currentWeekKey);
-    const sameIsoWeek = raw.weeklyWeekKey === currentWeekKey;
-    progress = {
-      ...zero,
-      ...raw,
-      uid,
-      weeklyWeekKey: currentWeekKey,
-      weeklyMinutes:
-        sameIsoWeek && Array.isArray(raw.weeklyMinutes) && raw.weeklyMinutes.length === 7
-          ? raw.weeklyMinutes
-          : [0, 0, 0, 0, 0, 0, 0],
-      completedLessons: Array.isArray(raw.completedLessons) ? raw.completedLessons : [],
-      srsQueue: Array.isArray(raw.srsQueue) ? raw.srsQueue : [],
-      studyTasks:
-        Array.isArray(raw.studyTasks) && raw.studyTasks.length > 0
-          ? raw.studyTasks
-          : zero.studyTasks,
-      bookmarkedKanji: Array.isArray(raw.bookmarkedKanji) ? raw.bookmarkedKanji : [],
-      lessonDraft:
-        raw.lessonDraft && typeof raw.lessonDraft === 'object' ? raw.lessonDraft : {},
-      lessonStats: sanitizeLessonStatsMap(raw.lessonStats),
-      furiganaMode: sanitizeFuriganaMode(raw.furiganaMode, raw.showFurigana),
-      studyGoal: sanitizeStudyGoal(raw.studyGoal),
-      ...(sanitizePlacementProfile(raw.placementProfile)
-        ? { placementProfile: sanitizePlacementProfile(raw.placementProfile) }
-        : {}),
-      uiLocale: raw.uiLocale === 'en' ? 'en' : 'vi',
-    };
+    progress = normalizeProgressSnapshot(uid, raw);
   }
 
   return { account, privateProfile, progress };
@@ -390,12 +451,14 @@ export async function saveUserProgressToFirestore(
     progress.showFurigana
   );
   const sanitizedPlacement = sanitizePlacementProfile(progress.placementProfile);
+  const sanitizedDeviceId = sanitizeDeviceId(progress.lastSyncedDeviceId);
+  const sanitizedDeviceLabel = sanitizeDeviceLabel(progress.lastSyncedDeviceLabel);
 
   const payload: Omit<UserProgressPayload, 'updatedAt'> = {
     uid,
     activeJlpt: progress.activeJlpt,
-    activeLessonNumber: Math.max(1, Math.min(74, progress.activeLessonNumber)),
-    completedLessons: progress.completedLessons.slice(0, 74),
+    activeLessonNumber: Math.max(1, Math.min(AVAILABLE_LESSONS_COUNT, progress.activeLessonNumber)),
+    completedLessons: progress.completedLessons.slice(0, AVAILABLE_LESSONS_COUNT),
     srsQueue: progress.srsQueue.slice(0, 500),
     srsReviewedCount: Math.max(0, Math.min(100000, progress.srsReviewedCount)),
     srsMasteredCount: Math.max(0, Math.min(100000, progress.srsMasteredCount)),
@@ -415,6 +478,10 @@ export async function saveUserProgressToFirestore(
     showRomaji: Boolean(progress.showRomaji),
     audioEnabled: Boolean(progress.audioEnabled),
     speechRate: Math.max(0.5, Math.min(2.0, progress.speechRate)),
+    preferredVoice: sanitizePreferredVoice(progress.preferredVoice),
+    progressUpdatedAtMs: sanitizeUpdatedAtMs(progress.progressUpdatedAtMs || Date.now()),
+    ...(sanitizedDeviceId ? { lastSyncedDeviceId: sanitizedDeviceId } : {}),
+    ...(sanitizedDeviceLabel ? { lastSyncedDeviceLabel: sanitizedDeviceLabel } : {}),
     uiLocale: progress.uiLocale === 'en' ? 'en' : 'vi',
   };
 
@@ -438,6 +505,195 @@ export async function saveUserProgressToFirestore(
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, `users/${uid}`);
   }
+}
+
+export function subscribeToUserProgress(
+  uid: string,
+  onRemoteProgress: (remote: Omit<UserProgressPayload, 'updatedAt'>) => void
+): () => void {
+  const path = `users/${uid}/progress/main`;
+  const progressRef = doc(db, 'users', uid, 'progress', 'main');
+  return onSnapshot(
+    progressRef,
+    (snap) => {
+      if (!snap.exists() || snap.metadata.hasPendingWrites) return;
+      const normalized = normalizeProgressSnapshot(
+        uid,
+        snap.data() as Partial<UserProgressPayload>
+      );
+      onRemoteProgress(normalized);
+    },
+    (err) => {
+      handleFirestoreError(err, OperationType.GET, path);
+    }
+  );
+}
+
+/**
+ * Flushes offline queued operations using Firestore writeBatch (chunked safely <= 250 writes)
+ * and performs conflict-safe merge-before-write for queued progress documents so an older
+ * offline queue never overwrites newer progress created on another device.
+ */
+export async function batchSyncPendingOpsToFirestore(
+  uid: string,
+  ops: PendingSyncOperation[],
+  fallbackDisplayName: string
+): Promise<{
+  completedKeys: string[];
+  mergedProgress?: Omit<UserProgressPayload, 'updatedAt'>;
+}> {
+  if (ops.length === 0) return { completedKeys: [] };
+
+  const completedKeys: string[] = [];
+  let mergedProgress: Omit<UserProgressPayload, 'updatedAt'> | undefined;
+
+  // 1. Handle queued progress operations via latest queued snapshot merged with cloud
+  const progressOps = ops.filter((op) => op.kind === 'progress');
+  if (progressOps.length > 0) {
+    const latestProgressOp = progressOps[progressOps.length - 1];
+    try {
+      const progressRef = doc(db, 'users', uid, 'progress', 'main');
+      const cloudSnap = await getDoc(progressRef);
+      const queuedPayload = latestProgressOp.payload as Omit<UserProgressPayload, 'updatedAt'>;
+      const finalPayload = cloudSnap.exists()
+        ? mergeProgressPayloads(
+            queuedPayload,
+            normalizeProgressSnapshot(uid, cloudSnap.data() as Partial<UserProgressPayload>)
+          )
+        : queuedPayload;
+
+      await saveUserProgressToFirestore(
+        uid,
+        finalPayload,
+        latestProgressOp.displayName || fallbackDisplayName
+      );
+      mergedProgress = finalPayload;
+      for (const op of progressOps) {
+        completedKeys.push(op.key);
+      }
+    } catch (err) {
+      console.error('Merge-before-write progress flush error:', err);
+    }
+  }
+
+  // 2. Batch-commit SRS cards, exam attempts, writing submissions, and deletes
+  const batchableOps = ops.filter(
+    (op) =>
+      op.kind === 'srsCard' ||
+      op.kind === 'examAttempt' ||
+      op.kind === 'writingSubmission' ||
+      op.kind === 'deleteSenseiSession' ||
+      op.kind === 'deleteWritingSubmission'
+  );
+
+  for (let i = 0; i < batchableOps.length; i += 250) {
+    const chunk = batchableOps.slice(i, i + 250);
+    const batch = writeBatch(db);
+
+    for (const op of chunk) {
+      if (op.kind === 'srsCard') {
+        const safe = sanitizeSrsCardForFirestore(uid, op.payload as SrsCardRecord);
+        batch.set(doc(db, 'users', uid, 'srsCards', safe.id), {
+          ...safe,
+          updatedAt: serverTimestamp(),
+        });
+      } else if (op.kind === 'examAttempt') {
+        const attempt = op.payload as Omit<ExamAttemptRecord, 'createdAt' | 'createdAtMs'>;
+        const safeId = attempt.id.slice(0, 128);
+        batch.set(doc(db, 'users', uid, 'examAttempts', safeId), {
+          id: safeId,
+          uid,
+          jlpt: attempt.jlpt,
+          mode: attempt.mode,
+          scope: attempt.scope,
+          correctCount: Math.max(0, Math.min(200, Math.round(attempt.correctCount))),
+          totalQuestions: Math.max(1, Math.min(200, Math.round(attempt.totalQuestions))),
+          percentage: Math.max(0, Math.min(100, Math.round(attempt.percentage))),
+          scaledScore: Math.max(0, Math.min(180, Math.round(attempt.scaledScore))),
+          durationSec: Math.max(0, Math.min(14400, Math.round(attempt.durationSec))),
+          topicStats: attempt.topicStats ?? {},
+          missedQuestionIds: (attempt.missedQuestionIds ?? []).slice(0, 100),
+          createdAt: serverTimestamp(),
+        });
+      } else if (op.kind === 'writingSubmission') {
+        const sub = op.payload as Omit<WritingSubmissionRecord, 'createdAt' | 'createdAtMs'>;
+        const safeId = sub.id.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 128);
+        batch.set(doc(db, 'users', uid, 'writingSubmissions', safeId), {
+          id: safeId,
+          uid,
+          lessonNumber: Math.max(1, Math.min(AVAILABLE_LESSONS_COUNT, Math.round(sub.lessonNumber || 1))),
+          promptId: String(sub.promptId || 'prompt').slice(0, 64),
+          promptTitle: String(sub.promptTitle || 'Composition').slice(0, 180),
+          submissionText: String(sub.submissionText || '').slice(0, 2000),
+          correctedJapanese: String(sub.correctedJapanese || '').slice(0, 2000),
+          romaji: String(sub.romaji || '').slice(0, 2000),
+          naturalnessScore: Math.max(0, Math.min(100, Math.round(sub.naturalnessScore || 0))),
+          targetGrammarUsed: Boolean(sub.targetGrammarUsed),
+          grammarCheckNote: String(sub.grammarCheckNote || '').slice(0, 1000),
+          feedback: String(sub.feedback || '').slice(0, 2000),
+          keyTakeaway: String(sub.keyTakeaway || '').slice(0, 600),
+          uiLocale: sub.uiLocale === 'en' ? 'en' : 'vi',
+          createdAt: serverTimestamp(),
+        });
+      } else if (op.kind === 'deleteSenseiSession') {
+        const safeId = op.entityId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 128);
+        batch.delete(doc(db, 'users', uid, 'senseiSessions', safeId));
+      } else if (op.kind === 'deleteWritingSubmission') {
+        const safeId = op.entityId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 128);
+        batch.delete(doc(db, 'users', uid, 'writingSubmissions', safeId));
+      }
+    }
+
+    try {
+      await batch.commit();
+      for (const op of chunk) {
+        completedKeys.push(op.key);
+      }
+    } catch (err) {
+      console.error('Batch offline op commit failed, falling back per op:', err);
+      for (const op of chunk) {
+        try {
+          if (op.kind === 'srsCard') {
+            await upsertUserSrsCard(uid, op.payload as SrsCardRecord);
+          } else if (op.kind === 'examAttempt') {
+            await saveUserExamAttempt(
+              uid,
+              op.payload as Omit<ExamAttemptRecord, 'createdAt' | 'createdAtMs'>
+            );
+          } else if (op.kind === 'writingSubmission') {
+            await saveUserWritingSubmission(
+              uid,
+              op.payload as Omit<WritingSubmissionRecord, 'createdAt' | 'createdAtMs'>
+            );
+          } else if (op.kind === 'deleteSenseiSession') {
+            await deleteUserSenseiSession(uid, op.entityId);
+          } else if (op.kind === 'deleteWritingSubmission') {
+            await deleteUserWritingSubmission(uid, op.entityId);
+          }
+          completedKeys.push(op.key);
+        } catch (innerErr) {
+          console.error('Fallback single op failed:', innerErr);
+        }
+      }
+    }
+  }
+
+  // 3. Handle senseiSession updates individually to respect createdAt immutability rule
+  const senseiOps = ops.filter((op) => op.kind === 'senseiSession');
+  for (const op of senseiOps) {
+    try {
+      await upsertUserSenseiSession(
+        uid,
+        op.payload as Omit<SenseiSessionRecord, 'createdAt' | 'updatedAt' | 'updatedAtMs'>,
+        Boolean(op.isNew)
+      );
+      completedKeys.push(op.key);
+    } catch (err) {
+      console.error('Sensei session queue flush error:', err);
+    }
+  }
+
+  return { completedKeys, mergedProgress };
 }
 
 /* ============================================================================
@@ -659,7 +915,7 @@ export async function upsertUserSenseiSession(
     uid,
     scenarioId: (session.scenarioId || 'lesson-practice').slice(0, 64),
     scenarioTitle: (session.scenarioTitle || 'AI Sensei Session').slice(0, 180),
-    lessonNumber: Math.max(0, Math.min(74, Math.round(session.lessonNumber || 1))),
+    lessonNumber: Math.max(0, Math.min(AVAILABLE_LESSONS_COUNT, Math.round(session.lessonNumber || 1))),
     uiLocale: session.uiLocale === 'en' ? 'en' : 'vi',
     registerPolicy: (session.registerPolicy || 'Tokyo Casual Polite').slice(0, 80),
     completedGoalIds: (session.completedGoalIds ?? [])
@@ -760,7 +1016,7 @@ export async function saveUserWritingSubmission(
   const safePayload = {
     id: safeId,
     uid,
-    lessonNumber: Math.max(1, Math.min(74, Math.round(sub.lessonNumber || 1))),
+    lessonNumber: Math.max(1, Math.min(AVAILABLE_LESSONS_COUNT, Math.round(sub.lessonNumber || 1))),
     promptId: String(sub.promptId || 'prompt').slice(0, 64),
     promptTitle: String(sub.promptTitle || 'Composition').slice(0, 180),
     submissionText: String(sub.submissionText || '').slice(0, 2000),
@@ -962,7 +1218,7 @@ export async function saveAdminSheetConfig(
 function sanitizeCustomVocabList(list: CustomVocabOverride[]): CustomVocabOverride[] {
   return (list ?? []).slice(0, 300).map((item) => ({
     id: String(item.id || 'custom-v').slice(0, 80),
-    lesson: Math.max(1, Math.min(74, Math.round(Number(item.lesson) || 1))),
+    lesson: Math.max(1, Math.min(AVAILABLE_LESSONS_COUNT, Math.round(Number(item.lesson) || 1))),
     word: String(item.word || '').slice(0, 120),
     reading: String(item.reading || '').slice(0, 160),
     romaji: String(item.romaji || '').slice(0, 160),
@@ -982,7 +1238,7 @@ function sanitizeCustomDrillList(list: CustomDrillOverride[]): CustomDrillOverri
     const safeIdx = Math.max(0, Math.min(Math.max(0, options.length - 1), Math.round(Number(item.correctIdx) || 0)));
     return {
       id: String(item.id || 'custom-d').slice(0, 80),
-      lesson: Math.max(1, Math.min(74, Math.round(Number(item.lesson) || 1))),
+      lesson: Math.max(1, Math.min(AVAILABLE_LESSONS_COUNT, Math.round(Number(item.lesson) || 1))),
       prompt: String(item.prompt || '').slice(0, 320),
       en: String(item.en || '').slice(0, 320),
       options,

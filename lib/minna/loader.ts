@@ -1,5 +1,9 @@
 import { CurriculumOverridesRecord } from '@/lib/koto-db-types';
-import { AVAILABLE_LESSONS_COUNT, isLessonAvailable } from '@/lib/minna-index';
+import {
+  getLessonMeta,
+  isLessonAvailable,
+  MINNA_UNITS_META,
+} from '@/lib/minna-index';
 import { MinnaDrillQuestion, MinnaLessonPack, MinnaVocabEntry } from '@/lib/minna-types';
 import {
   getAllCachedLessonNumbersFromIdb,
@@ -84,6 +88,34 @@ async function loadUnitLessons(unitNum: number): Promise<MinnaLessonPack[]> {
     case 15: {
       const mod = await import('@/lib/minna/n3-unit15');
       return mod.N3_UNIT_15_LESSONS;
+    }
+    case 16: {
+      const mod = await import('@/lib/minna/n2-unit16');
+      return mod.N2_UNIT_16_LESSONS;
+    }
+    case 17: {
+      const mod = await import('@/lib/minna/n2-unit17');
+      return mod.N2_UNIT_17_LESSONS;
+    }
+    case 18: {
+      const mod = await import('@/lib/minna/n2-unit18');
+      return mod.N2_UNIT_18_LESSONS;
+    }
+    case 19: {
+      const mod = await import('@/lib/minna/n2-unit19');
+      return mod.N2_UNIT_19_LESSONS;
+    }
+    case 20: {
+      const mod = await import('@/lib/minna/n1-unit20');
+      return mod.N1_UNIT_20_LESSONS;
+    }
+    case 21: {
+      const mod = await import('@/lib/minna/n1-unit21');
+      return mod.N1_UNIT_21_LESSONS;
+    }
+    case 22: {
+      const mod = await import('@/lib/minna/n1-unit22');
+      return mod.N1_UNIT_22_LESSONS;
     }
     default:
       return [];
@@ -205,7 +237,7 @@ export function applyOverridesToLessonPack(
 
 export function getUnitNumberForLesson(lessonNumber: number): number {
   if (lessonNumber < 1) return 1;
-  return Math.ceil(lessonNumber / 5);
+  return getLessonMeta(lessonNumber).unitNumber;
 }
 
 export function getCachedMinnaLessonPack(lessonNumber: number): MinnaLessonPack | null {
@@ -254,8 +286,8 @@ export async function loadMinnaLessonPack(
 export async function precacheAllAvailableLessonsToIdb(
   onProgress?: (cachedCount: number) => void
 ): Promise<number> {
-  const maxUnits = Math.ceil(AVAILABLE_LESSONS_COUNT / 5);
-  for (let unit = 1; unit <= maxUnits; unit += 1) {
+  for (const unitMeta of MINNA_UNITS_META) {
+    const unit = unitMeta.unitNumber;
     try {
       const unitLessons = await loadUnitLessons(unit);
       for (const pack of unitLessons) {

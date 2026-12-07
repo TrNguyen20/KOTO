@@ -21,6 +21,7 @@ import {
   BookMarked,
 } from 'lucide-react';
 import { useKoto } from '@/context/KotoContext';
+import { AVAILABLE_LESSONS_COUNT } from '@/lib/minna-index';
 import { getAccessToken } from '@/lib/firebase';
 import {
   fetchAdminSheetConfig,
@@ -501,8 +502,8 @@ export function AdminSheetsView() {
         setConfirmModal(null);
         showToast(
           tr(
-            'Đã sao lưu trọn vẹn 13 tab (74 bài N5–N3) lên Google Sheets!',
-            'All 13 KOTO tabs (74 N5–N3 lessons) pushed to Google Sheets!'
+            `Đã sao lưu trọn vẹn 13 tab (${AVAILABLE_LESSONS_COUNT} bài N5–N1) lên Google Sheets!`,
+            `All 13 KOTO tabs (${AVAILABLE_LESSONS_COUNT} N5–N1 lessons) pushed to Google Sheets!`
           )
         );
       } catch (err) {
@@ -980,12 +981,12 @@ export function AdminSheetsView() {
               {tr('TB bài đạt chuẩn', 'Avg Mastered Lessons')}
             </div>
             <div className="text-lg font-mono font-bold text-on-surface tabular-nums mt-0.5">
-              {classTotals.avgMastered} / 74
+              {classTotals.avgMastered} / {AVAILABLE_LESSONS_COUNT}
             </div>
           </div>
           <div className="p-3 rounded-md bg-surface-container-low border border-on-surface/8">
             <div className="text-[10px] font-mono uppercase text-outline">
-              {tr('TB 4 trụ cột N5–N3', 'Avg 4-Pillar Score')}
+              {tr('TB 4 trụ cột N5–N1', 'Avg 4-Pillar Score')}
             </div>
             <div className="text-lg font-mono font-bold text-primary tabular-nums mt-0.5">
               {classTotals.avg4Pillar}%
@@ -1030,7 +1031,7 @@ export function AdminSheetsView() {
                     <div className="text-[10px] font-mono text-outline">{row.email}</div>
                   </td>
                   <td className="py-2.5 pr-3 text-right font-mono tabular-nums">
-                    {row.masteredLessonsCount}/74 · L{String(row.activeLessonNumber).padStart(2, '0')}
+                    {row.masteredLessonsCount}/{AVAILABLE_LESSONS_COUNT} · L{String(row.activeLessonNumber).padStart(2, '0')}
                   </td>
                   <td className="py-2.5 pr-3 text-right font-mono font-semibold text-primary tabular-nums">
                     {row.avg4PillarPct}%
@@ -1165,7 +1166,7 @@ export function AdminSheetsView() {
                       </span>
                     </td>
                     <td className="py-2.5 pr-3 text-right font-mono tabular-nums">
-                      {row.account.completedLessonsCount} / 74
+                      {row.account.completedLessonsCount} / {AVAILABLE_LESSONS_COUNT}
                     </td>
                     <td className="py-2.5 pr-3 text-right font-mono tabular-nums">
                       L{String(row.account.activeLessonNumber).padStart(2, '0')}

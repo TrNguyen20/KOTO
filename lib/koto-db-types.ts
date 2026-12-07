@@ -77,6 +77,15 @@ export interface ExamAttemptRecord {
     | 'n3-unit14'
     | 'n3-unit15'
     | 'all-n3'
+    | 'n2-unit16'
+    | 'n2-unit17'
+    | 'n2-unit18'
+    | 'n2-unit19'
+    | 'all-n2'
+    | 'n1-unit20'
+    | 'n1-unit21'
+    | 'n1-unit22'
+    | 'all-n1'
     | 'all-available';
   correctCount: number;
   totalQuestions: number;
@@ -175,6 +184,7 @@ export interface UserPrivateRecord {
 
 export type FuriganaMode = 'always' | 'smart' | 'off';
 export type StudyGoalTrack = 'jlpt' | 'conversation';
+export type TtsVoiceName = 'Kore' | 'Aoede' | 'Puck' | 'Charon' | 'Fenrir' | 'Zephyr';
 
 export interface PlacementProfile {
   level: JlptLevel;
@@ -185,6 +195,8 @@ export interface PlacementProfile {
   n5Pct?: number;
   n4Pct?: number;
   n3Pct?: number;
+  n2Pct?: number;
+  n1Pct?: number;
 }
 
 export interface UserProgressPayload {
@@ -211,6 +223,10 @@ export interface UserProgressPayload {
   showRomaji: boolean;
   audioEnabled: boolean;
   speechRate: number;
+  preferredVoice?: TtsVoiceName;
+  progressUpdatedAtMs?: number;
+  lastSyncedDeviceId?: string;
+  lastSyncedDeviceLabel?: string;
   uiLocale: UiLocale;
   updatedAt?: unknown;
 }
@@ -350,6 +366,8 @@ export function createZeroProgressPayload(
     showRomaji: true,
     audioEnabled: true,
     speechRate: 1.0,
+    preferredVoice: 'Kore',
+    progressUpdatedAtMs: 0,
     uiLocale: 'vi',
   };
 }

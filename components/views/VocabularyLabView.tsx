@@ -153,7 +153,7 @@ export function VocabularyLabView() {
                   : 'text-on-surface-variant border-transparent'
               }`}
             >
-              {t('Bài Minna (L01–74)', 'Minna Lesson (L01–74)')}
+              {t('Bài học (L01–102)', 'Curriculum (L01–102)')}
             </button>
             <button
               type="button"
@@ -238,12 +238,12 @@ export function VocabularyLabView() {
           {meta.status === 'coming-soon' ? (
             <div className="bg-surface-container-lowest rounded-lg border border-secondary/30 p-8 text-center space-y-2">
               <div className="text-xs font-mono uppercase text-secondary font-bold">
-                {t('Giáo trình N5–N3 · 74 bài', 'Minna N5–N3 Syllabus')}
+                {t('Giáo trình N5–N1 · 102 bài', 'KOTO N5–N1 Syllabus · 102 Lessons')}
               </div>
               <p className="text-sm text-on-surface-variant">
                 {t(
-                  `Toàn bộ từ vựng cho cả 74 bài Minna N5 (Bài 01–25), N4 (Bài 26–50) và N3 (Bài 51–74) hiện đã mở khóa đầy đủ.`,
-                  `Complete vocabulary packs for all 74 Minna lessons — N5 (L01–25), N4 (L26–50), and N3 (L51–74) — are live now.`
+                  `Toàn bộ từ vựng cho cả 102 bài từ N5 (B01–25), N4 (B26–50), N3 (B51–74), N2 (B75–90) đến N1 (B91–102) hiện đã mở khóa đầy đủ.`,
+                  `Complete vocabulary packs for all 102 lessons — N5 (L01–25), N4 (L26–50), N3 (L51–74), N2 (L75–90), and N1 (L91–102) — are live now.`
                 )}
               </p>
             </div>
@@ -321,6 +321,11 @@ export function VocabularyLabView() {
                             {meta.jlpt} · L{String(meta.lessonNumber).padStart(2, '0')}
                           </span>
                           <span>{activeMinnaWord.pos}</span>
+                          {activeMinnaWord.register && (
+                            <span className="px-1.5 py-0.5 rounded-xs bg-tertiary-fixed/70 text-tertiary font-semibold">
+                              {activeMinnaWord.register}
+                            </span>
+                          )}
                         </div>
                         <div className="flex flex-wrap items-baseline gap-3">
                           <h2 className="font-serif text-3xl sm:text-4xl font-bold text-on-surface">
@@ -456,6 +461,15 @@ export function VocabularyLabView() {
                         </>
                       )}
                     </div>
+
+                    {activeMinnaWord.nuanceNote && (
+                      <div className="p-3.5 rounded-md bg-tertiary-fixed/20 border border-tertiary/25 text-xs text-on-surface leading-relaxed">
+                        <span className="font-mono uppercase tracking-wider text-[10px] font-bold text-tertiary block mb-1">
+                          {t('Sắc thái & Ngữ cảnh sử dụng', 'Nuance & Register Note')}
+                        </span>
+                        {activeMinnaWord.nuanceNote}
+                      </div>
+                    )}
 
                     {/* Contextual Sentence Example */}
                     <div className="p-4 rounded-md bg-surface-container-low border border-outline-variant/20 space-y-2">

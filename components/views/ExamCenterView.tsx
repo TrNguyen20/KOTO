@@ -38,10 +38,11 @@ import {
   summarizeExamAttemptsByLevel,
 } from '@/lib/minna/jlpt-standards';
 import { computeLessonMasteryBreakdown } from '@/lib/koto-srs';
+import { AVAILABLE_LESSONS_COUNT } from '@/lib/minna-index';
 
 type ExamTab = 'arena' | 'telemetry' | 'weakness' | 'history';
 type ExamMode = 'sprint' | 'mock';
-type ScopeCategory = 'N5' | 'N4' | 'N3' | 'MIXED';
+type ScopeCategory = 'N5' | 'N4' | 'N3' | 'N2' | 'N1' | 'MIXED';
 
 interface ActiveExamSection {
   spec: JlptSectionSpec;
@@ -91,9 +92,26 @@ const SCOPE_OPTIONS_BY_CATEGORY: Record<
     { id: 'n3-unit14', labelVi: 'Unit 14 (L66–70)', labelEn: 'Unit 14 (L66–70)' },
     { id: 'n3-unit15', labelVi: 'Unit 15 (L71–74)', labelEn: 'Unit 15 (L71–74)' },
   ],
+  N2: [
+    { id: 'all-n2', labelVi: 'Toàn bộ 16 bài N2 (L75–90)', labelEn: 'All 16 N2 (L75–90)' },
+    { id: 'n2-unit16', labelVi: 'Unit 16 (L75–78)', labelEn: 'Unit 16 (L75–78)' },
+    { id: 'n2-unit17', labelVi: 'Unit 17 (L79–82)', labelEn: 'Unit 17 (L79–82)' },
+    { id: 'n2-unit18', labelVi: 'Unit 18 (L83–86)', labelEn: 'Unit 18 (L83–86)' },
+    { id: 'n2-unit19', labelVi: 'Unit 19 (L87–90)', labelEn: 'Unit 19 (L87–90)' },
+  ],
+  N1: [
+    { id: 'all-n1', labelVi: 'Toàn bộ 12 bài N1 (L91–102)', labelEn: 'All 12 N1 (L91–102)' },
+    { id: 'n1-unit20', labelVi: 'Unit 20 (L91–94)', labelEn: 'Unit 20 (L91–94)' },
+    { id: 'n1-unit21', labelVi: 'Unit 21 (L95–98)', labelEn: 'Unit 21 (L95–98)' },
+    { id: 'n1-unit22', labelVi: 'Unit 22 (L99–102)', labelEn: 'Unit 22 (L99–102)' },
+  ],
   MIXED: [
     { id: 'studied-only', labelVi: 'Chỉ bài đã học', labelEn: 'Studied Lessons Only' },
-    { id: 'all-available', labelVi: 'Tất cả 74 bài (N5–N3)', labelEn: 'All 74 Lessons (N5–N3)' },
+    {
+      id: 'all-available',
+      labelVi: `Tất cả ${AVAILABLE_LESSONS_COUNT} bài (N5–N1)`,
+      labelEn: `All ${AVAILABLE_LESSONS_COUNT} Lessons (N5–N1)`,
+    },
   ],
 };
 
@@ -101,6 +119,8 @@ function getCategoryForScope(scope: ExamScope): ScopeCategory {
   if (scope === 'all-n5') return 'N5';
   if (scope === 'all-n4' || scope.startsWith('n4-')) return 'N4';
   if (scope === 'all-n3' || scope.startsWith('n3-')) return 'N3';
+  if (scope === 'all-n2' || scope.startsWith('n2-')) return 'N2';
+  if (scope === 'all-n1' || scope.startsWith('n1-')) return 'N1';
   return 'MIXED';
 }
 
@@ -285,7 +305,15 @@ export function ExamCenterView() {
     if (initializedRef.current) return;
     initializedRef.current = true;
     const initialScope: ExamScope =
-      activeJlpt === 'N3' ? 'all-n3' : activeJlpt === 'N4' ? 'all-n4' : 'all-n5';
+      activeJlpt === 'N1'
+        ? 'all-n1'
+        : activeJlpt === 'N2'
+          ? 'all-n2'
+          : activeJlpt === 'N3'
+            ? 'all-n3'
+            : activeJlpt === 'N4'
+              ? 'all-n4'
+              : 'all-n5';
     setScope(initialScope);
     setScopeCategory(getCategoryForScope(initialScope));
     void buildFreshExam('sprint', initialScope, true, false);
@@ -620,11 +648,15 @@ export function ExamCenterView() {
 
   // Level-scoped lesson mastery calculations for KPI & Telemetry
   const levelLessonBounds =
-    selectedLevel === 'N3'
-      ? { min: 51, max: 74, total: 24 }
-      : selectedLevel === 'N4'
-        ? { min: 26, max: 50, total: 25 }
-        : { min: 1, max: 25, total: 25 };
+    selectedLevel === 'N1'
+      ? { min: 91, max: 102, total: 12 }
+      : selectedLevel === 'N2'
+        ? { min: 75, max: 90, total: 16 }
+        : selectedLevel === 'N3'
+          ? { min: 51, max: 74, total: 24 }
+          : selectedLevel === 'N4'
+            ? { min: 26, max: 50, total: 25 }
+            : { min: 1, max: 25, total: 25 };
 
   const completedLevelCount = completedLessons.filter(
     (n) => n >= levelLessonBounds.min && n <= levelLessonBounds.max
@@ -732,7 +764,7 @@ export function ExamCenterView() {
       .filter(
         (x) =>
           x.lesson >= 1 &&
-          x.lesson <= 74 &&
+          x.lesson <= AVAILABLE_LESSONS_COUNT &&
           !x.breakdown.mastered &&
           (x.stat.drillsTotal > 0 ||
             x.stat.grammarTotal > 0 ||
@@ -849,8 +881,8 @@ export function ExamCenterView() {
         <div>
           <div className="text-[11px] font-mono uppercase tracking-[0.14em] text-outline">
             {t(
-              '模擬試験センター · Hệ thống Thi thử JLPT N5/N4/N3 Chuẩn Quy cách',
-              '模擬試験センター · Official-Standard JLPT N5/N4/N3 Exam Engine'
+              '模擬試験センター · Hệ thống Thi thử JLPT N5–N1 Chuẩn Quy cách',
+              '模擬試験センター · Official-Standard JLPT N5–N1 Exam Engine'
             )}
           </div>
           <h1 className="font-serif text-3xl font-bold text-on-surface mt-1">
@@ -1074,8 +1106,8 @@ export function ExamCenterView() {
               </p>
               <p className="font-mono text-[11px] text-outline">
                 {t(
-                  `Kho đề 74 bài (N5–N3): ${masteredLevelCount}/${levelLessonBounds.total} bài ${selectedLevel} đã đạt chuẩn Thành thạo`,
-                  `74-Lesson Pool (N5–N3): ${masteredLevelCount}/${levelLessonBounds.total} ${selectedLevel} lessons mastered`
+                  `Kho đề ${AVAILABLE_LESSONS_COUNT} bài (N5–N1): ${masteredLevelCount}/${levelLessonBounds.total} bài ${selectedLevel} đã đạt chuẩn Thành thạo`,
+                  `${AVAILABLE_LESSONS_COUNT}-Lesson Pool (N5–N1): ${masteredLevelCount}/${levelLessonBounds.total} ${selectedLevel} lessons mastered`
                 )}
               </p>
             </div>
@@ -1279,7 +1311,7 @@ export function ExamCenterView() {
                 <div className="flex items-center gap-2 min-w-0">
                   <Award className="w-4 h-4 text-primary shrink-0" />
                   <h2 className="font-serif text-base font-bold text-on-surface truncate">
-                    {t('Máy sinh đề JLPT N5/N4/N3', 'Dynamic JLPT Exam Generator')}
+                    {t('Máy sinh đề JLPT N5–N1', 'Dynamic JLPT Exam Generator')}
                   </h2>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0 font-mono text-xs font-bold text-primary tabular-nums">
@@ -1317,13 +1349,15 @@ export function ExamCenterView() {
                   ))}
                 </div>
 
-                {/* Level Filter Tabs (prevents crowded 15-button grid overlap) */}
-                <div className="grid grid-cols-4 gap-1 p-1 rounded-md bg-surface-container border border-on-surface/10">
+                {/* Level Filter Tabs */}
+                <div className="grid grid-cols-3 sm:grid-cols-6 gap-1 p-1 rounded-md bg-surface-container border border-on-surface/10">
                   {(
                     [
-                      { id: 'N5' as const, label: 'JLPT N5' },
-                      { id: 'N4' as const, label: 'JLPT N4' },
-                      { id: 'N3' as const, label: 'JLPT N3' },
+                      { id: 'N5' as const, label: 'N5' },
+                      { id: 'N4' as const, label: 'N4' },
+                      { id: 'N3' as const, label: 'N3' },
+                      { id: 'N2' as const, label: 'N2' },
+                      { id: 'N1' as const, label: 'N1' },
                       { id: 'MIXED' as const, label: t('Tổng hợp', 'Mixed') },
                     ] as const
                   ).map((cat) => (

@@ -29,6 +29,7 @@ import {
   Eye,
   EyeOff,
   ExternalLink,
+  HardDriveDownload,
 } from 'lucide-react';
 import { useKoto } from '@/context/KotoContext';
 import { RubySegment } from '@/lib/koto-data';
@@ -38,9 +39,18 @@ import { LessonSwitcherBar } from '@/components/LessonSwitcherBar';
 import { GuidedNextStepBar } from '@/components/GuidedNextStepBar';
 import { formatSrsIntervalPreview } from '@/lib/koto-srs';
 import { getLessonWritingPrompts } from '@/lib/minna-writing-prompts';
+import { AVAILABLE_LESSONS_COUNT, getLessonMeta } from '@/lib/minna-index';
 import { buildListeningPitchPhrases, parseKaiwaDialogue } from '@/lib/pitch-accent';
 import { PitchContourSvg } from '@/components/PitchContourSvg';
 import { useAudioShadowing } from '@/hooks/use-audio-shadowing';
+import { ShadowingMoraPanel } from '@/components/ShadowingMoraPanel';
+import { KOTO_VOICE_PERSONAS } from '@/lib/audio-voices';
+import {
+  AudioVaultStats,
+  clearAudioVault,
+  getAudioVaultStats,
+  prewarmLessonAudio,
+} from '@/lib/audio-cache';
 import { postSenseiApi } from '@/lib/sensei-client';
 import { PWAInstallCard } from '@/components/PwaManager';
 import { getReadingQuestions } from '@/lib/minna/reading-questions';
@@ -477,6 +487,7 @@ export function SpeakingDialogueView() {
     stopSpeaking,
     speakingText,
     activeDialogueTurn,
+    speechRate,
     setRoute,
     lessonStats,
     recordLessonSkillProgress,
@@ -568,6 +579,8 @@ export function SpeakingDialogueView() {
 
   const shadowing = useAudioShadowing({
     targetJapanese: activePrompt.jp,
+    pitchMoras: activePrompt.pitchMoras,
+    speechRate,
     jlptLevel: meta.jlpt,
     lessonNumber: scope === 'minna' ? meta.lessonNumber : undefined,
     uiLocale,
@@ -879,29 +892,27 @@ export function SpeakingDialogueView() {
               </button>
 
               {shadowing.playbackUrl && (
-                <>
-                  <button
-                    type="button"
-                    onClick={shadowing.playUserTake}
-                    className="px-4 py-3 rounded-md bg-primary-fixed/30 border border-primary/30 text-primary text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <Play className="w-3.5 h-3.5 fill-current" />
-                    <span>{t('Nghe lại giọng tôi', 'Play My Recording')}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={shadowing.resetTake}
-                    className="px-3 py-3 rounded-md bg-surface-container-low border border-on-surface/10 text-outline text-xs font-semibold cursor-pointer"
-                  >
-                    {t('Làm lại', 'Reset')}
-                  </button>
-                </>
+                <button
+                  type="button"
+                  onClick={shadowing.resetTake}
+                  className="px-3.5 py-3 rounded-md bg-surface-container-low border border-on-surface/10 text-outline hover:text-on-surface text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>{t('Làm lại', 'Reset')}</span>
+                </button>
               )}
             </div>
 
-            {shadowing.playbackUrl && (
-              <audio controls src={shadowing.playbackUrl} className="w-full h-9" />
-            )}
+            <ShadowingMoraPanel
+              targetJapanese={activePrompt.jp}
+              turns={kaiwaTurns}
+              customRate={speechRate}
+              playbackUrl={shadowing.playbackUrl}
+              acoustic={shadowing.acousticAnalysis}
+              onPlayModel={playActiveModel}
+              onPlayUserTake={shadowing.playUserTake}
+              showLoopControls
+            />
 
             {shadowing.errorMessage && (
               <div className="p-3 rounded-md bg-secondary-fixed/35 border border-secondary/25 text-xs text-on-secondary-fixed flex items-start gap-2">
@@ -921,7 +932,15 @@ export function SpeakingDialogueView() {
                             'Chấm phát âm Gemini Multimodal Audio',
                             'Gemini Multimodal Pronunciation Evaluation'
                           )
-                        : t('Đối chiếu giọng nói Web Speech', 'Web Speech Transcript Comparison')}
+                        : shadowing.evaluation.evaluationSource === 'web-speech-fallback'
+                          ? t(
+                              'Đối chiếu Web Speech + Nhịp Mora',
+                              'Web Speech + Mora Timing Comparison'
+                            )
+                          : t(
+                              'Phân tích nhịp Mora ngoại tuyến',
+                              'Offline Mora Acoustic Analysis'
+                            )}
                     </span>
                   </span>
                   <span className="font-mono text-sm font-bold text-tertiary tabular-nums">
@@ -1270,7 +1289,7 @@ export function ReadingLibraryView() {
                   : 'text-on-surface-variant hover:text-on-surface'
               }`}
             >
-              {t('Bài Minna (L01–74)', 'Minna Lesson (L01–74)')}
+              {t(`Bài học (L01–${AVAILABLE_LESSONS_COUNT})`, `Curriculum (L01–${AVAILABLE_LESSONS_COUNT})`)}
             </button>
             <button
               type="button"
@@ -1329,16 +1348,16 @@ export function ReadingLibraryView() {
               </div>
               <p className="text-xs text-outline leading-relaxed">
                 {t(
-                  'Toàn bộ 74 bài đọc phân cấp N5 (Bài 01–25), N4 (Bài 26–50) và N3 (Bài 51–74) hiện đã mở khóa đầy đủ.',
-                  'All 74 graded reading passages across N5 (L01–25), N4 (L26–50), and N3 (L51–74) are unlocked and ready for study.'
+                  `Toàn bộ ${AVAILABLE_LESSONS_COUNT} bài đọc phân cấp N5 (B01–25), N4 (B26–50), N3 (B51–74), N2 (B75–90) và N1 (B91–102) hiện đã mở khóa đầy đủ.`,
+                  `All ${AVAILABLE_LESSONS_COUNT} graded reading passages across N5 (L01–25), N4 (L26–50), N3 (L51–74), N2 (L75–90), and N1 (L91–102) are unlocked and ready for study.`
                 )}
               </p>
               <button
                 type="button"
-                onClick={() => setActiveLessonNumber(74)}
+                onClick={() => setActiveLessonNumber(AVAILABLE_LESSONS_COUNT)}
                 className="px-4 py-2 rounded-md bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container cursor-pointer"
               >
-                {t('Mở Bài 74 (Tổng kết N3)', 'Open Lesson 74 (N3 Capstone)')}
+                {t(`Mở Bài ${AVAILABLE_LESSONS_COUNT} (Tổng kết N1)`, `Open Lesson ${AVAILABLE_LESSONS_COUNT} (N1 Capstone)`)}
               </button>
             </div>
           ) : loading || !pack ? (
@@ -1824,7 +1843,7 @@ export function WritingCompositionView() {
     showToast,
   } = useKoto();
   const isVi = uiLocale === 'vi';
-  const clampedLesson = Math.max(1, Math.min(74, activeLessonNumber));
+  const clampedLesson = Math.max(1, Math.min(AVAILABLE_LESSONS_COUNT, activeLessonNumber));
   const prompts = useMemo(
     () => getLessonWritingPrompts(clampedLesson),
     [clampedLesson]
@@ -1911,7 +1930,7 @@ export function WritingCompositionView() {
       }>(
         {
           action: 'writing_evaluate',
-          jlptLevel: activePrompt.lesson <= 25 ? 'N5' : activePrompt.lesson <= 50 ? 'N4' : 'N3',
+          jlptLevel: getLessonMeta(activePrompt.lesson).jlpt,
           lessonNumber: activePrompt.lesson,
           requiredGrammar: activePrompt.targetGrammar,
           uiLocale,
@@ -1963,8 +1982,8 @@ export function WritingCompositionView() {
       <div>
         <div className="text-[11px] font-mono uppercase tracking-[0.14em] text-outline">
           {t(
-            '作文添削スタジオ · Luyện viết câu bám sát ngữ pháp từng bài (L01–74)',
-            '作文添削スタジオ · Lesson-Anchored Grammar Composition (L01–74)'
+            `作文添削スタジオ · Luyện viết câu bám sát ngữ pháp từng bài (L01–${AVAILABLE_LESSONS_COUNT})`,
+            `作文添削スタジオ · Lesson-Anchored Grammar Composition (L01–${AVAILABLE_LESSONS_COUNT})`
           )}
         </div>
         <h1 className="font-serif text-3xl font-bold text-on-surface mt-1">
@@ -2360,7 +2379,7 @@ export function WritingCompositionView() {
                   : 'text-on-surface-variant'
               }`}
             >
-              {t(`Tất cả N5–N3 (${writingSubmissions.length})`, `All N5–N3 (${writingSubmissions.length})`)}
+              {t(`Tất cả N5–N1 (${writingSubmissions.length})`, `All N5–N1 (${writingSubmissions.length})`)}
             </button>
           </div>
         </div>
@@ -2606,6 +2625,7 @@ export function SettingsView() {
     isSavingCloud,
     signOut,
     setRoute,
+    activeLessonNumber,
     furiganaMode,
     setFuriganaMode,
     studyGoal,
@@ -2618,6 +2638,16 @@ export function SettingsView() {
     toggleAudioEnabled,
     speechRate,
     setSpeechRate,
+    preferredVoice,
+    setPreferredVoice,
+    webSpeechVoiceUri,
+    setWebSpeechVoiceUri,
+    availableJaVoices,
+    refreshJaVoices,
+    speakJapanese,
+    deviceLabel,
+    lastCloudSyncAtMs,
+    lastSyncOriginLabel,
     activeJlpt,
     setActiveJlpt,
     resetLocalProgress,
@@ -2633,10 +2663,73 @@ export function SettingsView() {
     activateGeminiKey,
     clearGeminiKey,
   } = useKoto();
+  const { pack: activeLessonPack } = useMinnaLesson(activeLessonNumber);
   const [confirmReset, setConfirmReset] = useState(false);
   const [apiKeyInput, setApiKeyInput] = useState('');
   const [showApiKey, setShowApiKey] = useState(false);
   const [apiKeyError, setApiKeyError] = useState<string | null>(null);
+  const [vaultStats, setVaultStats] = useState<AudioVaultStats>({
+    clipCount: 0,
+    totalBytes: 0,
+    maxBytes: 180 * 1024 * 1024,
+    geminiCachedCount: 0,
+    urlCachedCount: 0,
+  });
+  const [prewarmingVault, setPrewarmingVault] = useState(false);
+  const [prewarmProgress, setPrewarmProgress] = useState<{ done: number; total: number } | null>(
+    null
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    void getAudioVaultStats().then((stats) => {
+      if (!cancelled) {
+        setVaultStats(stats);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const handleRefreshVaultStats = async () => {
+    const stats = await getAudioVaultStats();
+    setVaultStats(stats);
+  };
+
+  const handlePrewarmActiveLessonAudio = async () => {
+    if (!activeLessonPack || prewarmingVault) return;
+    setPrewarmingVault(true);
+    setPrewarmProgress({ done: 0, total: 1 });
+    try {
+      const res = await prewarmLessonAudio(activeLessonPack, preferredVoice, {
+        onProgress: (done, total) => setPrewarmProgress({ done, total }),
+      });
+      await handleRefreshVaultStats();
+      showToast(
+        res.usedWebSpeechOffline
+          ? t(
+              `Đã kiểm tra Bài ${activeLessonNumber}: dùng Web Speech ja-JP tức thì (${res.cachedCount}/${res.total} clip đã đệm).`,
+              `Lesson ${activeLessonNumber} ready via ja-JP Web Speech (${res.cachedCount}/${res.total} cached).`
+            )
+          : t(
+              `Đã tải sẵn ${res.cachedCount}/${res.total} clip âm thanh Bài ${activeLessonNumber} vào Kho Audio.`,
+              `Preloaded ${res.cachedCount}/${res.total} audio clips for Lesson ${activeLessonNumber}.`
+            )
+      );
+    } finally {
+      setPrewarmingVault(false);
+      setPrewarmProgress(null);
+    }
+  };
+
+  const handleClearAudioVault = async () => {
+    await clearAudioVault();
+    await handleRefreshVaultStats();
+    showToast(
+      t('Đã dọn trống Kho đệm Audio trên thiết bị này.', 'Cleared local Audio Vault cache.')
+    );
+  };
 
   const handleActivateApiKey = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -2711,7 +2804,28 @@ export function SettingsView() {
               {t('Số bài đã hoàn thành', 'Lessons Completed')}
             </div>
             <div className="font-mono font-semibold text-on-surface mt-0.5 tabular-nums">
-              {userAccount?.completedLessonsCount ?? 0} / 74
+              {userAccount?.completedLessonsCount ?? 0} / {AVAILABLE_LESSONS_COUNT}
+            </div>
+          </div>
+          <div>
+            <div className="text-outline text-[10px] font-mono uppercase">
+              {t('Thiết bị hiện tại', 'Current Device')}
+            </div>
+            <div className="font-mono font-semibold text-on-surface mt-0.5 truncate">
+              {deviceLabel}
+            </div>
+          </div>
+          <div>
+            <div className="text-outline text-[10px] font-mono uppercase">
+              {t('Đồng bộ đám mây gần nhất', 'Latest Cloud Merge')}
+            </div>
+            <div className="font-mono text-on-surface mt-0.5 tabular-nums truncate">
+              {lastCloudSyncAtMs
+                ? `${new Date(lastCloudSyncAtMs).toLocaleTimeString([], {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })}${lastSyncOriginLabel ? ` · ${lastSyncOriginLabel}` : ''}`
+                : t('Đang đồng bộ nền', 'Background sync active')}
             </div>
           </div>
         </div>
@@ -3066,6 +3180,159 @@ export function SettingsView() {
                 {r}×
               </button>
             ))}
+          </div>
+        </div>
+
+        {/* Cross-Device Voice Persona + Local Browser ja-JP Voice + Audio Vault */}
+        <div className="p-4 rounded-md bg-surface-container-low space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="text-xs font-semibold text-on-surface">
+                {t('Chuẩn hóa Giọng đọc Tiếng Nhật (Đồng bộ đa thiết bị)', 'Normalized Japanese Voice Persona')}
+              </div>
+              <div className="text-[11px] text-outline mt-0.5">
+                {t(
+                  'Chọn giọng mẫu chính (đồng bộ qua Firestore); hội thoại 2 vai tự động ghép cặp giọng đối xứng.',
+                  'Synced via Firestore across devices; Kaiwa dialogues automatically pair contrasting voices.'
+                )}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                speakJapanese('おはようございます。今日も日本語を頑張りましょう。')
+              }
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm bg-surface-container-lowest border border-on-surface/15 text-xs font-semibold text-secondary hover:border-primary/40 cursor-pointer shrink-0"
+            >
+              <Volume2 className="w-3.5 h-3.5" />
+              <span>{t('Nghe thử', 'Test Voice')}</span>
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {KOTO_VOICE_PERSONAS.map((v) => {
+              const selected = preferredVoice === v.id;
+              return (
+                <button
+                  key={v.id}
+                  type="button"
+                  onClick={() => {
+                    setPreferredVoice(v.id);
+                    showToast(
+                      t(
+                        `Đã chọn giọng đọc ${uiLocale === 'vi' ? v.labelVi : v.labelEn}`,
+                        `Selected voice ${v.labelEn}`
+                      )
+                    );
+                  }}
+                  className={`p-3 rounded-md border text-left transition-colors cursor-pointer ${
+                    selected
+                      ? 'bg-primary text-on-primary border-primary'
+                      : 'bg-surface-container-lowest border-on-surface/10 text-on-surface hover:border-primary/40'
+                  }`}
+                >
+                  <div className="font-mono text-xs font-bold">
+                    {uiLocale === 'vi' ? v.labelVi : v.labelEn}
+                  </div>
+                  <div
+                    className={`text-[11px] mt-0.5 ${
+                      selected ? 'text-on-primary/85' : 'text-outline'
+                    }`}
+                  >
+                    {uiLocale === 'vi' ? v.descVi : v.descEn}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Local Browser Web Speech Voice Override (Device-local) */}
+          <div className="pt-3 border-t border-outline-variant/15 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="text-xs font-semibold text-on-surface">
+                  {t('Giọng Web Speech trình duyệt trên thiết bị này (ja-JP)', 'Device Browser ja-JP Voice')}
+                </div>
+                <div className="text-[11px] text-outline">
+                  {t(
+                    'Dùng khi ngoại tuyến hoặc chưa bật Gemini Key (chỉ lưu riêng trên máy này).',
+                    'Used offline or without Gemini Key (stored locally per browser).'
+                  )}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => void refreshJaVoices()}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-sm bg-surface-container-lowest border border-on-surface/10 text-[11px] font-semibold text-outline hover:text-on-surface cursor-pointer"
+              >
+                <RefreshCw className="w-3 h-3" />
+                <span>{t('Quét giọng', 'Refresh')}</span>
+              </button>
+            </div>
+            <select
+              value={webSpeechVoiceUri ?? ''}
+              onChange={(e) => setWebSpeechVoiceUri(e.target.value || null)}
+              className="w-full px-3 py-2 rounded-md bg-surface-container-lowest border border-outline-variant/30 text-xs font-mono text-on-surface outline-none focus:border-primary"
+            >
+              <option value="">
+                {t(
+                  `Tự động chọn giọng ja-JP tốt nhất (${availableJaVoices.length} giọng tìm thấy)`,
+                  `Auto-select highest quality ja-JP voice (${availableJaVoices.length} found)`
+                )}
+              </option>
+              {availableJaVoices.map((jv) => (
+                <option key={jv.voiceURI} value={jv.voiceURI}>
+                  {jv.name} ({jv.lang}
+                  {jv.localService ? ' · Offline' : ''})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* IndexedDB Audio Vault Prewarm & Storage Stats */}
+          <div className="pt-3 border-t border-outline-variant/15 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <div className="text-xs font-semibold text-on-surface">
+                {t('Kho đệm Audio IndexedDB', 'IndexedDB Audio Vault')}
+              </div>
+              <div className="text-[11px] font-mono text-outline mt-0.5 tabular-nums">
+                {t(
+                  `Đã lưu ${vaultStats.clipCount} clip · ${(vaultStats.totalBytes / (1024 * 1024)).toFixed(2)} MB / 180 MB`,
+                  `${vaultStats.clipCount} clips cached · ${(vaultStats.totalBytes / (1024 * 1024)).toFixed(2)} MB / 180 MB`
+                )}
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={!activeLessonPack || prewarmingVault}
+                onClick={() => void handlePrewarmActiveLessonAudio()}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm bg-secondary text-on-secondary text-[11px] font-semibold cursor-pointer disabled:opacity-50 tabular-nums"
+              >
+                {prewarmingVault ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <HardDriveDownload className="w-3.5 h-3.5" />
+                )}
+                <span>
+                  {prewarmProgress
+                    ? `${prewarmProgress.done}/${prewarmProgress.total}`
+                    : t(
+                        `Tải sẵn Audio Bài L${String(activeLessonNumber).padStart(2, '0')}`,
+                        `Preload L${String(activeLessonNumber).padStart(2, '0')} Audio`
+                      )}
+                </span>
+              </button>
+              <button
+                type="button"
+                disabled={vaultStats.clipCount === 0}
+                onClick={() => void handleClearAudioVault()}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-sm bg-surface-container-lowest border border-on-surface/15 text-[11px] font-semibold text-outline hover:text-error cursor-pointer disabled:opacity-45"
+              >
+                <Trash2 className="w-3 h-3" />
+                <span>{t('Xóa đệm Audio', 'Clear Audio Cache')}</span>
+              </button>
+            </div>
           </div>
         </div>
 

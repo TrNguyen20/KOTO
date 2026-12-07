@@ -18,10 +18,7 @@ import type {
 } from '@/lib/koto-data';
 import { MinnaVocabEntry } from '@/lib/minna-types';
 import { KaiwaTurn, parseKaiwaDialogue } from '@/lib/pitch-accent';
-import type {
-  AudioClipData,
-  TtsVoiceName,
-} from '@/lib/audio-cache';
+import type { AudioClipData } from '@/lib/audio-cache';
 import {
   getAccessToken,
   googleSignIn,
@@ -29,6 +26,7 @@ import {
   signOutUser,
 } from '@/lib/firebase';
 import {
+  batchSyncPendingOpsToFirestore,
   clearUserSubcollectionsForReset,
   deleteUserSenseiSession,
   deleteUserWritingSubmission,
@@ -43,6 +41,7 @@ import {
   saveUserExamAttempt,
   saveUserProgressToFirestore,
   saveUserWritingSubmission,
+  subscribeToUserProgress,
   upsertUserSenseiSession,
   upsertUserSrsCard,
 } from '@/lib/firestore-service';
@@ -60,6 +59,7 @@ import {
   SrsGrade,
   StudyGoalTrack,
   StudyTaskItem,
+  TtsVoiceName,
   UserAccountRecord,
   UserProgressPayload,
   WritingSubmissionRecord,
@@ -88,7 +88,7 @@ import {
   saveCurriculumOverridesToIdb,
   saveLearnerSnapshotToIdb,
 } from '@/lib/offline-db';
-import { AVAILABLE_LESSONS_COUNT } from '@/lib/minna-index';
+import { AVAILABLE_LESSONS_COUNT, getLessonMeta } from '@/lib/minna-index';
 import {
   clearStoredGeminiKey,
   getStoredGeminiKey,
@@ -98,6 +98,23 @@ import {
   saveValidatedGeminiKey,
   subscribeGeminiKey,
 } from '@/lib/gemini-key';
+import {
+  getStoredWebSpeechVoiceUri,
+  getVoicePersonaMeta,
+  JapaneseBrowserVoiceOption,
+  pickBestJapaneseVoiceForTurn,
+  rankJapaneseBrowserVoices,
+  setStoredWebSpeechVoiceUri,
+  waitForJapaneseVoices,
+} from '@/lib/audio-voices';
+import {
+  getOrCreateSyncDeviceInfo,
+  mergeExamAttempts,
+  mergeProgressPayloads,
+  mergeSenseiSessions,
+  mergeSrsCards,
+  mergeWritingSubmissions,
+} from '@/lib/sync-merge';
 
 export type StudyTask = StudyTaskItem;
 
@@ -176,6 +193,8 @@ interface KotoContextValue {
     n5Pct?: number;
     n4Pct?: number;
     n3Pct?: number;
+    n2Pct?: number;
+    n1Pct?: number;
     suggestedFuriganaMode?: FuriganaMode;
     studyGoal?: StudyGoalTrack;
   }) => void;
@@ -185,11 +204,38 @@ interface KotoContextValue {
   toggleAudioEnabled: () => void;
   speechRate: number;
   setSpeechRate: (rate: number) => void;
+  preferredVoice: TtsVoiceName;
+  setPreferredVoice: (voice: TtsVoiceName) => void;
+  webSpeechVoiceUri: string | null;
+  setWebSpeechVoiceUri: (uri: string | null) => void;
+  availableJaVoices: JapaneseBrowserVoiceOption[];
+  refreshJaVoices: () => Promise<JapaneseBrowserVoiceOption[]>;
+  shadowingGapMs: 0 | 1500 | 2500;
+  setShadowingGapMs: (gapMs: 0 | 1500 | 2500) => void;
+  abLoopActive: boolean;
+  setAbLoopActive: (active: boolean) => void;
+  abCompareActive: boolean;
   speakingText: string | null;
   activeDialogueTurn: number | null;
   lastAudioText: string;
-  speakJapanese: (text: string, customRate?: number, audioUrl?: string) => void;
-  speakDialogue: (turns: KaiwaTurn[], customRate?: number) => void;
+  speakJapanese: (
+    text: string,
+    customRate?: number,
+    audioUrl?: string,
+    options?: { loop?: boolean; gapMs?: number }
+  ) => void;
+  speakDialogue: (
+    turns: KaiwaTurn[],
+    customRate?: number,
+    options?: { loop?: boolean; gapMs?: number }
+  ) => void;
+  playAbComparison: (options: {
+    text: string;
+    turns?: KaiwaTurn[];
+    audioUrl?: string;
+    userRecordingUrl: string;
+    customRate?: number;
+  }) => void;
   stopSpeaking: () => void;
 
   // BYOK Gemini API Key & Hybrid TTS Engine
@@ -289,13 +335,16 @@ interface KotoContextValue {
   ) => void;
   deleteWritingSubmission: (submissionId: string) => void;
 
-  // Curriculum Overrides & Offline Sync
+  // Curriculum Overrides & Multi-Device Offline Sync
   curriculumOverrides: CurriculumOverridesRecord | null;
   refreshCurriculumOverrides: (overrideDoc?: CurriculumOverridesRecord | null) => Promise<void>;
   isOnline: boolean;
   offlineCachedCount: number;
   offlineSyncPendingCount: number;
   isSyncingOffline: boolean;
+  deviceLabel: string;
+  lastCloudSyncAtMs: number | null;
+  lastSyncOriginLabel: string;
   precacheOfflineLessons: () => Promise<number>;
   syncPendingOfflineData: () => Promise<void>;
   resetLocalProgress: () => void;
@@ -371,6 +420,14 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
   const [showRomaji, setShowRomaji] = useState(true);
   const [audioEnabled, setAudioEnabled] = useState(true);
   const [speechRate, setSpeechRate] = useState(1.0);
+  const [preferredVoice, setPreferredVoiceState] = useState<TtsVoiceName>('Kore');
+  const [webSpeechVoiceUri, setWebSpeechVoiceUriState] = useState<string | null>(() =>
+    getStoredWebSpeechVoiceUri()
+  );
+  const [availableJaVoices, setAvailableJaVoices] = useState<JapaneseBrowserVoiceOption[]>([]);
+  const [shadowingGapMs, setShadowingGapMs] = useState<0 | 1500 | 2500>(0);
+  const [abLoopActive, setAbLoopActive] = useState(false);
+  const [abCompareActive, setAbCompareActive] = useState(false);
   const [speakingText, setSpeakingText] = useState<string | null>(null);
   const [activeDialogueTurn, setActiveDialogueTurn] = useState<number | null>(null);
   const [lastAudioText, setLastAudioText] = useState('喫茶店');
@@ -395,6 +452,11 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
   const [offlineCachedCount, setOfflineCachedCount] = useState(0);
   const [offlineSyncPendingCount, setOfflineSyncPendingCount] = useState(0);
   const [isSyncingOffline, setIsSyncingOffline] = useState(false);
+  const syncDeviceInfo = useMemo(() => getOrCreateSyncDeviceInfo(), []);
+  const [lastCloudSyncAtMs, setLastCloudSyncAtMs] = useState<number | null>(null);
+  const [lastSyncOriginLabel, setLastSyncOriginLabel] = useState<string>(
+    syncDeviceInfo.deviceLabel
+  );
 
   // BYOK Gemini API Key State (synchronized from localStorage without SSR mismatch)
   const geminiApiKey = useSyncExternalStore(
@@ -422,6 +484,11 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
 
   const hydratedUidRef = useRef<string | null>(null);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const suppressNextCloudSaveRef = useRef(false);
+  const lastLocalMutationAtMsRef = useRef(0);
+  const lastSubcollectionPullAtMsRef = useRef(0);
+  const currentProgressRef = useRef<Omit<UserProgressPayload, 'updatedAt'> | null>(null);
+  const broadcastChannelRef = useRef<BroadcastChannel | null>(null);
   const srsCardsRef = useRef<SrsCardRecord[]>([]);
   const examAttemptsRef = useRef<ExamAttemptRecord[]>([]);
   const senseiSessionsRef = useRef<SenseiSessionRecord[]>([]);
@@ -496,8 +563,45 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
     );
   }, [uiLocale, showToast]);
 
+  const refreshJaVoices = useCallback(async () => {
+    await waitForJapaneseVoices(1200);
+    const ranked = rankJapaneseBrowserVoices();
+    setAvailableJaVoices(ranked);
+    return ranked;
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    let cancelled = false;
+    const syncList = () => {
+      if (cancelled) return;
+      setAvailableJaVoices(rankJapaneseBrowserVoices());
+    };
+    void waitForJapaneseVoices(1200).then(syncList);
+    window.speechSynthesis.addEventListener?.('voiceschanged', syncList);
+    return () => {
+      cancelled = true;
+      window.speechSynthesis.removeEventListener?.('voiceschanged', syncList);
+    };
+  }, []);
+
+  const setPreferredVoice = useCallback((voice: TtsVoiceName) => {
+    setPreferredVoiceState(voice);
+  }, []);
+
+  const setWebSpeechVoiceUri = useCallback((uri: string | null) => {
+    setWebSpeechVoiceUriState(uri);
+    setStoredWebSpeechVoiceUri(uri);
+  }, []);
+
   const applyProgressState = useCallback(
-    (progress: Omit<UserProgressPayload, 'updatedAt'>) => {
+    (
+      progress: Omit<UserProgressPayload, 'updatedAt'>,
+      options?: { fromRemote?: boolean }
+    ) => {
+      if (options?.fromRemote) {
+        suppressNextCloudSaveRef.current = true;
+      }
       const currentWeekKey = getIsoWeekKey();
       const sameWeek = progress.weeklyWeekKey === currentWeekKey;
       setActiveJlpt(progress.activeJlpt);
@@ -521,7 +625,12 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
       setShowRomaji(progress.showRomaji);
       setAudioEnabled(progress.audioEnabled);
       setSpeechRate(progress.speechRate);
+      setPreferredVoiceState(progress.preferredVoice ?? 'Kore');
       setUiLocaleState(progress.uiLocale === 'en' ? 'en' : 'vi');
+      if (progress.lastSyncedDeviceLabel) {
+        setLastSyncOriginLabel(progress.lastSyncedDeviceLabel);
+      }
+      currentProgressRef.current = progress;
     },
     []
   );
@@ -609,27 +718,23 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         }
 
         const pendingOps = await getPendingSyncOpsForUser(user.uid);
-        const cachedSnapshot =
-          pendingOps.length > 0 ? await getLearnerSnapshotFromIdb(user.uid) : null;
+        const cachedSnapshot = await getLearnerSnapshotFromIdb(user.uid);
 
-        const effectiveProgress = cachedSnapshot?.progress ?? progress;
-        const effectiveCards =
-          cachedSnapshot && cachedSnapshot.srsCards.length > 0
-            ? cachedSnapshot.srsCards
-            : finalSrsCards;
-        const effectiveAttempts =
-          cachedSnapshot && cachedSnapshot.examAttempts.length > fetchedAttempts.length
-            ? cachedSnapshot.examAttempts
-            : fetchedAttempts;
-        const effectiveSessions =
-          cachedSnapshot && cachedSnapshot.senseiSessions.length > fetchedSessions.length
-            ? cachedSnapshot.senseiSessions
-            : fetchedSessions;
-        const effectiveWritings =
-          cachedSnapshot?.writingSubmissions &&
-          cachedSnapshot.writingSubmissions.length > fetchedWritings.length
-            ? cachedSnapshot.writingSubmissions
-            : fetchedWritings;
+        const effectiveProgress = cachedSnapshot
+          ? mergeProgressPayloads(cachedSnapshot.progress, progress)
+          : progress;
+        const effectiveCards = cachedSnapshot
+          ? mergeSrsCards(cachedSnapshot.srsCards, finalSrsCards)
+          : finalSrsCards;
+        const effectiveAttempts = cachedSnapshot
+          ? mergeExamAttempts(cachedSnapshot.examAttempts, fetchedAttempts)
+          : fetchedAttempts;
+        const effectiveSessions = cachedSnapshot
+          ? mergeSenseiSessions(cachedSnapshot.senseiSessions, fetchedSessions)
+          : fetchedSessions;
+        const effectiveWritings = cachedSnapshot?.writingSubmissions
+          ? mergeWritingSubmissions(cachedSnapshot.writingSubmissions, fetchedWritings)
+          : fetchedWritings;
 
         setFirebaseUser(user);
         setUserAccount(account);
@@ -641,8 +746,10 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         setExamAttempts(effectiveAttempts);
         setSenseiSessions(effectiveSessions);
         setWritingSubmissions(effectiveWritings);
-        applyProgressState(effectiveProgress);
+        applyProgressState(effectiveProgress, { fromRemote: true });
         hydratedUidRef.current = user.uid;
+        lastSubcollectionPullAtMsRef.current = Date.now();
+        setLastCloudSyncAtMs(Date.now());
 
         if (fetchedOverrides) {
           applyOverrides(fetchedOverrides);
@@ -682,7 +789,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
           setExamAttempts(offlineSnap.examAttempts);
           setSenseiSessions(offlineSnap.senseiSessions);
           setWritingSubmissions(offlineSnap.writingSubmissions ?? []);
-          applyProgressState(offlineSnap.progress);
+          applyProgressState(offlineSnap.progress, { fromRemote: true });
           applyOverrides(offlineOverrides);
           hydratedUidRef.current = user.uid;
           await refreshPendingQueueCount(user.uid);
@@ -719,7 +826,9 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         setExamAttempts([]);
         setSenseiSessions([]);
         setWritingSubmissions([]);
-        applyProgressState(createZeroProgressPayload('', getIsoWeekKey()));
+        applyProgressState(createZeroProgressPayload('', getIsoWeekKey()), {
+          fromRemote: true,
+        });
         setAuthLoading(false);
       }
     );
@@ -794,10 +903,131 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
 
   const srsMasteredCount = srsCards.filter(isSrsCardMastered).length;
 
-  // Debounced per-user persistence to localStorage cache + Firestore
+  const pullAndMergeSubcollections = useCallback(
+    async (uid: string, force = false) => {
+      if (!uid || !isOnline || userAccount?.status !== 'active') return;
+      const now = Date.now();
+      if (!force && now - lastSubcollectionPullAtMsRef.current < 45_000) return;
+      lastSubcollectionPullAtMsRef.current = now;
+
+      try {
+        const [cards, attempts, sessions, writings] = await Promise.all([
+          fetchUserSrsCards(uid),
+          fetchUserExamAttempts(uid),
+          fetchUserSenseiSessions(uid),
+          fetchUserWritingSubmissions(uid).catch(() => []),
+        ]);
+
+        const mergedCards = mergeSrsCards(srsCardsRef.current, cards);
+        const mergedAttempts = mergeExamAttempts(examAttemptsRef.current, attempts);
+        const mergedSessions = mergeSenseiSessions(senseiSessionsRef.current, sessions);
+        const mergedWritings = mergeWritingSubmissions(
+          writingSubmissionsRef.current,
+          writings
+        );
+
+        setSrsCards(mergedCards);
+        setExamAttempts(mergedAttempts);
+        setSenseiSessions(mergedSessions);
+        setWritingSubmissions(mergedWritings);
+        setLastCloudSyncAtMs(Date.now());
+      } catch (err) {
+        console.warn('Subcollection delta pull skipped:', err);
+      }
+    },
+    [isOnline, userAccount?.status]
+  );
+
+  // Live multi-device progress listener + same-browser BroadcastChannel + focus refresh
+  useEffect(() => {
+    const uid = firebaseUser?.uid;
+    if (!uid || userAccount?.status !== 'active') return;
+
+    let channel: BroadcastChannel | null = null;
+    if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
+      try {
+        channel = new BroadcastChannel('koto_sync_v1');
+        broadcastChannelRef.current = channel;
+        channel.onmessage = (ev) => {
+          const msg = ev.data as {
+            type?: string;
+            uid?: string;
+            progress?: Omit<UserProgressPayload, 'updatedAt'>;
+          };
+          if (msg?.type === 'progress' && msg.uid === uid && msg.progress) {
+            const current = currentProgressRef.current;
+            const merged = current
+              ? mergeProgressPayloads(current, msg.progress)
+              : msg.progress;
+            applyProgressState(merged, { fromRemote: true });
+          }
+        };
+      } catch {
+        channel = null;
+      }
+    }
+
+    const unsubscribeSnapshot = subscribeToUserProgress(uid, (remoteProgress) => {
+      const remoteTs = remoteProgress.progressUpdatedAtMs ?? 0;
+      const isOwnEcho =
+        remoteProgress.lastSyncedDeviceId === syncDeviceInfo.deviceId &&
+        remoteTs <= lastLocalMutationAtMsRef.current;
+      if (isOwnEcho) return;
+
+      const current = currentProgressRef.current;
+      const merged = current
+        ? mergeProgressPayloads(current, remoteProgress)
+        : remoteProgress;
+      applyProgressState(merged, { fromRemote: true });
+      setLastCloudSyncAtMs(Date.now());
+      if (remoteProgress.lastSyncedDeviceLabel) {
+        setLastSyncOriginLabel(remoteProgress.lastSyncedDeviceLabel);
+      }
+      void pullAndMergeSubcollections(uid, false);
+    });
+
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void pullAndMergeSubcollections(uid, false);
+      }
+    };
+    window.addEventListener('focus', onFocusOrVisible);
+    document.addEventListener('visibilitychange', onFocusOrVisible);
+
+    return () => {
+      unsubscribeSnapshot();
+      window.removeEventListener('focus', onFocusOrVisible);
+      document.removeEventListener('visibilitychange', onFocusOrVisible);
+      if (channel) {
+        channel.close();
+        if (broadcastChannelRef.current === channel) {
+          broadcastChannelRef.current = null;
+        }
+      }
+    };
+  }, [
+    firebaseUser?.uid,
+    userAccount?.status,
+    syncDeviceInfo.deviceId,
+    applyProgressState,
+    pullAndMergeSubcollections,
+  ]);
+
+  // Debounced per-user persistence to localStorage + IndexedDB + BroadcastChannel + Firestore
   useEffect(() => {
     const uid = firebaseUser?.uid;
     if (!uid || hydratedUidRef.current !== uid) return;
+
+    const isFromRemote = suppressNextCloudSaveRef.current;
+    if (isFromRemote) {
+      suppressNextCloudSaveRef.current = false;
+    } else {
+      lastLocalMutationAtMsRef.current = Date.now();
+    }
+
+    const logicalTimestamp = isFromRemote
+      ? currentProgressRef.current?.progressUpdatedAtMs || Date.now()
+      : lastLocalMutationAtMsRef.current;
 
     const payload: Omit<UserProgressPayload, 'updatedAt'> = {
       uid,
@@ -823,8 +1053,18 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
       showRomaji,
       audioEnabled,
       speechRate,
+      preferredVoice,
+      progressUpdatedAtMs: logicalTimestamp,
+      lastSyncedDeviceId: isFromRemote
+        ? currentProgressRef.current?.lastSyncedDeviceId || syncDeviceInfo.deviceId
+        : syncDeviceInfo.deviceId,
+      lastSyncedDeviceLabel: isFromRemote
+        ? currentProgressRef.current?.lastSyncedDeviceLabel || syncDeviceInfo.deviceLabel
+        : syncDeviceInfo.deviceLabel,
       uiLocale,
     };
+
+    currentProgressRef.current = payload;
 
     if (typeof window !== 'undefined') {
       try {
@@ -841,6 +1081,20 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         writingSubmissions: writingSubmissionsRef.current,
         savedAt: Date.now(),
       });
+    }
+
+    if (isFromRemote) {
+      return;
+    }
+
+    try {
+      broadcastChannelRef.current?.postMessage({
+        type: 'progress',
+        uid,
+        progress: payload,
+      });
+    } catch {
+      // Ignore BroadcastChannel errors
     }
 
     if (userAccount?.status !== 'active') return;
@@ -865,6 +1119,10 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
     saveTimerRef.current = setTimeout(() => {
       setIsSavingCloud(true);
       void saveUserProgressToFirestore(uid, payload, displayName)
+        .then(() => {
+          setLastCloudSyncAtMs(Date.now());
+          setLastSyncOriginLabel(syncDeviceInfo.deviceLabel);
+        })
         .catch((err) => {
           console.error('Background progress save failed:', err);
           void enqueuePendingSync({
@@ -910,73 +1168,63 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
     showRomaji,
     audioEnabled,
     speechRate,
+    preferredVoice,
     uiLocale,
+    syncDeviceInfo.deviceId,
+    syncDeviceInfo.deviceLabel,
     refreshPendingQueueCount,
   ]);
 
   const syncPendingOfflineData = useCallback(async () => {
     const uid = firebaseUser?.uid;
     if (!uid || !isOnline || userAccount?.status !== 'active' || syncingRef.current) return;
-    const ops = await getPendingSyncOpsForUser(uid);
-    if (ops.length === 0) {
-      setOfflineSyncPendingCount(0);
-      return;
-    }
     syncingRef.current = true;
     setIsSyncingOffline(true);
-    const completedKeys: string[] = [];
     try {
-      for (const op of ops) {
-        try {
-          if (op.kind === 'progress') {
-            await saveUserProgressToFirestore(
-              uid,
-              op.payload as Omit<UserProgressPayload, 'updatedAt'>,
-              op.displayName || userAccount.displayName || 'KOTO Learner'
-            );
-          } else if (op.kind === 'srsCard') {
-            await upsertUserSrsCard(uid, op.payload as SrsCardRecord);
-          } else if (op.kind === 'examAttempt') {
-            await saveUserExamAttempt(
-              uid,
-              op.payload as Omit<ExamAttemptRecord, 'createdAt' | 'createdAtMs'>
-            );
-          } else if (op.kind === 'senseiSession') {
-            await upsertUserSenseiSession(
-              uid,
-              op.payload as Omit<SenseiSessionRecord, 'createdAt' | 'updatedAt' | 'updatedAtMs'>,
-              Boolean(op.isNew)
-            );
-          } else if (op.kind === 'deleteSenseiSession') {
-            await deleteUserSenseiSession(uid, op.entityId);
-          } else if (op.kind === 'writingSubmission') {
-            await saveUserWritingSubmission(
-              uid,
-              op.payload as Omit<WritingSubmissionRecord, 'createdAt' | 'createdAtMs'>
-            );
-          } else if (op.kind === 'deleteWritingSubmission') {
-            await deleteUserWritingSubmission(uid, op.entityId);
-          }
-          completedKeys.push(op.key);
-        } catch (err) {
-          console.error('Offline op flush error:', err);
-        }
-      }
-      if (completedKeys.length > 0) {
-        await removePendingSyncKeys(completedKeys);
-        const remaining = await getPendingSyncOpsForUser(uid);
-        setOfflineSyncPendingCount(remaining.length);
-        showToast(
-          uiLocale === 'vi'
-            ? `Đã đồng bộ ${completedKeys.length} thay đổi offline lên Firestore!`
-            : `Synced ${completedKeys.length} offline study updates to Firestore!`
+      const ops = await getPendingSyncOpsForUser(uid);
+      const fallbackDisplayName =
+        userAccount.displayName || firebaseUser.displayName || 'KOTO Learner';
+
+      if (ops.length > 0) {
+        const { completedKeys, mergedProgress } = await batchSyncPendingOpsToFirestore(
+          uid,
+          ops,
+          fallbackDisplayName
         );
+        if (mergedProgress) {
+          applyProgressState(mergedProgress, { fromRemote: true });
+        }
+        if (completedKeys.length > 0) {
+          await removePendingSyncKeys(completedKeys);
+          const remaining = await getPendingSyncOpsForUser(uid);
+          setOfflineSyncPendingCount(remaining.length);
+          setLastCloudSyncAtMs(Date.now());
+          showToast(
+            uiLocale === 'vi'
+              ? `Đã gộp & đồng bộ ${completedKeys.length} thay đổi offline lên Firestore!`
+              : `Merged & synced ${completedKeys.length} offline updates to Firestore!`
+          );
+        }
+      } else {
+        setOfflineSyncPendingCount(0);
       }
+
+      await pullAndMergeSubcollections(uid, true);
     } finally {
       syncingRef.current = false;
       setIsSyncingOffline(false);
     }
-  }, [firebaseUser?.uid, isOnline, showToast, uiLocale, userAccount?.displayName, userAccount?.status]);
+  }, [
+    firebaseUser?.uid,
+    firebaseUser?.displayName,
+    isOnline,
+    userAccount?.displayName,
+    userAccount?.status,
+    applyProgressState,
+    pullAndMergeSubcollections,
+    showToast,
+    uiLocale,
+  ]);
 
   // Auto-precache all available Minna lessons (N5 + N4 Unit 6) into IndexedDB and count cached lessons
   useEffect(() => {
@@ -1101,6 +1349,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
     }
     setSpeakingText(null);
     setActiveDialogueTurn(null);
+    setAbCompareActive(false);
   }, []);
 
   const playClipBuffer = useCallback(
@@ -1179,7 +1428,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
   );
 
   const speakTurnViaWebSpeech = useCallback(
-    (
+    async (
       turn: KaiwaTurn,
       rate: number,
       sessionId: number,
@@ -1190,8 +1439,11 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         !('speechSynthesis' in window) ||
         speechSessionRef.current !== sessionId
       ) {
-        return Promise.resolve(false);
+        return false;
       }
+
+      await waitForJapaneseVoices(1000);
+      if (speechSessionRef.current !== sessionId) return false;
 
       return new Promise<boolean>((resolve) => {
         try {
@@ -1200,37 +1452,87 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
           // Ignore cancel error
         }
 
-        const voices = window.speechSynthesis.getVoices();
-        const jaVoices = voices.filter((v) => v.lang.toLowerCase().startsWith('ja'));
-        const voiceA = jaVoices[0] ?? null;
-        const voiceB = jaVoices.length > 1 ? jaVoices[1] : voiceA;
+        const { voice: chosenVoice, pitch } = pickBestJapaneseVoiceForTurn(
+          turn.role,
+          totalTurns,
+          preferredVoice,
+          webSpeechVoiceUri
+        );
+
+        let settled = false;
+        let keepAliveTimer: number | null = null;
+        let safetyTimer: number | null = null;
+
+        const finish = (ok: boolean) => {
+          if (settled) return;
+          settled = true;
+          if (keepAliveTimer !== null) {
+            window.clearInterval(keepAliveTimer);
+            keepAliveTimer = null;
+          }
+          if (safetyTimer !== null) {
+            window.clearTimeout(safetyTimer);
+            safetyTimer = null;
+          }
+          resolve(ok);
+        };
 
         try {
           const utterance = new SpeechSynthesisUtterance(turn.text);
           utterance.lang = 'ja-JP';
           utterance.rate = rate;
-          utterance.pitch = turn.role === 'B' ? 1.15 : totalTurns > 1 ? 0.9 : 1.0;
-          const chosenVoice = turn.role === 'B' ? voiceB : voiceA;
+          utterance.pitch = pitch;
           if (chosenVoice) utterance.voice = chosenVoice;
 
-          utterance.onend = () => resolve(speechSessionRef.current === sessionId);
-          utterance.onerror = () => resolve(false);
+          utterance.onend = () => finish(speechSessionRef.current === sessionId);
+          utterance.onerror = () => finish(false);
+
+          // Chrome desktop workaround for utterances > 12s pausing silently
+          keepAliveTimer = window.setInterval(() => {
+            if (speechSessionRef.current !== sessionId) {
+              finish(false);
+              return;
+            }
+            try {
+              if (window.speechSynthesis.speaking && !window.speechSynthesis.paused) {
+                window.speechSynthesis.pause();
+                window.speechSynthesis.resume();
+              }
+            } catch {
+              // Ignore keep-alive error
+            }
+          }, 10_000);
+
+          const maxWaitMs = Math.max(8000, Math.min(45_000, turn.text.length * 360));
+          safetyTimer = window.setTimeout(() => {
+            finish(speechSessionRef.current === sessionId);
+          }, maxWaitMs);
 
           window.speechSynthesis.speak(utterance);
         } catch {
-          resolve(false);
+          finish(false);
         }
       });
     },
-    []
+    [preferredVoice, webSpeechVoiceUri]
   );
+
+  const waitDuringSession = useCallback((ms: number, sessionId: number): Promise<boolean> => {
+    if (ms <= 0) return Promise.resolve(speechSessionRef.current === sessionId);
+    return new Promise((resolve) => {
+      window.setTimeout(() => {
+        resolve(speechSessionRef.current === sessionId);
+      }, ms);
+    });
+  }, []);
 
   const speakDialogueTurns = useCallback(
     async (
       turns: KaiwaTurn[],
       rate: number,
       labelText: string,
-      sessionId: number
+      sessionId: number,
+      options?: { loop?: boolean; gapMs?: number; explicitAudioUrl?: string }
     ) => {
       if (turns.length === 0) {
         if (speechSessionRef.current === sessionId) {
@@ -1240,60 +1542,118 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         return;
       }
 
-      for (let idx = 0; idx < turns.length; idx += 1) {
-        if (speechSessionRef.current !== sessionId) return;
+      const personaMeta = getVoicePersonaMeta(preferredVoice);
+      const shouldLoop = Boolean(options?.loop);
+      const effectiveGapMs = options?.gapMs ?? shadowingGapMs;
 
-        const turn = turns[idx];
-        setActiveDialogueTurn(turn.index);
-
-        const voice: TtsVoiceName =
-          turn.role === 'B' ? 'Kore' : turns.length > 1 ? 'Puck' : 'Kore';
-
-        const { prefetchJapaneseAudio, resolveJapaneseAudio } = await import(
-          '@/lib/audio-cache'
-        );
-        if (speechSessionRef.current !== sessionId) return;
-
-        // Prefetch the next dialogue turn while this turn resolves/plays
-        const nextTurn = turns[idx + 1];
-        if (nextTurn) {
-          const nextVoice: TtsVoiceName =
-            nextTurn.role === 'B' ? 'Kore' : turns.length > 1 ? 'Puck' : 'Kore';
-          prefetchJapaneseAudio(nextTurn.text, nextVoice);
+      do {
+        if (turns.length === 1 && options?.explicitAudioUrl) {
+          const { resolveJapaneseAudio } = await import('@/lib/audio-cache');
+          if (speechSessionRef.current !== sessionId) return;
+          const explicitClip = await resolveJapaneseAudio({
+            text: turns[0].text,
+            voice: preferredVoice,
+            explicitUrl: options.explicitAudioUrl,
+          });
+          if (speechSessionRef.current !== sessionId) return;
+          if (explicitClip) {
+            const ok = await playClipBuffer(explicitClip, rate, sessionId);
+            if (!ok) {
+              setSpeakingText(null);
+              setActiveDialogueTurn(null);
+              return;
+            }
+            if (effectiveGapMs > 0 && speechSessionRef.current === sessionId) {
+              const alive = await waitDuringSession(effectiveGapMs, sessionId);
+              if (!alive) return;
+            }
+            if (shouldLoop && speechSessionRef.current === sessionId) {
+              const aliveLoop = await waitDuringSession(550, sessionId);
+              if (!aliveLoop) return;
+              continue;
+            }
+            break;
+          }
         }
 
-        const clip = await resolveJapaneseAudio({
-          text: turn.text,
-          voice,
-        });
-        if (speechSessionRef.current !== sessionId) return;
+        for (let idx = 0; idx < turns.length; idx += 1) {
+          if (speechSessionRef.current !== sessionId) return;
 
-        let played = false;
-        if (clip) {
-          played = await playClipBuffer(clip, rate, sessionId);
-        }
-        if (!played && speechSessionRef.current === sessionId) {
-          played = await speakTurnViaWebSpeech(turn, rate, sessionId, turns.length);
+          const turn = turns[idx];
+          setActiveDialogueTurn(turn.index);
+
+          const voice: TtsVoiceName =
+            turn.role === 'B' || turns.length <= 1
+              ? preferredVoice
+              : personaMeta.contrastPair;
+
+          const { prefetchJapaneseAudio, resolveJapaneseAudio } = await import(
+            '@/lib/audio-cache'
+          );
+          if (speechSessionRef.current !== sessionId) return;
+
+          const nextTurn = turns[idx + 1];
+          if (nextTurn) {
+            const nextVoice: TtsVoiceName =
+              nextTurn.role === 'B' || turns.length <= 1
+                ? preferredVoice
+                : personaMeta.contrastPair;
+            prefetchJapaneseAudio(nextTurn.text, nextVoice);
+          }
+
+          const clip = await resolveJapaneseAudio({
+            text: turn.text,
+            voice,
+          });
+          if (speechSessionRef.current !== sessionId) return;
+
+          let played = false;
+          if (clip) {
+            played = await playClipBuffer(clip, rate, sessionId);
+          }
+          if (!played && speechSessionRef.current === sessionId) {
+            played = await speakTurnViaWebSpeech(turn, rate, sessionId, turns.length);
+          }
+
+          if (speechSessionRef.current !== sessionId) return;
+          if (!played) {
+            setSpeakingText(null);
+            setActiveDialogueTurn(null);
+            return;
+          }
+
+          if (effectiveGapMs > 0) {
+            const alive = await waitDuringSession(effectiveGapMs, sessionId);
+            if (!alive) return;
+          }
         }
 
-        if (speechSessionRef.current !== sessionId) return;
-        if (!played) {
-          setSpeakingText(null);
-          setActiveDialogueTurn(null);
-          return;
+        if (shouldLoop && speechSessionRef.current === sessionId) {
+          const aliveLoop = await waitDuringSession(550, sessionId);
+          if (!aliveLoop) return;
         }
-      }
+      } while (shouldLoop && speechSessionRef.current === sessionId);
 
       if (speechSessionRef.current === sessionId) {
         setSpeakingText((curr) => (curr === labelText ? null : curr));
         setActiveDialogueTurn(null);
       }
     },
-    [playClipBuffer, speakTurnViaWebSpeech]
+    [
+      playClipBuffer,
+      speakTurnViaWebSpeech,
+      preferredVoice,
+      shadowingGapMs,
+      waitDuringSession,
+    ]
   );
 
   const speakDialogue = useCallback(
-    (turns: KaiwaTurn[], customRate?: number) => {
+    (
+      turns: KaiwaTurn[],
+      customRate?: number,
+      options?: { loop?: boolean; gapMs?: number }
+    ) => {
       const fullLabel = turns.map((t) => t.text).join(' ');
       setLastAudioText(fullLabel);
       lastAudioUrlRef.current = undefined;
@@ -1310,11 +1670,15 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
       const rate = customRate ?? speechRate;
       const sessionId = ++speechSessionRef.current;
       setSpeakingText(fullLabel);
-      void speakDialogueTurns(turns, rate, fullLabel, sessionId);
+      void speakDialogueTurns(turns, rate, fullLabel, sessionId, {
+        loop: options?.loop ?? abLoopActive,
+        gapMs: options?.gapMs,
+      });
     },
     [
       audioEnabled,
       speechRate,
+      abLoopActive,
       showToast,
       stopSpeaking,
       speakDialogueTurns,
@@ -1324,7 +1688,12 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
   );
 
   const speakJapanese = useCallback(
-    (text: string, customRate?: number, audioUrl?: string) => {
+    (
+      text: string,
+      customRate?: number,
+      audioUrl?: string,
+      options?: { loop?: boolean; gapMs?: number }
+    ) => {
       setLastAudioText(text);
       lastAudioUrlRef.current = audioUrl;
       if (!audioEnabled) {
@@ -1342,29 +1711,90 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
       const sessionId = ++speechSessionRef.current;
       setSpeakingText(text);
 
-      void (async () => {
-        if (audioUrl) {
-          const { resolveJapaneseAudio } = await import('@/lib/audio-cache');
-          if (speechSessionRef.current !== sessionId) return;
-          const explicitClip = await resolveJapaneseAudio({
-            text,
-            voice: 'Kore',
-            explicitUrl: audioUrl,
-          });
-          if (speechSessionRef.current !== sessionId) return;
-          if (explicitClip) {
-            const ok = await playClipBuffer(explicitClip, rate, sessionId);
-            if (ok && speechSessionRef.current === sessionId) {
-              setSpeakingText((curr) => (curr === text ? null : curr));
-              setActiveDialogueTurn(null);
-              return;
-            }
-          }
-          if (speechSessionRef.current !== sessionId) return;
-        }
+      const turns = parseKaiwaDialogue(text);
+      void speakDialogueTurns(turns, rate, text, sessionId, {
+        loop: options?.loop ?? abLoopActive,
+        gapMs: options?.gapMs,
+        explicitAudioUrl: audioUrl,
+      });
+    },
+    [
+      audioEnabled,
+      speechRate,
+      abLoopActive,
+      showToast,
+      stopSpeaking,
+      speakDialogueTurns,
+      unlockAudioContext,
+      uiLocale,
+    ]
+  );
 
-        const turns = parseKaiwaDialogue(text);
-        await speakDialogueTurns(turns, rate, text, sessionId);
+  const playAbComparison = useCallback(
+    (options: {
+      text: string;
+      turns?: KaiwaTurn[];
+      audioUrl?: string;
+      userRecordingUrl: string;
+      customRate?: number;
+    }) => {
+      if (!audioEnabled) {
+        showToast(
+          uiLocale === 'vi'
+            ? 'Âm thanh đang tắt ở thanh công cụ trên.'
+            : 'Audio output is muted in top bar.'
+        );
+        return;
+      }
+      unlockAudioContext();
+      stopSpeaking();
+      const rate = options.customRate ?? speechRate;
+      const sessionId = ++speechSessionRef.current;
+      setAbCompareActive(true);
+      setSpeakingText(options.text);
+
+      void (async () => {
+        const turns =
+          options.turns && options.turns.length > 0
+            ? options.turns
+            : parseKaiwaDialogue(options.text);
+
+        await speakDialogueTurns(turns, rate, options.text, sessionId, {
+          loop: false,
+          gapMs: 0,
+          explicitAudioUrl: options.audioUrl,
+        });
+        if (speechSessionRef.current !== sessionId) return;
+
+        // Re-assert speaking state before playing learner's take after 350ms gap
+        setSpeakingText(options.text);
+        const stillAlive = await waitDuringSession(350, sessionId);
+        if (!stillAlive) return;
+
+        await new Promise<void>((resolve) => {
+          try {
+            const userAudio = new Audio(options.userRecordingUrl);
+            audioRef.current = userAudio;
+            const finish = () => {
+              if (audioRef.current === userAudio) audioRef.current = null;
+              resolve();
+            };
+            userAudio.onended = finish;
+            userAudio.onerror = finish;
+            const p = userAudio.play();
+            if (p && typeof p.catch === 'function') {
+              p.catch(finish);
+            }
+          } catch {
+            resolve();
+          }
+        });
+
+        if (speechSessionRef.current === sessionId) {
+          setSpeakingText(null);
+          setActiveDialogueTurn(null);
+          setAbCompareActive(false);
+        }
       })();
     },
     [
@@ -1373,8 +1803,8 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
       showToast,
       stopSpeaking,
       speakDialogueTurns,
-      playClipBuffer,
       unlockAudioContext,
+      waitDuringSession,
       uiLocale,
     ]
   );
@@ -1419,14 +1849,14 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
   }, [commandOpen, route, lastAudioText, speakJapanese, userAccount?.status]);
 
   const setActiveLessonNumber = useCallback((lessonNumber: number) => {
-    const clamped = Math.max(1, Math.min(74, lessonNumber));
+    const clamped = Math.max(1, Math.min(AVAILABLE_LESSONS_COUNT, lessonNumber));
     setActiveLessonNumberState(clamped);
-    setActiveJlpt(clamped <= 25 ? 'N5' : clamped <= 50 ? 'N4' : 'N3');
+    setActiveJlpt(getLessonMeta(clamped).jlpt);
   }, []);
 
   const openVocab = useCallback(
     (id: string, lessonNumber?: number) => {
-      if (typeof lessonNumber === 'number' && lessonNumber >= 1 && lessonNumber <= 74) {
+      if (typeof lessonNumber === 'number' && lessonNumber >= 1 && lessonNumber <= AVAILABLE_LESSONS_COUNT) {
         setActiveLessonNumber(lessonNumber);
       }
       setSelectedVocabId(id);
@@ -1437,7 +1867,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
 
   const openKanji = useCallback(
     (char: string, lessonNumber?: number) => {
-      if (typeof lessonNumber === 'number' && lessonNumber >= 1 && lessonNumber <= 74) {
+      if (typeof lessonNumber === 'number' && lessonNumber >= 1 && lessonNumber <= AVAILABLE_LESSONS_COUNT) {
         setActiveLessonNumber(lessonNumber);
       }
       setSelectedKanjiChar(char);
@@ -1448,7 +1878,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
 
   const openGrammar = useCallback(
     (id: string, lessonNumber?: number) => {
-      if (typeof lessonNumber === 'number' && lessonNumber >= 1 && lessonNumber <= 74) {
+      if (typeof lessonNumber === 'number' && lessonNumber >= 1 && lessonNumber <= AVAILABLE_LESSONS_COUNT) {
         setActiveLessonNumber(lessonNumber);
       }
       setSelectedGrammarId(id);
@@ -1739,6 +2169,8 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
       n5Pct?: number;
       n4Pct?: number;
       n3Pct?: number;
+      n2Pct?: number;
+      n1Pct?: number;
       suggestedFuriganaMode?: FuriganaMode;
       studyGoal?: StudyGoalTrack;
     }) => {
@@ -1760,6 +2192,8 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         ...(typeof rec.n5Pct === 'number' ? { n5Pct: rec.n5Pct } : {}),
         ...(typeof rec.n4Pct === 'number' ? { n4Pct: rec.n4Pct } : {}),
         ...(typeof rec.n3Pct === 'number' ? { n3Pct: rec.n3Pct } : {}),
+        ...(typeof rec.n2Pct === 'number' ? { n2Pct: rec.n2Pct } : {}),
+        ...(typeof rec.n1Pct === 'number' ? { n1Pct: rec.n1Pct } : {}),
       });
       setPlacementModalOpen(false);
       showToast(
@@ -1808,10 +2242,9 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         savedCard = applyCrossSkillMistakePenalty(existing, now);
         nextCards = [savedCard, ...currentCards.filter((c) => c.id !== existing.id)];
       } else {
-        const lessonNum = Math.max(0, Math.min(74, Math.round(input.lesson ?? 0)));
+        const lessonNum = Math.max(0, Math.min(AVAILABLE_LESSONS_COUNT, Math.round(input.lesson ?? 0)));
         const inferredJlpt: JlptLevel =
-          input.jlpt ??
-          (lessonNum >= 51 ? 'N3' : lessonNum >= 26 ? 'N4' : 'N5');
+          input.jlpt ?? (lessonNum >= 1 ? getLessonMeta(lessonNum).jlpt : 'N5');
         savedCard = {
           id: targetId,
           uid,
@@ -1959,7 +2392,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
           front: v.word,
           reading: v.reading,
           meaning: `${v.meaningEn} · ${v.meaningVi}`,
-          jlpt: (lessonNumber <= 25 ? 'N5' : lessonNumber <= 50 ? 'N4' : 'N3') as JlptLevel,
+          jlpt: getLessonMeta(lessonNumber).jlpt,
           context: v.example.romaji,
           lesson: lessonNumber,
           kind: 'vocab',
@@ -2598,11 +3031,23 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         toggleAudioEnabled: () => setAudioEnabled((v) => !v),
         speechRate,
         setSpeechRate,
+        preferredVoice,
+        setPreferredVoice,
+        webSpeechVoiceUri,
+        setWebSpeechVoiceUri,
+        availableJaVoices,
+        refreshJaVoices,
+        shadowingGapMs,
+        setShadowingGapMs,
+        abLoopActive,
+        setAbLoopActive,
+        abCompareActive,
         speakingText,
         activeDialogueTurn,
         lastAudioText,
         speakJapanese,
         speakDialogue,
+        playAbComparison,
         stopSpeaking,
         geminiKeyActive: Boolean(geminiApiKey),
         geminiKeyMasked: maskGeminiKey(geminiApiKey),
@@ -2663,6 +3108,9 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         offlineCachedCount,
         offlineSyncPendingCount,
         isSyncingOffline,
+        deviceLabel: syncDeviceInfo.deviceLabel,
+        lastCloudSyncAtMs,
+        lastSyncOriginLabel,
         precacheOfflineLessons,
         syncPendingOfflineData,
         resetLocalProgress,

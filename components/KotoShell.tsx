@@ -173,11 +173,21 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
     () => completedLessons.filter((n) => n >= 51 && n <= 74).length,
     [completedLessons]
   );
+  const completedN2Count = useMemo(
+    () => completedLessons.filter((n) => n >= 75 && n <= 90).length,
+    [completedLessons]
+  );
+  const completedN1Count = useMemo(
+    () => completedLessons.filter((n) => n >= 91 && n <= 102).length,
+    [completedLessons]
+  );
   const masteredActiveLevelCount = useMemo(
     () =>
       Object.entries(lessonStats).filter(([k, s]) => {
         const num = Number(k);
         if (!s.mastered) return false;
+        if (activeJlpt === 'N1') return num >= 91 && num <= 102;
+        if (activeJlpt === 'N2') return num >= 75 && num <= 90;
         if (activeJlpt === 'N3') return num >= 51 && num <= 74;
         if (activeJlpt === 'N4') return num >= 26 && num <= 50;
         return num >= 1 && num <= 25;
@@ -187,25 +197,46 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
   const n5Pct = Math.round((completedN5Count / 25) * 100);
   const n4Pct = Math.round((completedN4Count / 25) * 100);
   const n3Pct = Math.round((completedN3Count / 24) * 100);
+  const n2Pct = Math.round((completedN2Count / 16) * 100);
+  const n1Pct = Math.round((completedN1Count / 12) * 100);
   const activeLevelDoneCount =
-    activeJlpt === 'N3'
-      ? completedN3Count
-      : activeJlpt === 'N4'
-        ? completedN4Count
-        : completedN5Count;
-  const activeLevelTotalCount = activeJlpt === 'N3' ? 24 : 25;
+    activeJlpt === 'N1'
+      ? completedN1Count
+      : activeJlpt === 'N2'
+        ? completedN2Count
+        : activeJlpt === 'N3'
+          ? completedN3Count
+          : activeJlpt === 'N4'
+            ? completedN4Count
+            : completedN5Count;
+  const activeLevelTotalCount =
+    activeJlpt === 'N1'
+      ? 12
+      : activeJlpt === 'N2'
+        ? 16
+        : activeJlpt === 'N3'
+          ? 24
+          : 25;
   const activeMasteryPct =
-    activeJlpt === 'N3' ? n3Pct : activeJlpt === 'N4' ? n4Pct : activeJlpt === 'N5' ? n5Pct : 0;
+    activeJlpt === 'N1'
+      ? n1Pct
+      : activeJlpt === 'N2'
+        ? n2Pct
+        : activeJlpt === 'N3'
+          ? n3Pct
+          : activeJlpt === 'N4'
+            ? n4Pct
+            : n5Pct;
 
   const jlptLevels = useMemo(
     () => [
       { level: 'N5' as JlptLevel, label: 'JLPT N5', desc: `${uiLocale === 'vi' ? 'Cơ bản' : 'Foundation'} · ${n5Pct}%` },
       { level: 'N4' as JlptLevel, label: 'JLPT N4', desc: `${uiLocale === 'vi' ? 'Sơ trung' : 'Elementary'} · ${n4Pct}%` },
       { level: 'N3' as JlptLevel, label: 'JLPT N3', desc: `${uiLocale === 'vi' ? 'Trung cấp' : 'Intermediate'} · ${n3Pct}%` },
-      { level: 'N2' as JlptLevel, label: 'JLPT N2', desc: uiLocale === 'vi' ? 'Trung cao' : 'Advanced' },
-      { level: 'N1' as JlptLevel, label: 'JLPT N1', desc: uiLocale === 'vi' ? 'Thượng cấp' : 'Mastery' },
+      { level: 'N2' as JlptLevel, label: 'JLPT N2', desc: `${uiLocale === 'vi' ? 'Trung cao' : 'Advanced'} · ${n2Pct}%` },
+      { level: 'N1' as JlptLevel, label: 'JLPT N1', desc: `${uiLocale === 'vi' ? 'Thượng cấp' : 'Mastery'} · ${n1Pct}%` },
     ],
-    [n5Pct, n4Pct, n3Pct, uiLocale]
+    [n5Pct, n4Pct, n3Pct, n2Pct, n1Pct, uiLocale]
   );
 
   const completedMinutes = useMemo(() => {
@@ -711,8 +742,8 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={t(
-                  'Tìm từ vựng, Kanji, ngữ pháp N5 + N4 (Tiếng Nhật, romaji, Việt, Anh, L01–L50)...',
-                  'Search N5 + N4 vocab, kanji, grammar (JP, romaji, EN, VI, L01–L50)...'
+                  'Tìm từ vựng, Kanji, ngữ pháp N5–N1 (Tiếng Nhật, romaji, Việt, Anh, L01–L102)...',
+                  'Search N5–N1 vocab, kanji, grammar (JP, romaji, EN, VI, L01–L102)...'
                 )}
                 className="w-full text-sm bg-transparent outline-none text-on-surface placeholder:text-outline"
               />
@@ -751,7 +782,7 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
                 ))}
               </div>
               <span className="text-[10px] font-mono text-outline">
-                {t('Kho chỉ mục Minna N5 + N4 + N3 · Bài 01–74', 'Minna N5 + N4 + N3 Full Index · L01–74')}
+                {t('Kho chỉ mục trọn bộ N5–N1 · Bài 01–102', 'Full N5–N1 Corpus Index · L01–102')}
               </span>
             </div>
 
@@ -761,16 +792,16 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
                   <Loader2 className="w-4 h-4 animate-spin text-primary" />
                   <span>
                     {t(
-                      'Đang lập chỉ mục trọn bộ 74 bài Minna (N5 L01–25, N4 L26–50 & N3 L51–74)...',
-                      'Indexing all 74 Minna lessons (N5 L01–25, N4 L26–50 & N3 L51–74)...'
+                      'Đang lập chỉ mục trọn bộ 102 bài (N5 L01–25, N4 L26–50, N3 L51–74, N2 L75–90 & N1 L91–102)...',
+                      'Indexing all 102 lessons (N5 L01–25, N4 L26–50, N3 L51–74, N2 L75–90 & N1 L91–102)...'
                     )}
                   </span>
                 </div>
               ) : searchResults.length === 0 ? (
                 <div className="py-8 text-center text-xs text-outline">
                   {t(
-                    `Không tìm thấy kết quả trong kho N5–N3 cho「${searchQuery}」. Hãy thử tiếng Nhật, romaji, tiếng Việt hoặc tiếng Anh.`,
-                    `No matches in the N5–N3 corpus for「${searchQuery}」. Try Japanese, romaji, English, or Vietnamese.`
+                    `Không tìm thấy kết quả trong kho N5–N1 cho「${searchQuery}」. Hãy thử tiếng Nhật, romaji, tiếng Việt hoặc tiếng Anh.`,
+                    `No matches in the N5–N1 corpus for「${searchQuery}」. Try Japanese, romaji, English, or Vietnamese.`
                   )}
                 </div>
               ) : (
@@ -810,9 +841,13 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
                         </span>
                         <span
                           className={`text-[9px] font-mono font-bold px-1 py-0.5 rounded-xs shrink-0 ${
-                            entry.jlpt === 'N4'
-                              ? 'bg-secondary-fixed text-secondary'
-                              : 'bg-surface-container text-outline'
+                            entry.jlpt === 'N1' || entry.jlpt === 'N2'
+                              ? 'bg-primary-fixed text-primary'
+                              : entry.jlpt === 'N3'
+                                ? 'bg-tertiary-fixed text-tertiary'
+                                : entry.jlpt === 'N4'
+                                  ? 'bg-secondary-fixed text-secondary'
+                                  : 'bg-surface-container text-outline'
                           }`}
                         >
                           {entry.jlpt}

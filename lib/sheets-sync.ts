@@ -7,7 +7,7 @@ import {
   UserRole,
 } from '@/lib/koto-db-types';
 import { isSrsCardMastered } from '@/lib/koto-srs';
-import { MINNA_LESSONS_META } from '@/lib/minna-index';
+import { AVAILABLE_LESSONS_COUNT, MINNA_LESSONS_META } from '@/lib/minna-index';
 import { getActiveCurriculumOverrides } from '@/lib/minna/loader';
 import { loadAllN5Lessons, loadBaseN5Lessons } from '@/lib/minna/n5-engine';
 
@@ -993,7 +993,7 @@ export async function pullCurriculumFromGoogleSheets(
         const id = String(row[idIdx] ?? '').trim();
         const lesson = Number(row[lessonIdx]);
         const word = String(row[wordIdx] ?? '').trim();
-        if (!id || !word || !Number.isFinite(lesson) || lesson < 1 || lesson > 74) continue;
+        if (!id || !word || !Number.isFinite(lesson) || lesson < 1 || lesson > AVAILABLE_LESSONS_COUNT) continue;
 
         const candidate: CustomVocabOverride = {
           id,
@@ -1053,7 +1053,7 @@ export async function pullCurriculumFromGoogleSheets(
         const lesson = Number(row[lessonIdx]);
         const prompt = String(row[promptIdx] ?? '').trim();
         const options = parseOptionsCell(String(row[optIdx] ?? ''));
-        if (!id || !prompt || options.length < 2 || !Number.isFinite(lesson) || lesson < 1 || lesson > 74) {
+        if (!id || !prompt || options.length < 2 || !Number.isFinite(lesson) || lesson < 1 || lesson > AVAILABLE_LESSONS_COUNT) {
           continue;
         }
         const rawCorrect = corrIdx !== -1 ? Number(row[corrIdx]) : 0;

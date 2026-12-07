@@ -4,7 +4,7 @@ export type MinnaLessonStatus = 'available' | 'coming-soon';
 
 export interface MinnaUnitMeta {
   unitNumber: number;
-  jlpt: 'N5' | 'N4' | 'N3';
+  jlpt: JlptLevel;
   titleJp: string;
   titleEn: string;
   titleVi: string;
@@ -14,7 +14,7 @@ export interface MinnaUnitMeta {
 
 export interface MinnaLessonMeta {
   lessonNumber: number;
-  jlpt: 'N5' | 'N4' | 'N3';
+  jlpt: JlptLevel;
   unitNumber: number;
   titleJp: string;
   titleEn: string;
@@ -35,6 +35,8 @@ export interface MinnaVocabEntry {
   meaningVi: string;
   pitchType: string;
   pitchMarker: string;
+  register?: string;
+  nuanceNote?: string;
   audioUrl?: string;
   example: {
     segments: RubySegment[];
@@ -52,6 +54,7 @@ export interface MinnaGrammarEntry {
   patternFormula: string;
   summaryEn: string;
   summaryVi: string;
+  register?: string;
   ruleAlpha: {
     tag: string;
     jpLabel: string;
