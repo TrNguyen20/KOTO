@@ -55,6 +55,7 @@ import { postSenseiApi } from '@/lib/sensei-client';
 import { PWAInstallCard } from '@/components/PwaManager';
 import { getReadingQuestions } from '@/lib/minna/reading-questions';
 import { MinnaReadingQuestion } from '@/lib/minna-types';
+import { BOOTSTRAP_ADMIN_EMAIL } from '@/lib/koto-db-types';
 
 /* ============================================================================
  * 1. SRS Review Center View
@@ -2651,6 +2652,7 @@ export function SettingsView() {
     activeJlpt,
     setActiveJlpt,
     resetLocalProgress,
+    deleteMyAccount,
     showToast,
     uiLocale,
     setUiLocale,
@@ -2665,6 +2667,10 @@ export function SettingsView() {
   } = useKoto();
   const { pack: activeLessonPack } = useMinnaLesson(activeLessonNumber);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [confirmDeleteStep, setConfirmDeleteStep] = useState(false);
+  const [deleteConfirmInput, setDeleteConfirmInput] = useState('');
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [apiKeyInput, setApiKeyInput] = useState('');
   const [showApiKey, setShowApiKey] = useState(false);
   const [apiKeyError, setApiKeyError] = useState<string | null>(null);
@@ -3445,6 +3451,104 @@ export function SettingsView() {
               >
                 {t('Hủy', 'Cancel')}
               </button>
+            </div>
+          )}
+        </div>
+
+        {/* Permanent Self-Delete Account */}
+        <div className="p-4 rounded-md bg-surface-container-low border border-error/35 space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <div className="text-xs font-semibold text-error">
+                {t('Xóa vĩnh viễn tài khoản KOTO', 'Delete Account Permanently')}
+              </div>
+              <div className="text-xs text-outline mt-0.5">
+                {userEmail.toLowerCase() === BOOTSTRAP_ADMIN_EMAIL.toLowerCase()
+                  ? t(
+                      'Tài khoản Quản trị gốc (Bootstrap Admin) được bảo vệ khỏi tự xóa.',
+                      'The root Bootstrap Admin account is protected from self-deletion.'
+                    )
+                  : t(
+                      'Xóa toàn bộ hồ sơ Firestore, subcollections, dữ liệu offline và tài khoản Firebase Auth. Không thể hoàn tác.',
+                      'Permanently removes your Firestore profile, subcollections, offline cache, and Firebase Auth account. This cannot be undone.'
+                    )}
+              </div>
+            </div>
+
+            {userEmail.toLowerCase() !== BOOTSTRAP_ADMIN_EMAIL.toLowerCase() &&
+              !confirmDeleteStep && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDeleteError(null);
+                    setDeleteConfirmInput('');
+                    setConfirmDeleteStep(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm border border-error/50 text-error text-xs font-semibold hover:bg-error-container/30 cursor-pointer shrink-0"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>{t('Xóa tài khoản', 'Delete Account')}</span>
+                </button>
+              )}
+          </div>
+
+          {confirmDeleteStep && (
+            <div className="pt-3 border-t border-error/20 space-y-2.5">
+              <div className="text-[11px] font-mono text-on-surface-variant">
+                {t(
+                  'Nhập chính xác chữ DELETE để xác nhận xóa vĩnh viễn:',
+                  'Type DELETE in uppercase to confirm permanent account removal:'
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="text"
+                  value={deleteConfirmInput}
+                  onChange={(e) => setDeleteConfirmInput(e.target.value)}
+                  placeholder="DELETE"
+                  autoComplete="off"
+                  spellCheck={false}
+                  className="w-40 px-3 py-1.5 rounded-sm bg-surface-container-lowest border border-error/40 font-mono text-xs text-on-surface outline-none focus:border-error"
+                />
+                <button
+                  type="button"
+                  disabled={deleteConfirmInput.trim() !== 'DELETE' || deletingAccount}
+                  onClick={async () => {
+                    setDeletingAccount(true);
+                    setDeleteError(null);
+                    try {
+                      await deleteMyAccount();
+                    } catch (err) {
+                      setDeleteError(
+                        err instanceof Error
+                          ? err.message
+                          : t('Không thể xóa tài khoản.', 'Unable to delete account.')
+                      );
+                    } finally {
+                      setDeletingAccount(false);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm bg-error text-on-error text-xs font-semibold cursor-pointer disabled:opacity-45"
+                >
+                  {deletingAccount && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>{t('Xóa vĩnh viễn ngay', 'Delete Forever')}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={deletingAccount}
+                  onClick={() => {
+                    setConfirmDeleteStep(false);
+                    setDeleteConfirmInput('');
+                    setDeleteError(null);
+                  }}
+                  className="px-3 py-1.5 rounded-sm bg-surface-container-lowest border border-on-surface/10 text-xs font-semibold text-on-surface cursor-pointer"
+                >
+                  {t('Hủy', 'Cancel')}
+                </button>
+              </div>
+              {deleteError && (
+                <div className="text-[11px] text-error font-mono">{deleteError}</div>
+              )}
             </div>
           )}
         </div>

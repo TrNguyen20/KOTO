@@ -583,14 +583,19 @@
     },
     "CurriculumOverrides": {
       "title": "CurriculumOverrides",
-      "description": "Teacher-pulled custom N5 vocabulary and drill exercises from Google Sheets merged into lessons for all active learners.",
+      "description": "Teacher-pulled custom N5–N1 vocabulary and drill exercises from Google Sheets partitioned by level (n5_custom..n1_custom, max 500 items each) and merged into lessons for active learners.",
       "type": "object",
       "properties": {
         "id": {
           "type": "string",
+          "enum": ["n5_custom", "n4_custom", "n3_custom", "n2_custom", "n1_custom"],
           "minLength": 1,
           "maxLength": 64,
           "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "jlpt": {
+          "type": "string",
+          "enum": ["N5", "N4", "N3", "N2", "N1"]
         },
         "customVocab": {
           "type": "array"

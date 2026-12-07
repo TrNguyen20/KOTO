@@ -20,6 +20,7 @@ import { MinnaVocabEntry } from '@/lib/minna-types';
 import { KaiwaTurn, parseKaiwaDialogue } from '@/lib/pitch-accent';
 import type { AudioClipData } from '@/lib/audio-cache';
 import {
+  deleteCurrentAuthUser,
   getAccessToken,
   googleSignIn,
   initAuth,
@@ -28,6 +29,7 @@ import {
 import {
   batchSyncPendingOpsToFirestore,
   clearUserSubcollectionsForReset,
+  deleteUserAccountData,
   deleteUserSenseiSession,
   deleteUserWritingSubmission,
   ensureUserProvisioned,
@@ -82,6 +84,7 @@ import {
   enqueuePendingSync,
   getAllCachedLessonNumbersFromIdb,
   getCurriculumOverridesFromIdb,
+  getCurriculumOverridesFromIdbWithMeta,
   getLearnerSnapshotFromIdb,
   getPendingSyncOpsForUser,
   removePendingSyncKeys,
@@ -157,6 +160,7 @@ interface KotoContextValue {
   signInWithGoogle: (forceConsent?: boolean) => Promise<void>;
   signOut: () => Promise<void>;
   refreshAccountStatus: () => Promise<void>;
+  deleteMyAccount: () => Promise<void>;
 
   // Navigation & Curriculum
   route: KotoRoute;
@@ -487,6 +491,8 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
   const suppressNextCloudSaveRef = useRef(false);
   const lastLocalMutationAtMsRef = useRef(0);
   const lastSubcollectionPullAtMsRef = useRef(0);
+  const lastSavedProgressSigRef = useRef<string>('');
+  const lastSyncedAccountMetaRef = useRef<string>('');
   const currentProgressRef = useRef<Omit<UserProgressPayload, 'updatedAt'> | null>(null);
   const broadcastChannelRef = useRef<BroadcastChannel | null>(null);
   const srsCardsRef = useRef<SrsCardRecord[]>([]);
@@ -692,20 +698,62 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
     async (user: User, accessToken: string | null) => {
       setAuthError(null);
       try {
+        // 1. Always inspect users/{uid} FIRST so pending/suspended accounts execute zero subcollection or override reads
+        const { account, privateProfile, progress } = await ensureUserProvisioned(user);
+
+        if (account.status !== 'active') {
+          if (account.status === 'suspended' && typeof window !== 'undefined') {
+            try {
+              window.localStorage.removeItem(`koto_state_v2_${user.uid}`);
+            } catch {
+              // Ignore
+            }
+            await clearLearnerOfflineData(user.uid);
+            setOfflineSyncPendingCount(0);
+          }
+
+          setFirebaseUser(user);
+          setUserAccount(account);
+          setUserEmail(privateProfile.email);
+          setUserPhotoUrl(privateProfile.photoURL);
+          setHasOAuthToken(Boolean(accessToken || getAccessToken()));
+          setSrsCards([]);
+          setExamAttempts([]);
+          setSenseiSessions([]);
+          setWritingSubmissions([]);
+          applyProgressState(createZeroProgressPayload(user.uid, getIsoWeekKey()), {
+            fromRemote: true,
+          });
+          applyOverrides(null);
+          hydratedUidRef.current = user.uid;
+          lastSavedProgressSigRef.current = '';
+          lastSyncedAccountMetaRef.current = '';
+          return;
+        }
+
+        // 2. Active user: check 30-minute IDB TTL cache for curriculumOverrides before querying Firestore
+        const OVERRIDES_TTL_MS = 30 * 60 * 1000;
+        const cachedOverridesMeta = await getCurriculumOverridesFromIdbWithMeta().catch(
+          () => null
+        );
+        const overridesFresh =
+          Boolean(cachedOverridesMeta) &&
+          Date.now() - (cachedOverridesMeta?.savedAt ?? 0) < OVERRIDES_TTL_MS;
+
         const [
-          { account, privateProfile, progress },
           fetchedCards,
           fetchedAttempts,
           fetchedSessions,
           fetchedWritings,
           fetchedOverrides,
         ] = await Promise.all([
-          ensureUserProvisioned(user),
           fetchUserSrsCards(user.uid),
           fetchUserExamAttempts(user.uid),
           fetchUserSenseiSessions(user.uid),
           fetchUserWritingSubmissions(user.uid).catch(() => []),
-          fetchCurriculumOverrides().catch(() => null),
+          overridesFresh
+            ? Promise.resolve(cachedOverridesMeta?.value ?? null)
+            : fetchCurriculumOverrides().catch(() => null),
         ]);
 
         let finalSrsCards = fetchedCards;
@@ -747,16 +795,20 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         setSenseiSessions(effectiveSessions);
         setWritingSubmissions(effectiveWritings);
         applyProgressState(effectiveProgress, { fromRemote: true });
+        lastSyncedAccountMetaRef.current = `${account.displayName || user.displayName || 'KOTO Learner'}|${effectiveProgress.activeLessonNumber}|${effectiveProgress.completedLessons.length}`;
         hydratedUidRef.current = user.uid;
         lastSubcollectionPullAtMsRef.current = Date.now();
         setLastCloudSyncAtMs(Date.now());
 
         if (fetchedOverrides) {
           applyOverrides(fetchedOverrides);
-          await saveCurriculumOverridesToIdb(fetchedOverrides);
+          if (!overridesFresh) {
+            await saveCurriculumOverridesToIdb(fetchedOverrides);
+          }
         } else {
-          const cachedOverrides = await getCurriculumOverridesFromIdb();
-          applyOverrides(cachedOverrides);
+          const fallbackOverrides =
+            cachedOverridesMeta?.value ?? (await getCurriculumOverridesFromIdb());
+          applyOverrides(fallbackOverrides);
         }
 
         await saveLearnerSnapshotToIdb({
@@ -770,8 +822,23 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         });
         setOfflineSyncPendingCount(pendingOps.length);
       } catch (err) {
-        const offlineSnap = await getLearnerSnapshotFromIdb(user.uid);
-        const offlineOverrides = await getCurriculumOverridesFromIdb();
+        const errMsg = err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase();
+        const isPermissionOrAuthError =
+          errMsg.includes('permission-denied') ||
+          errMsg.includes('missing or insufficient permissions') ||
+          errMsg.includes('unauthenticated');
+        const isNetworkOffline =
+          (typeof navigator !== 'undefined' && !navigator.onLine) ||
+          errMsg.includes('client is offline') ||
+          errMsg.includes('unavailable') ||
+          errMsg.includes('network');
+
+        const offlineSnap =
+          !isPermissionOrAuthError && isNetworkOffline
+            ? await getLearnerSnapshotFromIdb(user.uid)
+            : null;
+        const offlineOverrides = offlineSnap ? await getCurriculumOverridesFromIdb() : null;
+
         if (offlineSnap) {
           setFirebaseUser(user);
           setUserAccount({
@@ -797,7 +864,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
           console.error('Failed to provision/hydrate user:', err);
           setAuthError(
             err instanceof Error
-              ? 'Không thể đồng bộ tài khoản học viên KOTO với Firestore. Vui lòng kiểm tra kết nối và thử lại. / Unable to sync your KOTO learner account with Firestore.'
+              ? 'Không thể đồng bộ tài khoản học viên KOTO với Firestore. Vui lòng kiểm tra kết nối hoặc quyền truy cập rồi thử lại. / Unable to sync your KOTO learner account with Firestore.'
               : 'Đồng bộ xác thực thất bại. / Authentication sync failed.'
           );
         }
@@ -881,7 +948,11 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
     try {
       const fresh = await refreshUserAccount(firebaseUser.uid);
       if (fresh) {
-        setUserAccount(fresh);
+        if (fresh.status === 'active' && userAccount?.status !== 'active') {
+          await hydrateFromUser(firebaseUser, getAccessToken());
+        } else {
+          setUserAccount(fresh);
+        }
         showToast(
           uiLocale === 'vi'
             ? `Trạng thái tài khoản: ${fresh.status.toUpperCase()}`
@@ -899,7 +970,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setAuthLoading(false);
     }
-  }, [firebaseUser, showToast, uiLocale]);
+  }, [firebaseUser, userAccount, hydrateFromUser, showToast, uiLocale]);
 
   const srsMasteredCount = srsCards.filter(isSrsCardMastered).length;
 
@@ -907,7 +978,8 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
     async (uid: string, force = false) => {
       if (!uid || !isOnline || userAccount?.status !== 'active') return;
       const now = Date.now();
-      if (!force && now - lastSubcollectionPullAtMsRef.current < 45_000) return;
+      // Free-tier quota optimization: 10-minute cooldown on passive focus/visible refreshes
+      if (!force && now - lastSubcollectionPullAtMsRef.current < 600_000) return;
       lastSubcollectionPullAtMsRef.current = now;
 
       try {
@@ -1066,6 +1138,13 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
 
     currentProgressRef.current = payload;
 
+    const progressSig = JSON.stringify({
+      ...payload,
+      progressUpdatedAtMs: 0,
+      lastSyncedDeviceId: '',
+      lastSyncedDeviceLabel: '',
+    });
+
     if (typeof window !== 'undefined') {
       try {
         window.localStorage.setItem(`koto_state_v2_${uid}`, JSON.stringify(payload));
@@ -1084,6 +1163,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
     }
 
     if (isFromRemote) {
+      lastSavedProgressSigRef.current = progressSig;
       return;
     }
 
@@ -1098,8 +1178,11 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
     }
 
     if (userAccount?.status !== 'active') return;
+    if (progressSig === lastSavedProgressSigRef.current) return;
 
     const displayName = userAccount.displayName || firebaseUser.displayName || 'KOTO Learner';
+    const accountMetaSig = `${displayName}|${payload.activeLessonNumber}|${payload.completedLessons.length}`;
+    const skipUserSummaryUpdate = accountMetaSig === lastSyncedAccountMetaRef.current;
 
     if (!isOnline) {
       void enqueuePendingSync({
@@ -1118,8 +1201,10 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
 
     saveTimerRef.current = setTimeout(() => {
       setIsSavingCloud(true);
-      void saveUserProgressToFirestore(uid, payload, displayName)
+      void saveUserProgressToFirestore(uid, payload, displayName, skipUserSummaryUpdate)
         .then(() => {
+          lastSavedProgressSigRef.current = progressSig;
+          lastSyncedAccountMetaRef.current = accountMetaSig;
           setLastCloudSyncAtMs(Date.now());
           setLastSyncOriginLabel(syncDeviceInfo.deviceLabel);
         })
@@ -1136,7 +1221,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         .finally(() => {
           setIsSavingCloud(false);
         });
-    }, 800);
+    }, 1800);
 
     return () => {
       if (saveTimerRef.current) {
@@ -2957,6 +3042,50 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
     );
   }, [firebaseUser, userAccount, isOnline, applyProgressState, showToast, uiLocale]);
 
+  const deleteMyAccount = useCallback(async () => {
+    const currentUser = firebaseUser;
+    if (!currentUser) return;
+    const uid = currentUser.uid;
+    const currentLocale = uiLocale;
+    if (saveTimerRef.current) {
+      clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    hydratedUidRef.current = null;
+    lastSavedProgressSigRef.current = '';
+    lastSyncedAccountMetaRef.current = '';
+
+    await deleteUserAccountData(uid);
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.removeItem(`koto_state_v2_${uid}`);
+      } catch {
+        // Ignore
+      }
+      await clearLearnerOfflineData(uid);
+    }
+    await deleteCurrentAuthUser();
+
+    setFirebaseUser(null);
+    setUserAccount(null);
+    setUserEmail('');
+    setUserPhotoUrl('');
+    setHasOAuthToken(false);
+    setSrsCards([]);
+    setExamAttempts([]);
+    setSenseiSessions([]);
+    setWritingSubmissions([]);
+    setOfflineSyncPendingCount(0);
+    applyOverrides(null);
+    setRoute('dashboard');
+    applyProgressState(createZeroProgressPayload('', getIsoWeekKey()), { fromRemote: true });
+    showToast(
+      currentLocale === 'vi'
+        ? 'Đã xóa vĩnh viễn tài khoản và toàn bộ dữ liệu học tập.'
+        : 'Permanently deleted your account and all study data.'
+    );
+  }, [firebaseUser, uiLocale, applyOverrides, applyProgressState, showToast]);
+
   const dueSrsCards = srsCards
     .filter((c) => c.dueAt <= srsNowMs)
     .sort((a, b) => a.dueAt - b.dueAt);
@@ -3000,6 +3129,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         signInWithGoogle,
         signOut,
         refreshAccountStatus,
+        deleteMyAccount,
         route,
         setRoute,
         activeJlpt,

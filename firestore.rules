@@ -49,6 +49,23 @@ service cloud.firestore {
       );
     }
 
+    function isActiveSignedIn() {
+      return isSignedIn() && (
+        isBootstrapAdmin() || (
+          exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'active'
+        )
+      );
+    }
+
+    function isValidOverrideDocId(docId) {
+      return docId in ['n5_custom', 'n4_custom', 'n3_custom', 'n2_custom', 'n1_custom'];
+    }
+
+    function isValidWeeklyDay(val) {
+      return val is number && val >= 0 && val <= 1440;
+    }
+
     function isValidUserAccount(data, userId) {
       return data.keys().hasAll([
         'uid',
@@ -150,16 +167,24 @@ service cloud.firestore {
       data.activeLessonNumber is number && data.activeLessonNumber >= 1 && data.activeLessonNumber <= 102 &&
       data.completedLessons is list && data.completedLessons.size() <= 102 &&
       (data.completedLessons.size() == 0 || data.completedLessons[0] is number) &&
-      data.srsQueue is list && data.srsQueue.size() <= 500 &&
+      data.srsQueue is list && data.srsQueue.size() <= 50 &&
+      (data.srsQueue.size() == 0 || data.srsQueue[0] is map) &&
       data.srsReviewedCount is number && data.srsReviewedCount >= 0 && data.srsReviewedCount <= 100000 &&
       data.srsMasteredCount is number && data.srsMasteredCount >= 0 && data.srsMasteredCount <= 100000 &&
       data.studyTasks is list && data.studyTasks.size() <= 20 &&
+      (data.studyTasks.size() == 0 || data.studyTasks[0] is map) &&
       data.bookmarkedKanji is list && data.bookmarkedKanji.size() <= 500 &&
       (data.bookmarkedKanji.size() == 0 || data.bookmarkedKanji[0] is string) &&
-      data.lessonDraft is map &&
+      data.lessonDraft is map && data.lessonDraft.keys().size() <= 120 &&
       (!('lessonStats' in data) || (data.lessonStats is map && data.lessonStats.keys().size() <= 103)) &&
       data.weeklyMinutes is list && data.weeklyMinutes.size() == 7 &&
-      data.weeklyMinutes[0] is number &&
+      isValidWeeklyDay(data.weeklyMinutes[0]) &&
+      isValidWeeklyDay(data.weeklyMinutes[1]) &&
+      isValidWeeklyDay(data.weeklyMinutes[2]) &&
+      isValidWeeklyDay(data.weeklyMinutes[3]) &&
+      isValidWeeklyDay(data.weeklyMinutes[4]) &&
+      isValidWeeklyDay(data.weeklyMinutes[5]) &&
+      isValidWeeklyDay(data.weeklyMinutes[6]) &&
       (!('weeklyWeekKey' in data) || (data.weeklyWeekKey is string && data.weeklyWeekKey.size() <= 16)) &&
       data.streakDays is number && data.streakDays >= 0 && data.streakDays <= 36500 &&
       data.lastStudyDate is string && data.lastStudyDate.size() <= 32 &&
@@ -445,16 +470,18 @@ service cloud.firestore {
       ]) &&
       data.keys().hasOnly([
         'id',
+        'jlpt',
         'customVocab',
         'customDrills',
         'updatedByUid',
         'updatedAt'
       ]) &&
       data.id == docId &&
-      docId == 'n5_custom' &&
-      data.customVocab is list && data.customVocab.size() <= 300 &&
+      isValidOverrideDocId(docId) &&
+      (!('jlpt' in data) || data.jlpt in ['N5', 'N4', 'N3', 'N2', 'N1']) &&
+      data.customVocab is list && data.customVocab.size() <= 500 &&
       (data.customVocab.size() == 0 || data.customVocab[0] is map) &&
-      data.customDrills is list && data.customDrills.size() <= 300 &&
+      data.customDrills is list && data.customDrills.size() <= 500 &&
       (data.customDrills.size() == 0 || data.customDrills[0] is map) &&
       data.updatedByUid is string && data.updatedByUid.size() >= 1 && data.updatedByUid.size() <= 128 &&
       data.updatedAt is timestamp;
@@ -507,6 +534,7 @@ service cloud.firestore {
           ) ||
           (
             isOwner(userId) &&
+            existing().status == 'pending' &&
             incoming().role == existing().role &&
             incoming().status == existing().status &&
             incoming().diff(existing()).affectedKeys().hasOnly([
@@ -516,11 +544,16 @@ service cloud.firestore {
             ])
           )
         );
+
+      allow delete: if isValidId(userId) && (
+        (isOwner(userId) && !isBootstrapAdmin()) ||
+        (isAdmin() && existing().uid != request.auth.uid)
+      );
     }
 
     match /users/{userId}/private/{docId} {
-      allow get: if isValidId(userId) && isValidId(docId) && (isOwner(userId) || isAdmin());
-      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow get: if isValidId(userId) && isValidId(docId) && docId == 'info' && (isActiveOwner(userId) || isAdmin());
+      allow list: if isAdmin();
 
       allow create: if isValidId(userId) &&
         isValidId(docId) &&
@@ -532,16 +565,18 @@ service cloud.firestore {
       allow update: if isValidId(userId) &&
         isValidId(docId) &&
         docId == 'info' &&
-        (isOwner(userId) || isAdmin()) &&
+        (isActiveOwner(userId) || isAdmin()) &&
         isValidPrivateProfile(incoming(), userId) &&
         incoming().uid == existing().uid &&
         incoming().updatedAt == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly(['email', 'photoURL', 'updatedAt']);
+
+      allow delete: if isValidId(userId) && isValidId(docId) && docId == 'info' && (isOwner(userId) || isAdmin());
     }
 
     match /users/{userId}/progress/{docId} {
-      allow get: if isValidId(userId) && isValidId(docId) && (isOwner(userId) || isAdmin());
-      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow get: if isValidId(userId) && isValidId(docId) && docId == 'main' && (isActiveOwner(userId) || isAdmin());
+      allow list: if isAdmin();
 
       allow create: if isValidId(userId) &&
         isValidId(docId) &&
@@ -562,11 +597,13 @@ service cloud.firestore {
         isValidProgress(incoming(), userId) &&
         incoming().uid == existing().uid &&
         incoming().updatedAt == request.time;
+
+      allow delete: if isValidId(userId) && isValidId(docId) && docId == 'main' && (isOwner(userId) || isAdmin());
     }
 
     match /users/{userId}/srsCards/{cardId} {
-      allow get: if isValidId(userId) && isValidId(cardId) && (isOwner(userId) || isAdmin());
-      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow get: if isValidId(userId) && isValidId(cardId) && (isActiveOwner(userId) || isAdmin());
+      allow list: if isAdmin() || (isActiveOwner(userId) && resource.data.uid == request.auth.uid);
 
       allow create: if isValidId(userId) &&
         isValidId(cardId) &&
@@ -584,12 +621,12 @@ service cloud.firestore {
 
       allow delete: if isValidId(userId) &&
         isValidId(cardId) &&
-        (isActiveOwner(userId) || isAdmin());
+        (isOwner(userId) || isAdmin());
     }
 
     match /users/{userId}/examAttempts/{attemptId} {
-      allow get: if isValidId(userId) && isValidId(attemptId) && (isOwner(userId) || isAdmin());
-      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow get: if isValidId(userId) && isValidId(attemptId) && (isActiveOwner(userId) || isAdmin());
+      allow list: if isAdmin() || (isActiveOwner(userId) && resource.data.uid == request.auth.uid);
 
       allow create: if isValidId(userId) &&
         isValidId(attemptId) &&
@@ -599,12 +636,12 @@ service cloud.firestore {
 
       allow delete: if isValidId(userId) &&
         isValidId(attemptId) &&
-        (isActiveOwner(userId) || isAdmin());
+        (isOwner(userId) || isAdmin());
     }
 
     match /users/{userId}/senseiSessions/{sessionId} {
-      allow get: if isValidId(userId) && isValidId(sessionId) && (isOwner(userId) || isAdmin());
-      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow get: if isValidId(userId) && isValidId(sessionId) && (isActiveOwner(userId) || isAdmin());
+      allow list: if isAdmin() || (isActiveOwner(userId) && resource.data.uid == request.auth.uid);
 
       allow create: if isValidId(userId) &&
         isValidId(sessionId) &&
@@ -636,12 +673,12 @@ service cloud.firestore {
 
       allow delete: if isValidId(userId) &&
         isValidId(sessionId) &&
-        (isActiveOwner(userId) || isAdmin());
+        (isOwner(userId) || isAdmin());
     }
 
     match /users/{userId}/writingSubmissions/{submissionId} {
-      allow get: if isValidId(userId) && isValidId(submissionId) && (isOwner(userId) || isAdmin());
-      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow get: if isValidId(userId) && isValidId(submissionId) && (isActiveOwner(userId) || isAdmin());
+      allow list: if isAdmin() || (isActiveOwner(userId) && resource.data.uid == request.auth.uid);
 
       allow create: if isValidId(userId) &&
         isValidId(submissionId) &&
@@ -651,7 +688,7 @@ service cloud.firestore {
 
       allow delete: if isValidId(userId) &&
         isValidId(submissionId) &&
-        (isActiveOwner(userId) || isAdmin());
+        (isOwner(userId) || isAdmin());
     }
 
     match /adminConfig/{docId} {
@@ -669,20 +706,24 @@ service cloud.firestore {
     }
 
     match /curriculumOverrides/{docId} {
-      allow get: if isValidId(docId) && docId == 'n5_custom' && isSignedIn();
+      allow get: if isValidId(docId) && isValidOverrideDocId(docId) && (isActiveSignedIn() || isAdmin());
+      allow list: if isActiveSignedIn() || isAdmin();
       allow create: if isValidId(docId) &&
-        docId == 'n5_custom' &&
+        isValidOverrideDocId(docId) &&
         isAdmin() &&
         isValidCurriculumOverrides(incoming(), docId) &&
         incoming().updatedByUid == request.auth.uid &&
         incoming().updatedAt == request.time;
       allow update: if isValidId(docId) &&
-        docId == 'n5_custom' &&
+        isValidOverrideDocId(docId) &&
         isAdmin() &&
         isValidCurriculumOverrides(incoming(), docId) &&
         incoming().updatedByUid == request.auth.uid &&
         incoming().updatedAt == request.time &&
         incoming().id == existing().id;
+      allow delete: if isValidId(docId) &&
+        isValidOverrideDocId(docId) &&
+        isAdmin();
     }
   }
 }

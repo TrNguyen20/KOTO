@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import Image from 'next/image';
 import {
   ShieldCheck,
@@ -13,8 +13,10 @@ import {
   Layers,
   Loader2,
   AlertCircle,
+  Trash2,
 } from 'lucide-react';
 import { useKoto } from '@/context/KotoContext';
+import { BOOTSTRAP_ADMIN_EMAIL } from '@/lib/koto-db-types';
 
 export function LoginGateView() {
   const {
@@ -26,13 +28,21 @@ export function LoginGateView() {
     signInWithGoogle,
     signOut,
     refreshAccountStatus,
+    deleteMyAccount,
     uiLocale,
     setUiLocale,
     t,
   } = useKoto();
 
+  const [confirmDeleteGate, setConfirmDeleteGate] = useState(false);
+  const [deletingGate, setDeletingGate] = useState(false);
+  const [deleteGateError, setDeleteGateError] = useState<string | null>(null);
+
   const isPending = Boolean(firebaseUser && userAccount?.status === 'pending');
   const isSuspended = Boolean(firebaseUser && userAccount?.status === 'suspended');
+  const canSelfDelete =
+    Boolean(firebaseUser) &&
+    userEmail.toLowerCase() !== BOOTSTRAP_ADMIN_EMAIL.toLowerCase();
 
   return (
     <div className="min-h-screen bg-surface text-on-surface flex items-center justify-center p-4 sm:p-8">
@@ -231,6 +241,75 @@ export function LoginGateView() {
                   <span>{t('Đăng xuất', 'Sign Out')}</span>
                 </button>
               </div>
+
+              {canSelfDelete && (
+                <div className="pt-3 border-t border-on-surface/10 space-y-2">
+                  {!confirmDeleteGate ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDeleteGateError(null);
+                        setConfirmDeleteGate(true);
+                      }}
+                      className="inline-flex items-center gap-1.5 text-[11px] font-mono text-outline hover:text-error cursor-pointer"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                      <span>
+                        {t(
+                          'Hủy đăng ký & Xóa tài khoản khỏi hệ thống',
+                          'Cancel Registration & Delete My Account'
+                        )}
+                      </span>
+                    </button>
+                  ) : (
+                    <div className="p-3 rounded-md bg-surface-container-low border border-error/30 space-y-2 text-xs">
+                      <div className="text-on-surface-variant">
+                        {t(
+                          'Xác nhận xóa vĩnh viễn tài khoản chờ duyệt và dữ liệu liên quan?',
+                          'Permanently delete this pending registration and its Firebase Auth account?'
+                        )}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={deletingGate}
+                          onClick={async () => {
+                            setDeletingGate(true);
+                            setDeleteGateError(null);
+                            try {
+                              await deleteMyAccount();
+                              setConfirmDeleteGate(false);
+                            } catch (err) {
+                              setDeleteGateError(
+                                err instanceof Error
+                                  ? err.message
+                                  : t('Không thể xóa tài khoản.', 'Unable to delete account.')
+                              );
+                            } finally {
+                              setDeletingGate(false);
+                            }
+                          }}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xs bg-error text-on-error text-[11px] font-semibold cursor-pointer disabled:opacity-50"
+                        >
+                          {deletingGate && <Loader2 className="w-3 h-3 animate-spin" />}
+                          <span>{t('Xóa vĩnh viễn', 'Confirm Delete')}</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={deletingGate}
+                          onClick={() => setConfirmDeleteGate(false)}
+                          className="px-3 py-1.5 rounded-xs border border-on-surface/15 text-[11px] font-semibold text-on-surface cursor-pointer"
+                        >
+                          {t('Hủy', 'Cancel')}
+                        </button>
+                      </div>
+                      {deleteGateError && (
+                        <div className="text-[11px] font-mono text-error">{deleteGateError}</div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           ) : isSuspended ? (
             <div className="space-y-5">
@@ -259,6 +338,70 @@ export function LoginGateView() {
                 <LogOut className="w-3.5 h-3.5" />
                 <span>{t('Đăng xuất & Đổi tài khoản', 'Sign Out & Switch Account')}</span>
               </button>
+
+              {canSelfDelete && (
+                <div className="pt-3 border-t border-on-surface/10 space-y-2">
+                  {!confirmDeleteGate ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDeleteGateError(null);
+                        setConfirmDeleteGate(true);
+                      }}
+                      className="inline-flex items-center gap-1.5 text-[11px] font-mono text-outline hover:text-error cursor-pointer"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                      <span>{t('Xóa vĩnh viễn tài khoản của tôi', 'Permanently Delete My Account')}</span>
+                    </button>
+                  ) : (
+                    <div className="p-3 rounded-md bg-surface-container-low border border-error/30 space-y-2 text-xs">
+                      <div className="text-on-surface-variant">
+                        {t(
+                          'Thao tác này xóa vĩnh viễn tài khoản và dữ liệu học tập của bạn.',
+                          'This permanently deletes your account and all learner data.'
+                        )}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={deletingGate}
+                          onClick={async () => {
+                            setDeletingGate(true);
+                            setDeleteGateError(null);
+                            try {
+                              await deleteMyAccount();
+                              setConfirmDeleteGate(false);
+                            } catch (err) {
+                              setDeleteGateError(
+                                err instanceof Error
+                                  ? err.message
+                                  : t('Không thể xóa tài khoản.', 'Unable to delete account.')
+                              );
+                            } finally {
+                              setDeletingGate(false);
+                            }
+                          }}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xs bg-error text-on-error text-[11px] font-semibold cursor-pointer disabled:opacity-50"
+                        >
+                          {deletingGate && <Loader2 className="w-3 h-3 animate-spin" />}
+                          <span>{t('Xóa vĩnh viễn', 'Confirm Delete')}</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={deletingGate}
+                          onClick={() => setConfirmDeleteGate(false)}
+                          className="px-3 py-1.5 rounded-xs border border-on-surface/15 text-[11px] font-semibold text-on-surface cursor-pointer"
+                        >
+                          {t('Hủy', 'Cancel')}
+                        </button>
+                      </div>
+                      {deleteGateError && (
+                        <div className="text-[11px] font-mono text-error">{deleteGateError}</div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           ) : (
             <div className="space-y-5">

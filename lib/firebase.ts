@@ -3,6 +3,7 @@ import {
   getAuth,
   GoogleAuthProvider,
   onAuthStateChanged,
+  reauthenticateWithPopup,
   signInWithPopup,
   User,
 } from 'firebase/auth';
@@ -144,4 +145,23 @@ export function getAccessToken(): string | null {
 export async function signOutUser(): Promise<void> {
   cachedAccessToken = null;
   await auth.signOut();
+}
+
+export async function deleteCurrentAuthUser(): Promise<void> {
+  const user = auth.currentUser;
+  if (!user) return;
+  try {
+    await user.delete();
+    cachedAccessToken = null;
+  } catch (err) {
+    const code = (err as { code?: string })?.code;
+    if (code === 'auth/requires-recent-login') {
+      provider.setCustomParameters({ prompt: 'select_account' });
+      await reauthenticateWithPopup(user, provider);
+      await user.delete();
+      cachedAccessToken = null;
+      return;
+    }
+    throw err;
+  }
 }

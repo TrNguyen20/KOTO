@@ -1090,9 +1090,23 @@ export async function pullCurriculumFromGoogleSheets(
     }
   }
 
+  const limitByLevel = <T extends { lesson: number }>(items: T[]): T[] => {
+    const counts: Record<number, number> = { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0 };
+    const bucketFor = (lesson: number) =>
+      lesson <= 25 ? 0 : lesson <= 50 ? 1 : lesson <= 74 ? 2 : lesson <= 90 ? 3 : 4;
+    const out: T[] = [];
+    for (const item of items) {
+      const b = bucketFor(item.lesson);
+      if (counts[b] >= 500) continue;
+      counts[b] += 1;
+      out.push(item);
+    }
+    return out;
+  };
+
   return {
-    customVocab: customVocab.slice(0, 300),
-    customDrills: customDrills.slice(0, 300),
+    customVocab: limitByLevel(customVocab),
+    customDrills: limitByLevel(customDrills),
     addedVocabCount,
     modifiedVocabCount,
     addedDrillsCount,

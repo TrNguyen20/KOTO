@@ -143,12 +143,21 @@ export async function saveCurriculumOverridesToIdb(
   );
 }
 
+export async function getCurriculumOverridesFromIdbWithMeta(): Promise<{
+  value: CurriculumOverridesRecord;
+  savedAt: number;
+} | null> {
+  const rec = await runTx<{
+    key: string;
+    value?: CurriculumOverridesRecord;
+    savedAt?: number;
+  }>(STORE_META, 'readonly', (store) => store.get('curriculum_overrides'));
+  if (!rec?.value) return null;
+  return { value: rec.value, savedAt: rec.savedAt ?? 0 };
+}
+
 export async function getCurriculumOverridesFromIdb(): Promise<CurriculumOverridesRecord | null> {
-  const rec = await runTx<{ key: string; value?: CurriculumOverridesRecord }>(
-    STORE_META,
-    'readonly',
-    (store) => store.get('curriculum_overrides')
-  );
+  const rec = await getCurriculumOverridesFromIdbWithMeta();
   return rec?.value ?? null;
 }
 

@@ -25,6 +25,7 @@ import { AVAILABLE_LESSONS_COUNT } from '@/lib/minna-index';
 import { getAccessToken } from '@/lib/firebase';
 import {
   fetchAdminSheetConfig,
+  fetchAdminUsersPage,
   fetchAllUsersForAdmin,
   saveAdminSheetConfig,
   saveCurriculumOverrides,
@@ -73,6 +74,7 @@ type ConfirmModalState =
       spreadsheetId: string;
       spreadsheetTitle: string;
       counts: SheetPushCounts;
+      usersSnapshot: AdminUserRow[];
     }
   | {
       type: 'pull-users';
@@ -126,9 +128,15 @@ export function AdminSheetsView() {
   const [analyticsSource, setAnalyticsSource] = useState<'firestore' | 'sheets'>('firestore');
   const [pulledSheetAnalytics, setPulledSheetAnalytics] = useState<LearnerAnalyticsRow[]>([]);
 
-  // User Table Filters
+  // User Table Filters & Free-Tier Pagination (20 / page)
   const [userSearch, setUserSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | UserAccessStatus>('all');
+  const [pageIndex, setPageIndex] = useState(0);
+  const [cursorStack, setCursorStack] = useState<(string | null)[]>([null]);
+  const [nextCursorUid, setNextCursorUid] = useState<string | null>(null);
+  const [hasMoreUsers, setHasMoreUsers] = useState(false);
+  const [totalUsersCount, setTotalUsersCount] = useState(0);
+  const [pendingUsersCount, setPendingUsersCount] = useState(0);
 
   // Explicit In-App Confirmation Modal
   const [confirmModal, setConfirmModal] = useState<ConfirmModalState>(null);
@@ -137,38 +145,54 @@ export function AdminSheetsView() {
   const token = getAccessToken();
   const hasToken = Boolean(token || hasOAuthToken);
 
-  const loadConsoleData = useCallback(async () => {
-    if (!isAdmin) return;
-    setLoadingData(true);
-    setErrorBanner(null);
-    try {
-      const [userRows, config] = await Promise.all([
-        fetchAllUsersForAdmin(),
-        fetchAdminSheetConfig(),
-      ]);
-      setUsers(userRows);
-      setSheetConfig(config);
-      if (config?.spreadsheetUrl) {
-        setSheetUrlInput(config.spreadsheetUrl);
+  const loadConsoleData = useCallback(
+    async (
+      targetPageIndex = pageIndex,
+      targetStack = cursorStack,
+      targetStatus = statusFilter
+    ) => {
+      if (!isAdmin) return;
+      setLoadingData(true);
+      setErrorBanner(null);
+      try {
+        const cursorUid = targetStack[targetPageIndex] ?? null;
+        const [pageRes, config] = await Promise.all([
+          fetchAdminUsersPage({
+            pageSize: 20,
+            cursorUid,
+            statusFilter: targetStatus,
+          }),
+          fetchAdminSheetConfig(),
+        ]);
+        setUsers(pageRes.rows);
+        setNextCursorUid(pageRes.lastDocId);
+        setHasMoreUsers(pageRes.hasMore);
+        setTotalUsersCount(pageRes.totalCount);
+        setPendingUsersCount(pageRes.pendingCount);
+        setSheetConfig(config);
+        if (config?.spreadsheetUrl) {
+          setSheetUrlInput(config.spreadsheetUrl);
+        }
+      } catch (err) {
+        setErrorBanner(
+          err instanceof Error
+            ? err.message
+            : tr('Không thể tải bảng quản trị.', 'Unable to load admin console.')
+        );
+      } finally {
+        setLoadingData(false);
       }
-    } catch (err) {
-      setErrorBanner(
-        err instanceof Error
-          ? err.message
-          : tr('Không thể tải bảng quản trị.', 'Unable to load admin console.')
-      );
-    } finally {
-      setLoadingData(false);
-    }
-  }, [isAdmin, tr]);
+    },
+    [isAdmin, pageIndex, cursorStack, statusFilter, tr]
+  );
 
   useEffect(() => {
     if (!isAdmin) return;
     const timer = setTimeout(() => {
-      void loadConsoleData();
+      void loadConsoleData(pageIndex, cursorStack, statusFilter);
     }, 0);
     return () => clearTimeout(timer);
-  }, [isAdmin, loadConsoleData]);
+  }, [isAdmin, pageIndex, cursorStack, statusFilter, loadConsoleData]);
 
   const requireToken = useCallback((): string | null => {
     const activeTok = getAccessToken();
@@ -218,10 +242,7 @@ export function AdminSheetsView() {
     };
   }, [liveAnalytics]);
 
-  const pendingCount = useMemo(
-    () => users.filter((u) => u.account.status === 'pending').length,
-    [users]
-  );
+  const pendingCount = pendingUsersCount;
 
   const handleBrowseDrive = async () => {
     const tok = requireToken();
@@ -290,12 +311,14 @@ export function AdminSheetsView() {
     setBusyAction('prepare-push');
     setErrorBanner(null);
     try {
-      const preview = await buildFullSheetPayload(users, userEmail);
+      const fullUsers = await fetchAllUsersForAdmin();
+      const preview = await buildFullSheetPayload(fullUsers, userEmail);
       setConfirmModal({
         type: 'push-sheets',
         spreadsheetId: sheetConfig.spreadsheetId,
         spreadsheetTitle: sheetConfig.spreadsheetTitle,
         counts: preview.counts,
+        usersSnapshot: fullUsers,
       });
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : 'Unable to prepare export payload.');
@@ -310,7 +333,8 @@ export function AdminSheetsView() {
     setBusyAction('prepare-pull-users');
     setErrorBanner(null);
     try {
-      const diffs = await pullUsersFromGoogleSheets(tok, sheetConfig.spreadsheetId, users);
+      const fullUsers = await fetchAllUsersForAdmin();
+      const diffs = await pullUsersFromGoogleSheets(tok, sheetConfig.spreadsheetId, fullUsers);
       if (diffs.length === 0) {
         showToast(
           tr(
@@ -483,7 +507,7 @@ export function AdminSheetsView() {
         const result = await pushAllToGoogleSheets(
           tok,
           confirmModal.spreadsheetId,
-          users,
+          confirmModal.usersSnapshot,
           userEmail
         );
         const nowIso = new Date().toISOString();
@@ -1072,8 +1096,9 @@ export function AdminSheetsView() {
               {tr('Danh sách học viên & Kiểm soát truy cập', 'Registered Learners & Access Control')}
             </h2>
             <p className="text-xs text-outline tabular-nums">
-              {users.length} {tr('tài khoản', 'total accounts')} · {pendingCount}{' '}
-              {tr('đang chờ duyệt', 'pending approval')}
+              {totalUsersCount} {tr('tài khoản', 'total accounts')} · {pendingCount}{' '}
+              {tr('đang chờ duyệt', 'pending approval')} ·{' '}
+              {tr(`Trang ${pageIndex + 1} (${users.length} dòng)`, `Page ${pageIndex + 1} (${users.length} rows)`)}
             </p>
           </div>
 
@@ -1083,7 +1108,11 @@ export function AdminSheetsView() {
                 <button
                   key={st}
                   type="button"
-                  onClick={() => setStatusFilter(st)}
+                  onClick={() => {
+                    setStatusFilter(st);
+                    setPageIndex(0);
+                    setCursorStack([null]);
+                  }}
                   className={`px-2.5 py-1 rounded-xs capitalize font-medium cursor-pointer ${
                     statusFilter === st
                       ? 'bg-surface-container-lowest text-primary font-semibold'
@@ -1263,6 +1292,43 @@ export function AdminSheetsView() {
               )}
             </tbody>
           </table>
+        </div>
+
+        {/* Free-Tier Pagination Controls (20 rows/page) */}
+        <div className="pt-3 border-t border-on-surface/10 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="font-mono text-[11px] text-outline tabular-nums">
+            {tr(
+              `Hiển thị tối đa 20 tài khoản/trang · Trang ${pageIndex + 1}`,
+              `Showing up to 20 accounts/page · Page ${pageIndex + 1}`
+            )}
+          </div>
+          <div className="inline-flex items-center gap-2">
+            <button
+              type="button"
+              disabled={pageIndex === 0 || loadingData}
+              onClick={() => setPageIndex((p) => Math.max(0, p - 1))}
+              className="px-3 py-1.5 rounded-xs bg-surface-container-low border border-on-surface/15 font-mono text-[11px] font-semibold text-on-surface hover:border-primary/40 disabled:opacity-40 cursor-pointer"
+            >
+              {tr('← Trang trước', '← Prev')}
+            </button>
+            <button
+              type="button"
+              disabled={!hasMoreUsers || !nextCursorUid || loadingData}
+              onClick={() => {
+                if (!nextCursorUid) return;
+                const nextIdx = pageIndex + 1;
+                setCursorStack((prev) => {
+                  const copy = prev.slice(0, nextIdx);
+                  copy[nextIdx] = nextCursorUid;
+                  return copy;
+                });
+                setPageIndex(nextIdx);
+              }}
+              className="px-3 py-1.5 rounded-xs bg-surface-container-low border border-on-surface/15 font-mono text-[11px] font-semibold text-on-surface hover:border-primary/40 disabled:opacity-40 cursor-pointer"
+            >
+              {tr('Trang sau →', 'Next →')}
+            </button>
+          </div>
         </div>
       </section>
 

@@ -3,12 +3,17 @@ import {
   collection,
   deleteDoc,
   doc,
+  documentId,
+  getCountFromServer,
   getDoc,
   getDocs,
+  limit,
   onSnapshot,
+  orderBy,
   query,
   serverTimestamp,
   setDoc,
+  startAfter,
   updateDoc,
   where,
   writeBatch,
@@ -20,9 +25,12 @@ import {
   testFirestoreConnection,
 } from '@/lib/firebase';
 import {
+  AdminUserPageResult,
   AdminUserRow,
   BOOTSTRAP_ADMIN_EMAIL,
   createZeroProgressPayload,
+  CURRICULUM_OVERRIDE_DOCS,
+  CurriculumOverrideDocId,
   CurriculumOverridesRecord,
   CustomDrillOverride,
   CustomVocabOverride,
@@ -46,7 +54,7 @@ import {
 } from '@/lib/koto-db-types';
 import { buildDeterministicSrsId, getIsoWeekKey } from '@/lib/koto-srs';
 import { JlptLevel, SRS_REVIEW_CARDS } from '@/lib/koto-data';
-import { AVAILABLE_LESSONS_COUNT } from '@/lib/minna-index';
+import { AVAILABLE_LESSONS_COUNT, getLessonMeta } from '@/lib/minna-index';
 import { PendingSyncOperation } from '@/lib/offline-db';
 import { mergeProgressPayloads } from '@/lib/sync-merge';
 
@@ -259,6 +267,13 @@ function normalizeProgressSnapshot(
   const deviceId = sanitizeDeviceId(raw.lastSyncedDeviceId);
   const deviceLabel = sanitizeDeviceLabel(raw.lastSyncedDeviceLabel);
 
+  const trimmedDraft: Record<string, (string | null)[]> = {};
+  if (raw.lessonDraft && typeof raw.lessonDraft === 'object') {
+    for (const [k, val] of Object.entries(raw.lessonDraft).slice(0, 120)) {
+      if (Array.isArray(val)) trimmedDraft[k.slice(0, 64)] = val;
+    }
+  }
+
   return {
     ...zero,
     ...raw,
@@ -266,17 +281,20 @@ function normalizeProgressSnapshot(
     weeklyWeekKey: currentWeekKey,
     weeklyMinutes:
       sameIsoWeek && Array.isArray(raw.weeklyMinutes) && raw.weeklyMinutes.length === 7
-        ? raw.weeklyMinutes
+        ? raw.weeklyMinutes.map((m) =>
+            typeof m === 'number' && Number.isFinite(m)
+              ? Math.max(0, Math.min(1440, Math.round(m)))
+              : 0
+          )
         : [0, 0, 0, 0, 0, 0, 0],
     completedLessons: Array.isArray(raw.completedLessons) ? raw.completedLessons : [],
-    srsQueue: Array.isArray(raw.srsQueue) ? raw.srsQueue : [],
+    srsQueue: Array.isArray(raw.srsQueue) ? raw.srsQueue.slice(0, 50) : [],
     studyTasks:
       Array.isArray(raw.studyTasks) && raw.studyTasks.length > 0
         ? raw.studyTasks
         : zero.studyTasks,
     bookmarkedKanji: Array.isArray(raw.bookmarkedKanji) ? raw.bookmarkedKanji : [],
-    lessonDraft:
-      raw.lessonDraft && typeof raw.lessonDraft === 'object' ? raw.lessonDraft : {},
+    lessonDraft: trimmedDraft,
     lessonStats: sanitizeLessonStatsMap(raw.lessonStats),
     furiganaMode: sanitizeFuriganaMode(raw.furiganaMode, raw.showFurigana),
     studyGoal: sanitizeStudyGoal(raw.studyGoal),
@@ -310,9 +328,17 @@ export async function ensureUserProvisioned(user: User): Promise<ProvisionedSess
     handleFirestoreError(err, OperationType.GET, `users/${uid}`);
   }
 
+  const privateProfile: UserPrivateRecord = {
+    uid,
+    email,
+    photoURL,
+  };
+
   let account: UserAccountRecord;
+  let isFirstProvision = false;
 
   if (!accountSnap.exists()) {
+    isFirstProvision = true;
     const newAccount: UserAccountRecord = {
       uid,
       displayName,
@@ -347,31 +373,68 @@ export async function ensureUserProvisioned(user: User): Promise<ProvisionedSess
       updatedAt: existing.updatedAt,
       lastLoginAt: existing.lastLoginAt,
     };
-    try {
-      await updateDoc(userRef, {
-        displayName,
-        lastLoginAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-      account.displayName = displayName;
-    } catch (err) {
-      handleFirestoreError(err, OperationType.UPDATE, `users/${uid}`);
+
+    const lastLoginTs = existing.lastLoginAt as { toMillis?: () => number } | undefined;
+    const lastLoginMs =
+      lastLoginTs && typeof lastLoginTs.toMillis === 'function' ? lastLoginTs.toMillis() : 0;
+    const loginStale = Date.now() - lastLoginMs > 12 * 60 * 60 * 1000;
+    const displayNameChanged = account.displayName !== displayName;
+
+    // Free-tier optimization: never issue redundant writes on every reload or for suspended accounts
+    if (account.status !== 'suspended' && (displayNameChanged || loginStale)) {
+      try {
+        await updateDoc(userRef, {
+          displayName,
+          lastLoginAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        account.displayName = displayName;
+      } catch (err) {
+        handleFirestoreError(err, OperationType.UPDATE, `users/${uid}`);
+      }
     }
   }
 
-  // Private profile (email + photoURL)
+  // First-time signup creates private/info + zero progress/main (allowed for pending/bootstrap owner)
+  if (isFirstProvision) {
+    try {
+      await setDoc(privateRef, {
+        ...privateProfile,
+        updatedAt: serverTimestamp(),
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.CREATE, `users/${uid}/private/info`);
+    }
+
+    const zeroProgress = createZeroProgressPayload(uid, currentWeekKey);
+    try {
+      await setDoc(progressRef, {
+        ...zeroProgress,
+        updatedAt: serverTimestamp(),
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.CREATE, `users/${uid}/progress/main`);
+    }
+
+    return { account, privateProfile, progress: zeroProgress };
+  }
+
+  // Suspended or pending returning users: skip subcollection reads (0 wasted reads & 0 PERMISSION_DENIED)
+  if (account.status !== 'active') {
+    return {
+      account,
+      privateProfile,
+      progress: createZeroProgressPayload(uid, currentWeekKey),
+    };
+  }
+
+  // Active user: inspect private/info & only write if PII fields changed
   let privateSnap;
   try {
     privateSnap = await getDoc(privateRef);
   } catch (err) {
     handleFirestoreError(err, OperationType.GET, `users/${uid}/private/info`);
   }
-
-  const privateProfile: UserPrivateRecord = {
-    uid,
-    email,
-    photoURL,
-  };
 
   if (!privateSnap.exists()) {
     try {
@@ -383,18 +446,20 @@ export async function ensureUserProvisioned(user: User): Promise<ProvisionedSess
       handleFirestoreError(err, OperationType.CREATE, `users/${uid}/private/info`);
     }
   } else {
-    try {
-      await updateDoc(privateRef, {
-        email,
-        photoURL,
-        updatedAt: serverTimestamp(),
-      });
-    } catch (err) {
-      handleFirestoreError(err, OperationType.UPDATE, `users/${uid}/private/info`);
+    const existingPriv = privateSnap.data() as Partial<UserPrivateRecord>;
+    if (existingPriv.email !== email || existingPriv.photoURL !== photoURL) {
+      try {
+        await updateDoc(privateRef, {
+          email,
+          photoURL,
+          updatedAt: serverTimestamp(),
+        });
+      } catch (err) {
+        handleFirestoreError(err, OperationType.UPDATE, `users/${uid}/private/info`);
+      }
     }
   }
 
-  // Progress document (strictly zero-initialized for every new user, including Admin)
   let progressSnap;
   try {
     progressSnap = await getDoc(progressRef);
@@ -434,7 +499,8 @@ export async function refreshUserAccount(uid: string): Promise<UserAccountRecord
 export async function saveUserProgressToFirestore(
   uid: string,
   progress: Omit<UserProgressPayload, 'updatedAt'>,
-  displayName: string
+  displayName: string,
+  skipUserSummaryUpdate = false
 ): Promise<void> {
   const progressRef = doc(db, 'users', uid, 'progress', 'main');
   const userRef = doc(db, 'users', uid);
@@ -443,7 +509,11 @@ export async function saveUserProgressToFirestore(
   const isSameWeek = progress.weeklyWeekKey === currentWeekKey;
   const sanitizedWeekly =
     isSameWeek && Array.isArray(progress.weeklyMinutes) && progress.weeklyMinutes.length === 7
-      ? progress.weeklyMinutes.map((m) => (typeof m === 'number' && m >= 0 ? m : 0))
+      ? progress.weeklyMinutes.map((m) =>
+          typeof m === 'number' && Number.isFinite(m)
+            ? Math.max(0, Math.min(1440, Math.round(m)))
+            : 0
+        )
       : [0, 0, 0, 0, 0, 0, 0];
 
   const normalizedFuriganaMode = sanitizeFuriganaMode(
@@ -454,17 +524,24 @@ export async function saveUserProgressToFirestore(
   const sanitizedDeviceId = sanitizeDeviceId(progress.lastSyncedDeviceId);
   const sanitizedDeviceLabel = sanitizeDeviceLabel(progress.lastSyncedDeviceLabel);
 
+  const trimmedDraft: Record<string, (string | null)[]> = {};
+  if (progress.lessonDraft && typeof progress.lessonDraft === 'object') {
+    for (const [k, val] of Object.entries(progress.lessonDraft).slice(0, 120)) {
+      if (Array.isArray(val)) trimmedDraft[k.slice(0, 64)] = val;
+    }
+  }
+
   const payload: Omit<UserProgressPayload, 'updatedAt'> = {
     uid,
     activeJlpt: progress.activeJlpt,
     activeLessonNumber: Math.max(1, Math.min(AVAILABLE_LESSONS_COUNT, progress.activeLessonNumber)),
     completedLessons: progress.completedLessons.slice(0, AVAILABLE_LESSONS_COUNT),
-    srsQueue: progress.srsQueue.slice(0, 500),
+    srsQueue: progress.srsQueue.slice(0, 50),
     srsReviewedCount: Math.max(0, Math.min(100000, progress.srsReviewedCount)),
     srsMasteredCount: Math.max(0, Math.min(100000, progress.srsMasteredCount)),
     studyTasks: progress.studyTasks.slice(0, 20),
     bookmarkedKanji: progress.bookmarkedKanji.slice(0, 500),
-    lessonDraft: progress.lessonDraft ?? {},
+    lessonDraft: trimmedDraft,
     lessonStats: sanitizeLessonStatsMap(progress.lessonStats),
     weeklyMinutes: sanitizedWeekly,
     weeklyWeekKey: currentWeekKey,
@@ -494,16 +571,18 @@ export async function saveUserProgressToFirestore(
     handleFirestoreError(err, OperationType.UPDATE, `users/${uid}/progress/main`);
   }
 
-  try {
-    await updateDoc(userRef, {
-      displayName: (displayName || 'KOTO Learner').slice(0, 120),
-      activeLessonNumber: payload.activeLessonNumber,
-      completedLessonsCount: payload.completedLessons.length,
-      lastLoginAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-  } catch (err) {
-    handleFirestoreError(err, OperationType.UPDATE, `users/${uid}`);
+  if (!skipUserSummaryUpdate) {
+    try {
+      await updateDoc(userRef, {
+        displayName: (displayName || 'KOTO Learner').slice(0, 120),
+        activeLessonNumber: payload.activeLessonNumber,
+        completedLessonsCount: payload.completedLessons.length,
+        lastLoginAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `users/${uid}`);
+    }
   }
 }
 
@@ -672,6 +751,28 @@ export async function batchSyncPendingOpsToFirestore(
           }
           completedKeys.push(op.key);
         } catch (innerErr) {
+          // Idempotent guard: immutable docs (examAttempt/writingSubmission) fail on duplicate setDoc;
+          // if the doc already exists on Firestore, clear it from the offline queue safely.
+          if (op.kind === 'examAttempt' || op.kind === 'writingSubmission') {
+            const subcol =
+              op.kind === 'examAttempt' ? 'examAttempts' : 'writingSubmissions';
+            const rawId =
+              op.kind === 'examAttempt'
+                ? (op.payload as { id?: string }).id || op.entityId
+                : (op.payload as { id?: string }).id || op.entityId;
+            const safeId = String(rawId || op.entityId)
+              .replace(/[^a-zA-Z0-9_-]/g, '_')
+              .slice(0, 128);
+            try {
+              const existingSnap = await getDoc(doc(db, 'users', uid, subcol, safeId));
+              if (existingSnap.exists()) {
+                completedKeys.push(op.key);
+                continue;
+              }
+            } catch {
+              // Ignore probe errors
+            }
+          }
           console.error('Fallback single op failed:', innerErr);
         }
       }
@@ -703,7 +804,8 @@ export async function fetchUserSrsCards(uid: string): Promise<SrsCardRecord[]> {
   try {
     const q = query(
       collection(db, 'users', uid, 'srsCards'),
-      where('uid', '==', uid)
+      where('uid', '==', uid),
+      limit(2000)
     );
     const snap = await getDocs(q);
     return snap.docs.map((d) => d.data() as SrsCardRecord);
@@ -799,7 +901,8 @@ export async function fetchUserExamAttempts(uid: string): Promise<ExamAttemptRec
   try {
     const q = query(
       collection(db, 'users', uid, 'examAttempts'),
-      where('uid', '==', uid)
+      where('uid', '==', uid),
+      limit(100)
     );
     const snap = await getDocs(q);
     const list = snap.docs.map((d) => {
@@ -821,8 +924,9 @@ export async function saveUserExamAttempt(
   uid: string,
   attempt: Omit<ExamAttemptRecord, 'createdAt' | 'createdAtMs'>
 ): Promise<void> {
+  const safeId = attempt.id.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 128);
   const safeAttempt = {
-    id: attempt.id.slice(0, 128),
+    id: safeId,
     uid,
     jlpt: attempt.jlpt,
     mode: attempt.mode,
@@ -837,9 +941,16 @@ export async function saveUserExamAttempt(
     createdAt: serverTimestamp(),
   };
 
+  const ref = doc(db, 'users', uid, 'examAttempts', safeAttempt.id);
   try {
-    await setDoc(doc(db, 'users', uid, 'examAttempts', safeAttempt.id), safeAttempt);
+    await setDoc(ref, safeAttempt);
   } catch (err) {
+    try {
+      const existingSnap = await getDoc(ref);
+      if (existingSnap.exists()) return;
+    } catch {
+      // Fall through to handleFirestoreError
+    }
     handleFirestoreError(
       err,
       OperationType.CREATE,
@@ -885,7 +996,8 @@ export async function fetchUserSenseiSessions(uid: string): Promise<SenseiSessio
   try {
     const q = query(
       collection(db, 'users', uid, 'senseiSessions'),
-      where('uid', '==', uid)
+      where('uid', '==', uid),
+      limit(50)
     );
     const snap = await getDocs(q);
     const list = snap.docs.map((d) => {
@@ -990,7 +1102,8 @@ export async function fetchUserWritingSubmissions(
   try {
     const q = query(
       collection(db, 'users', uid, 'writingSubmissions'),
-      where('uid', '==', uid)
+      where('uid', '==', uid),
+      limit(100)
     );
     const snap = await getDocs(q);
     const list = snap.docs.map((d) => {
@@ -1031,9 +1144,16 @@ export async function saveUserWritingSubmission(
     createdAt: serverTimestamp(),
   };
 
+  const ref = doc(db, 'users', uid, 'writingSubmissions', safeId);
   try {
-    await setDoc(doc(db, 'users', uid, 'writingSubmissions', safeId), safePayload);
+    await setDoc(ref, safePayload);
   } catch (err) {
+    try {
+      const existingSnap = await getDoc(ref);
+      if (existingSnap.exists()) return;
+    } catch {
+      // Fall through to handleFirestoreError
+    }
     handleFirestoreError(
       err,
       OperationType.CREATE,
@@ -1084,10 +1204,121 @@ export async function clearUserSubcollectionsForReset(uid: string): Promise<void
   }
 }
 
+export async function deleteUserAccountData(uid: string): Promise<void> {
+  // 1. Delete subcollection items while user account doc still exists (if active) or owner match holds
+  await clearUserSubcollectionsForReset(uid);
+
+  // 2. Delete private PII doc, progress doc, and root account doc atomically
+  const batch = writeBatch(db);
+  batch.delete(doc(db, 'users', uid, 'private', 'info'));
+  batch.delete(doc(db, 'users', uid, 'progress', 'main'));
+  batch.delete(doc(db, 'users', uid));
+  try {
+    await batch.commit();
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `users/${uid}`);
+  }
+}
+
+export async function fetchAdminUsersPage(options: {
+  pageSize?: number;
+  cursorUid?: string | null;
+  statusFilter?: 'all' | UserAccessStatus;
+} = {}): Promise<AdminUserPageResult> {
+  const pageSize = Math.max(1, Math.min(50, options.pageSize ?? 20));
+  const statusFilter = options.statusFilter ?? 'all';
+
+  let totalCount = 0;
+  let pendingCount = 0;
+  try {
+    const [totalSnap, pendingSnap] = await Promise.all([
+      getCountFromServer(collection(db, 'users')),
+      getCountFromServer(query(collection(db, 'users'), where('status', '==', 'pending'))),
+    ]);
+    totalCount = totalSnap.data().count;
+    pendingCount = pendingSnap.data().count;
+  } catch {
+    // Fallback gracefully if aggregation isn't supported
+  }
+
+  let usersSnap;
+  try {
+    const baseCol = collection(db, 'users');
+    const constraints = [
+      ...(statusFilter !== 'all' ? [where('status', '==', statusFilter)] : []),
+      orderBy(documentId()),
+      ...(options.cursorUid ? [startAfter(options.cursorUid)] : []),
+      limit(pageSize + 1),
+    ];
+    usersSnap = await getDocs(query(baseCol, ...constraints));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, 'users');
+  }
+
+  const hasMore = usersSnap.docs.length > pageSize;
+  const pageDocs = hasMore ? usersSnap.docs.slice(0, pageSize) : usersSnap.docs;
+  const lastDocId = pageDocs.length > 0 ? pageDocs[pageDocs.length - 1].id : null;
+
+  // Low-read Admin hydration: fetch ONLY private/info + progress/main for the visible page (<= 20 rows),
+  // avoiding 5x collection scans per learner on normal dashboard view.
+  const rows = await Promise.all(
+    pageDocs.map(async (userDoc) => {
+      const account = userDoc.data() as UserAccountRecord;
+      const uid = account.uid || userDoc.id;
+
+      let email = '';
+      let photoURL = '';
+      try {
+        const privSnap = await getDoc(doc(db, 'users', uid, 'private', 'info'));
+        if (privSnap.exists()) {
+          const priv = privSnap.data() as UserPrivateRecord;
+          email = priv.email || '';
+          photoURL = priv.photoURL || '';
+        }
+      } catch {
+        // Skip missing private doc
+      }
+
+      let progress: UserProgressPayload | undefined;
+      try {
+        const progSnap = await getDoc(doc(db, 'users', uid, 'progress', 'main'));
+        if (progSnap.exists()) {
+          progress = progSnap.data() as UserProgressPayload;
+        }
+      } catch {
+        // Skip missing progress doc
+      }
+
+      return {
+        account: { ...account, uid },
+        email,
+        photoURL,
+        progress,
+      } satisfies AdminUserRow;
+    })
+  );
+
+  rows.sort((a, b) => {
+    if (a.account.status === 'pending' && b.account.status !== 'pending') return -1;
+    if (b.account.status === 'pending' && a.account.status !== 'pending') return 1;
+    if (a.account.role === 'admin' && b.account.role !== 'admin') return -1;
+    if (b.account.role === 'admin' && a.account.role !== 'admin') return 1;
+    return a.account.displayName.localeCompare(b.account.displayName);
+  });
+
+  return {
+    rows,
+    lastDocId,
+    hasMore,
+    totalCount: totalCount || rows.length,
+    pendingCount,
+  };
+}
+
 export async function fetchAllUsersForAdmin(): Promise<AdminUserRow[]> {
   let usersSnap;
   try {
-    usersSnap = await getDocs(collection(db, 'users'));
+    usersSnap = await getDocs(query(collection(db, 'users'), limit(250)));
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, 'users');
   }
@@ -1122,7 +1353,7 @@ export async function fetchAllUsersForAdmin(): Promise<AdminUserRow[]> {
 
       let srsCards: SrsCardRecord[] = [];
       try {
-        const srsSnap = await getDocs(collection(db, 'users', uid, 'srsCards'));
+        const srsSnap = await getDocs(query(collection(db, 'users', uid, 'srsCards'), limit(2000)));
         srsCards = srsSnap.docs.map((d) => d.data() as SrsCardRecord);
       } catch {
         // Admin fallback if collection empty
@@ -1130,7 +1361,7 @@ export async function fetchAllUsersForAdmin(): Promise<AdminUserRow[]> {
 
       let examAttempts: ExamAttemptRecord[] = [];
       try {
-        const examSnap = await getDocs(collection(db, 'users', uid, 'examAttempts'));
+        const examSnap = await getDocs(query(collection(db, 'users', uid, 'examAttempts'), limit(100)));
         examAttempts = examSnap.docs.map((d) => d.data() as ExamAttemptRecord);
       } catch {
         // Admin fallback if collection empty
@@ -1138,7 +1369,7 @@ export async function fetchAllUsersForAdmin(): Promise<AdminUserRow[]> {
 
       let senseiSessions: SenseiSessionRecord[] = [];
       try {
-        const senseiSnap = await getDocs(collection(db, 'users', uid, 'senseiSessions'));
+        const senseiSnap = await getDocs(query(collection(db, 'users', uid, 'senseiSessions'), limit(50)));
         senseiSessions = senseiSnap.docs.map((d) => d.data() as SenseiSessionRecord);
       } catch {
         // Admin fallback if collection empty
@@ -1215,8 +1446,8 @@ export async function saveAdminSheetConfig(
   }
 }
 
-function sanitizeCustomVocabList(list: CustomVocabOverride[]): CustomVocabOverride[] {
-  return (list ?? []).slice(0, 300).map((item) => ({
+function sanitizeCustomVocabList(list: CustomVocabOverride[], maxItems = 500): CustomVocabOverride[] {
+  return (list ?? []).slice(0, maxItems).map((item) => ({
     id: String(item.id || 'custom-v').slice(0, 80),
     lesson: Math.max(1, Math.min(AVAILABLE_LESSONS_COUNT, Math.round(Number(item.lesson) || 1))),
     word: String(item.word || '').slice(0, 120),
@@ -1230,8 +1461,8 @@ function sanitizeCustomVocabList(list: CustomVocabOverride[]): CustomVocabOverri
   }));
 }
 
-function sanitizeCustomDrillList(list: CustomDrillOverride[]): CustomDrillOverride[] {
-  return (list ?? []).slice(0, 300).map((item) => {
+function sanitizeCustomDrillList(list: CustomDrillOverride[], maxItems = 500): CustomDrillOverride[] {
+  return (list ?? []).slice(0, maxItems).map((item) => {
     const options = Array.isArray(item.options)
       ? item.options.slice(0, 6).map((o) => String(o).slice(0, 180))
       : ['Option 1', 'Option 2', 'Option 3', 'Option 4'];
@@ -1248,13 +1479,39 @@ function sanitizeCustomDrillList(list: CustomDrillOverride[]): CustomDrillOverri
   });
 }
 
+function resolveOverrideDocIdForLesson(lesson: number): { id: CurriculumOverrideDocId; jlpt: JlptLevel } {
+  const jlpt = getLessonMeta(Math.max(1, Math.min(AVAILABLE_LESSONS_COUNT, lesson))).jlpt;
+  const match = CURRICULUM_OVERRIDE_DOCS.find((d) => d.jlpt === jlpt);
+  return match ?? CURRICULUM_OVERRIDE_DOCS[0];
+}
+
 export async function fetchCurriculumOverrides(): Promise<CurriculumOverridesRecord | null> {
   try {
-    const snap = await getDoc(doc(db, 'curriculumOverrides', 'n5_custom'));
-    if (!snap.exists()) return null;
-    return snap.data() as CurriculumOverridesRecord;
+    const q = query(collection(db, 'curriculumOverrides'), limit(5));
+    const snap = await getDocs(q);
+    if (snap.empty) return null;
+
+    const mergedVocab: CustomVocabOverride[] = [];
+    const mergedDrills: CustomDrillOverride[] = [];
+    let updatedByUid = '';
+
+    for (const d of snap.docs) {
+      const rec = d.data() as CurriculumOverridesRecord;
+      if (Array.isArray(rec.customVocab)) mergedVocab.push(...rec.customVocab);
+      if (Array.isArray(rec.customDrills)) mergedDrills.push(...rec.customDrills);
+      if (!updatedByUid && rec.updatedByUid) updatedByUid = rec.updatedByUid;
+    }
+
+    if (mergedVocab.length === 0 && mergedDrills.length === 0) return null;
+
+    return {
+      id: 'n5_custom',
+      customVocab: mergedVocab,
+      customDrills: mergedDrills,
+      updatedByUid,
+    };
   } catch (err) {
-    handleFirestoreError(err, OperationType.GET, 'curriculumOverrides/n5_custom');
+    handleFirestoreError(err, OperationType.LIST, 'curriculumOverrides');
   }
 }
 
@@ -1263,24 +1520,71 @@ export async function saveCurriculumOverrides(
   customVocab: CustomVocabOverride[],
   customDrills: CustomDrillOverride[]
 ): Promise<CurriculumOverridesRecord> {
-  const ref = doc(db, 'curriculumOverrides', 'n5_custom');
-  const payload = {
-    id: 'n5_custom',
-    customVocab: sanitizeCustomVocabList(customVocab),
-    customDrills: sanitizeCustomDrillList(customDrills),
-    updatedByUid: updatedByUid.slice(0, 128),
-    updatedAt: serverTimestamp(),
-  };
+  const safeUid = updatedByUid.slice(0, 128);
+  const byDoc = new Map<
+    CurriculumOverrideDocId,
+    { jlpt: JlptLevel; vocab: CustomVocabOverride[]; drills: CustomDrillOverride[] }
+  >();
+
+  for (const entry of CURRICULUM_OVERRIDE_DOCS) {
+    byDoc.set(entry.id, { jlpt: entry.jlpt, vocab: [], drills: [] });
+  }
+
+  for (const v of customVocab ?? []) {
+    const target = resolveOverrideDocIdForLesson(Number(v.lesson) || 1);
+    byDoc.get(target.id)?.vocab.push(v);
+  }
+  for (const d of customDrills ?? []) {
+    const target = resolveOverrideDocIdForLesson(Number(d.lesson) || 1);
+    byDoc.get(target.id)?.drills.push(d);
+  }
+
+  let existingSnap;
+  try {
+    existingSnap = await getDocs(query(collection(db, 'curriculumOverrides'), limit(5)));
+  } catch {
+    existingSnap = null;
+  }
+  const existingIds = new Set(existingSnap ? existingSnap.docs.map((d) => d.id) : []);
+
+  const batch = writeBatch(db);
+  const storedVocab: CustomVocabOverride[] = [];
+  const storedDrills: CustomDrillOverride[] = [];
+
+  for (const entry of CURRICULUM_OVERRIDE_DOCS) {
+    const bucket = byDoc.get(entry.id)!;
+    const cleanVocab = sanitizeCustomVocabList(bucket.vocab, 500);
+    const cleanDrills = sanitizeCustomDrillList(bucket.drills, 500);
+    const ref = doc(db, 'curriculumOverrides', entry.id);
+
+    if (cleanVocab.length === 0 && cleanDrills.length === 0) {
+      if (existingIds.has(entry.id)) {
+        batch.delete(ref);
+      }
+      continue;
+    }
+
+    storedVocab.push(...cleanVocab);
+    storedDrills.push(...cleanDrills);
+    batch.set(ref, {
+      id: entry.id,
+      jlpt: entry.jlpt,
+      customVocab: cleanVocab,
+      customDrills: cleanDrills,
+      updatedByUid: safeUid,
+      updatedAt: serverTimestamp(),
+    });
+  }
 
   try {
-    await setDoc(ref, payload);
+    await batch.commit();
     return {
       id: 'n5_custom',
-      customVocab: payload.customVocab,
-      customDrills: payload.customDrills,
-      updatedByUid: payload.updatedByUid,
+      customVocab: storedVocab,
+      customDrills: storedDrills,
+      updatedByUid: safeUid,
     };
   } catch (err) {
-    handleFirestoreError(err, OperationType.WRITE, 'curriculumOverrides/n5_custom');
+    handleFirestoreError(err, OperationType.WRITE, 'curriculumOverrides');
   }
 }

@@ -254,8 +254,24 @@ export interface CustomDrillOverride {
   explanation: string;
 }
 
+export type CurriculumOverrideDocId =
+  | 'n5_custom'
+  | 'n4_custom'
+  | 'n3_custom'
+  | 'n2_custom'
+  | 'n1_custom';
+
+export const CURRICULUM_OVERRIDE_DOCS: { id: CurriculumOverrideDocId; jlpt: JlptLevel }[] = [
+  { id: 'n5_custom', jlpt: 'N5' },
+  { id: 'n4_custom', jlpt: 'N4' },
+  { id: 'n3_custom', jlpt: 'N3' },
+  { id: 'n2_custom', jlpt: 'N2' },
+  { id: 'n1_custom', jlpt: 'N1' },
+];
+
 export interface CurriculumOverridesRecord {
   id: string;
+  jlpt?: JlptLevel;
   customVocab: CustomVocabOverride[];
   customDrills: CustomDrillOverride[];
   updatedByUid: string;
@@ -302,6 +318,14 @@ export interface AdminUserRow {
   srsCards?: SrsCardRecord[];
   examAttempts?: ExamAttemptRecord[];
   senseiSessions?: SenseiSessionRecord[];
+}
+
+export interface AdminUserPageResult {
+  rows: AdminUserRow[];
+  lastDocId: string | null;
+  hasMore: boolean;
+  totalCount: number;
+  pendingCount: number;
 }
 
 export function createZeroStudyTasks(): StudyTaskItem[] {
