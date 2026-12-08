@@ -159,6 +159,127 @@ export function createEmptyLessonStat(): LessonStatRecord {
     speakingTotal: 0,
     writingCompletedIds: [],
     writingTotal: 0,
+    vocabCompletedIds: [],
+    grammarCompletedIds: [],
+    drillCompletedIds: [],
+    listeningCompletedIds: [],
+    readingCompletedIds: [],
+    coreCompletionPct: 0,
+    coreCompleted: false,
+  };
+}
+
+export interface LessonCoreTotals {
+  vocabTotal: number;
+  kanjiTotal: number;
+  grammarTotal: number;
+  drillsTotal: number;
+  challengesTotal: number;
+  listeningTotal: number;
+  readingTotal: number;
+}
+
+export interface CorePillarMetric {
+  done: number;
+  total: number;
+  pct: number;
+  completed: boolean;
+}
+
+export interface LessonCoreProgressBreakdown {
+  vocab: CorePillarMetric;
+  kanji: CorePillarMetric;
+  grammar: CorePillarMetric;
+  drills: CorePillarMetric;
+  listening: CorePillarMetric;
+  reading: CorePillarMetric;
+  completedPillars: number;
+  totalCoreDone: number;
+  totalCoreItems: number;
+  coreCompletionPct: number;
+  coreCompleted: boolean;
+}
+
+function buildPillarMetric(rawDone: number, rawTotal: number): CorePillarMetric {
+  const total = Math.max(0, Math.round(rawTotal));
+  const done = total > 0 ? Math.min(total, Math.max(0, Math.round(rawDone))) : 0;
+  const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
+  const completed = total > 0 && done >= total;
+  return { done, total, pct, completed };
+}
+
+export function computeLessonCoreProgress(
+  stat: LessonStatRecord,
+  fallbackTotals?: Partial<LessonCoreTotals>
+): LessonCoreProgressBreakdown {
+  const vocabTotal = Math.max(stat.vocabTotal ?? 0, fallbackTotals?.vocabTotal ?? 0);
+  const kanjiTotal = Math.max(stat.kanjiTotal ?? 0, fallbackTotals?.kanjiTotal ?? 0);
+  const grammarTotal = Math.max(stat.grammarTotal ?? 0, fallbackTotals?.grammarTotal ?? 0);
+  const drillsTotal = Math.max(stat.drillsTotal ?? 0, fallbackTotals?.drillsTotal ?? 0);
+  const challengesTotal = Math.max(
+    stat.challengesTotal ?? 0,
+    fallbackTotals?.challengesTotal ?? 0
+  );
+  const listeningTotal = Math.max(
+    stat.listeningTotal ?? 0,
+    fallbackTotals?.listeningTotal ?? 0
+  );
+  const readingTotal = Math.max(stat.readingTotal ?? 0, fallbackTotals?.readingTotal ?? 0);
+
+  const vocab = buildPillarMetric(
+    Math.max((stat.vocabCompletedIds ?? []).length, stat.vocabQueuedCount ?? 0),
+    vocabTotal
+  );
+  const kanji = buildPillarMetric((stat.kanjiPracticedChars ?? []).length, kanjiTotal);
+  const grammar = buildPillarMetric(
+    Math.max((stat.grammarCompletedIds ?? []).length, stat.grammarCorrect ?? 0),
+    grammarTotal
+  );
+  const drillsDone =
+    drillsTotal > 0
+      ? Math.min(
+          drillsTotal,
+          Math.max((stat.drillCompletedIds ?? []).length, stat.drillsCorrect ?? 0)
+        )
+      : 0;
+  const challengesDone =
+    challengesTotal > 0 ? Math.min(challengesTotal, stat.challengesSolved ?? 0) : 0;
+  const drills = buildPillarMetric(drillsDone + challengesDone, drillsTotal + challengesTotal);
+  const listening = buildPillarMetric(
+    Math.max((stat.listeningCompletedIds ?? []).length, stat.listeningCorrect ?? 0),
+    listeningTotal
+  );
+  const reading = buildPillarMetric(
+    Math.max((stat.readingCompletedIds ?? []).length, stat.readingCorrect ?? 0),
+    readingTotal
+  );
+
+  const pillars = [vocab, kanji, grammar, drills, listening, reading];
+  const completedPillars = pillars.filter((p) => p.completed).length;
+  const totalCoreDone = pillars.reduce((acc, p) => acc + p.done, 0);
+  const totalCoreItems = pillars.reduce((acc, p) => acc + p.total, 0);
+  const coreCompleted = pillars.every((p) => p.completed);
+  const rawPct =
+    totalCoreDone === 0
+      ? 0
+      : Math.max(
+          1,
+          Math.round(pillars.reduce((acc, p) => acc + p.pct, 0) / pillars.length)
+        );
+  const coreCompletionPct = coreCompleted ? 100 : Math.min(99, rawPct);
+
+  return {
+    vocab,
+    kanji,
+    grammar,
+    drills,
+    listening,
+    reading,
+    completedPillars,
+    totalCoreDone,
+    totalCoreItems,
+    coreCompletionPct,
+    coreCompleted,
   };
 }
 

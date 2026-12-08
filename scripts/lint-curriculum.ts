@@ -287,18 +287,38 @@ function runContentLint() {
       }
     }
 
-    // Unit 1 x1.5 expansion pilot invariants (L01–L05)
-    if (lessonNum >= 1 && lessonNum <= 5) {
-      if (pack.vocab.length < 45) errors.push(`${tag}: Unit 1 x1.5 expects >=45 vocab, found ${pack.vocab.length}`);
-      if (pack.kanji.length < 9) errors.push(`${tag}: Unit 1 x1.5 expects >=9 kanji, found ${pack.kanji.length}`);
-      if (passages.length < 2) errors.push(`${tag}: Unit 1 x1.5 expects >=2 reading passages, found ${passages.length}`);
+    // N5 x1.5 expansion invariants (L01–L25)
+    if (lessonNum >= 1 && lessonNum <= 25) {
+      if (pack.vocab.length < 45) errors.push(`${tag}: N5 x1.5 expects >=45 vocab, found ${pack.vocab.length}`);
+      if (pack.kanji.length < 9) errors.push(`${tag}: N5 x1.5 expects >=9 kanji, found ${pack.kanji.length}`);
+      if (passages.length < 2) errors.push(`${tag}: N5 x1.5 expects >=2 reading passages, found ${passages.length}`);
       const lessonReadingQs = passages.reduce((sum, p) => sum + getReadingQuestions(p).length, 0);
-      if (lessonReadingQs < 6) errors.push(`${tag}: Unit 1 x1.5 expects >=6 reading Qs, found ${lessonReadingQs}`);
+      const minReadingQs = lessonNum <= 5 ? 6 : 4;
+      if (lessonReadingQs < minReadingQs) {
+        errors.push(`${tag}: N5 x1.5 expects >=${minReadingQs} reading Qs, found ${lessonReadingQs}`);
+      }
       if (pack.exercises.challenges.length < 5) {
-        errors.push(`${tag}: Unit 1 x1.5 expects >=5 challenges, found ${pack.exercises.challenges.length}`);
+        errors.push(`${tag}: N5 x1.5 expects >=5 challenges, found ${pack.exercises.challenges.length}`);
       }
       if (pack.exercises.drills.length < 15) {
-        errors.push(`${tag}: Unit 1 x1.5 expects >=15 drills, found ${pack.exercises.drills.length}`);
+        errors.push(`${tag}: N5 x1.5 expects >=15 drills, found ${pack.exercises.drills.length}`);
+      }
+    }
+
+    // N4 x1.5 expansion invariants (L26–L50)
+    if (lessonNum >= 26 && lessonNum <= 50) {
+      if (pack.vocab.length < 27) errors.push(`${tag}: N4 x1.5 expects >=27 vocab, found ${pack.vocab.length}`);
+      if (pack.kanji.length < 9) errors.push(`${tag}: N4 x1.5 expects >=9 kanji, found ${pack.kanji.length}`);
+      if (passages.length < 2) errors.push(`${tag}: N4 x1.5 expects >=2 reading passages, found ${passages.length}`);
+      const lessonReadingQs = passages.reduce((sum, p) => sum + getReadingQuestions(p).length, 0);
+      if (lessonReadingQs < 4) {
+        errors.push(`${tag}: N4 x1.5 expects >=4 reading Qs, found ${lessonReadingQs}`);
+      }
+      if (pack.exercises.challenges.length < 5) {
+        errors.push(`${tag}: N4 x1.5 expects >=5 challenges, found ${pack.exercises.challenges.length}`);
+      }
+      if (pack.exercises.drills.length < 12) {
+        errors.push(`${tag}: N4 x1.5 expects >=12 drills, found ${pack.exercises.drills.length}`);
       }
     }
   }

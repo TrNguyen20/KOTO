@@ -1,0 +1,61 @@
+id,lesson,tier,status,skillTag,prompt,en,optionsSpec,correctIdx,explanation
+l31-d1,31,core,ready,grammar,来年、日本の会社に（　）と思っています。,"Next year, I’m thinking of entering a Japanese company.",入ろう||入りよう||入ろ||入るよう,0,"入る (はいる) is a Group I verb, so its volitional form is 入ろう (はいろう)."
+l31-d2,31,core,ready,grammar,疲れたから、あそこで少し（　）よう。,"I’m tired, so let’s rest over there for a bit.",休も||休み||休め||休ま,0,休む (Group I -mu) → 休もう.
+l31-d3,31,core,ready,grammar,お正月もアルバイトを（　）つもりです。,I intend not to take off from my part-time job even during New Year.,休まない||休みません||休むない||休まなかった,0,Negative personal intention uses Vない + つもりです.
+l31-d4,31,core,ready,grammar,もう旅行の荷物を準備しましたか。—いいえ、まだ（　）。,"Have you packed your luggage for the trip yet? — No, not yet.",準備していません||準備しませんでした||準備しません||準備したつもりです,0,"To answer ""not yet"" to もう Vましたか, always use まだ Vていません."
+l31-d5,31,core,ready,grammar,来週の土曜日、新しい展覧会が（　）予定です。,"Next Saturday, a new exhibition is scheduled to begin.",始まる||始まった||始まろう||始まります,0,Future timetables use Dictionary Form (始まる) + 予定です.
+l31-d6,31,core,ready,grammar,週末は忙しいので、どこへも（　）つもりです。,"I’m busy this weekend, so I intend not to go anywhere.",行かない||行こう||行きない||行かなかった,0,Negative personal intention uses Vない + つもりです: 行かないつもりです.
+l31-d7,31,core,ready,grammar,もう来月の新幹線の切符を予約しましたか。—いいえ、まだ（　）。,"Have you booked next month’s bullet train ticket yet? — No, not yet.",予約していません||予約しません||予約しませんでした||予約します,0,Use まだ Vていません to say an expected action has not been done yet.
+l31-d8,31,core,ready,grammar,夏休みに田舎の温泉へ（　）と思っています。,I’m thinking of going to a countryside hot spring during summer vacation.,行こう||行くよう||行きよう||行った,0,行く (Group I -ku) volitional form is 行こう.
+l32-d1,32,core,ready,grammar,野菜が足りないから、もっと（　）ほうがいいですよ。,"You’re lacking vegetables, so you’d better eat more.",食べた||食べる||食べて||食べます,0,Positive advice requires Past Plain Form: Vた + ほうがいい.
+l32-d2,32,core,ready,grammar,暗いところで本を（　）ほうがいいです。,You had better not read books in a dark place.,読まない||読まなかった||読みません||読む,0,Negative advice uses Nai-form: 読まない + ほうがいいです.
+l32-d3,32,core,ready,grammar,彼はたくさん練習したから、きっと（　）でしょう。,"Since he practiced a lot, he will surely pass.",合格する||合格します||合格だ||合格するな,0,Use Plain Form before でしょう.
+l32-d4,32,core,ready,grammar,明日は（　）かもしれませんから、コートを着て行きましょう。,"Tomorrow might be cold, so let’s wear a coat.",寒い||寒いだ||寒いです||寒いな,0,い-adjectives attach directly in plain form: 寒いかもしれません.
+l32-d5,32,core,ready,grammar,すみません、会議は午後3時に（　）でしょう。,The meeting will probably be over by 3 PM.,終わる||終わります||終わり||終わって,0,Plain Dictionary Form precedes でしょう.
+l32-d6,32,core,ready,grammar,道が混む（　）、早めに出発したほうがいいですよ。,"Because the roads might be congested, you had better depart early.",かもしれませんから||でしょうないから||はずありませんから||てみますから,0,"Use Plain Verb + かもしれませんから (""because it might..."") to justify advice."
+l32-d7,32,core,ready,grammar,外はとても寒いから、厚いセーターを（　）ほうがいいですよ。,"It’s very cold outside, so you should wear a thick sweater.",着た||着る||着て||着ます,0,Positive advice uses Vた + ほうがいいです: 着たほうがいいですよ.
+l32-d8,32,core,ready,grammar,夕方までに雨が（　）でしょうか。,Do you think the rain will stop by evening?,やむ||やみます||やんだな||やんで,0,Plain Dictionary Form precedes でしょうか: やむでしょうか.
+l33-d1,33,core,ready,grammar,道路の標識に「（　）」と書いてあります。,"The road sign says ""STOP!"" (止まる imperative).",止まれ||止まろ||止まられる||止まるれ,0,止まる (Group I -ru) imperative: shift -u to -e → 止まれ.
+l33-d2,33,core,ready,grammar,ここは危ないから、機械に（　）！,"It’s dangerous here, so don’t touch the machine!",触るな||触らないな||触れ||触りな,0,Prohibitive is Dictionary Form + な → 触るな.
+l33-d3,33,core,ready,grammar,すみませんが、この漢字は（　）と読みますか。,"Excuse me, how is this kanji read?",何||誰||どこ||いくつ,0,Use 何と読みますか (なんとよみますか).
+l33-d4,33,core,ready,grammar,「無料」は「お金がいらない」（　）意味です。,"""Free"" means ""no money is needed.""",という||の||と||ながら,0,Connect an explanatory clause to 意味です using という.
+l33-d5,33,core,ready,grammar,部長に「明日出張します」と（　）いただけませんか。,Could you tell the department manager I’m going on a business trip tomorrow?,伝えて||伝って||伝えって||伝わるて,0,伝える (Group II) → て-form is 伝えて.
+l33-d6,33,core,ready,grammar,遅れそうなときは、早く（　）！,"When it looks like you’ll be late, hurry up! (急ぐ imperative)",急げ||急ごう||急ぐろ||急げる,0,急ぐ (Group I -gu) → Imperative shifts -gu to -ge: 急げ.
+l33-d7,33,core,ready,grammar,山田さんは「風邪をひいたから、今日は休む」（　）言っていました。,Mr. Yamada said he is taking today off because he caught a cold.,と||を||に||という,0,Reporting someone’s words uses [Quote/Plain] + と言っていました.
+l33-d8,33,core,ready,grammar,「立入禁止」は英語（　）何という意味ですか。,"What does ""No Entry"" mean in English?",で||に||を||が,0,Language tool particle is で: 英語で何という意味ですか.
+l34-d1,34,core,ready,grammar,さっき私が（　）とおりに書いてください。,Please write just as I wrote a moment ago.,書いた||書いて||書きます||書かない,0,Use Vた + とおりに for matching a completed demonstration.
+l34-d2,34,core,ready,grammar,新しい言葉を（　）あとで、文を作ってみましょう。,"After memorizing the new words, let’s try making sentences.",覚えた||覚える||覚えて||覚えない,0,あとで strictly takes Past Plain Vた (覚えた).
+l34-d3,34,core,ready,grammar,天ぷらは塩を（　）食べるとおいしいですよ。,Tempura is delicious when eaten dipped in salt.,つけて||つけないで||つけたまま||つけあとで,0,"Use Vて (つけて) to show accompanying manner (""with salt"")."
+l34-d4,34,core,ready,grammar,今朝は時間がなくて、朝ご飯を（　）家を出ました。,This morning I had no time and left home without eating breakfast.,食べないで||食べなくて||食べないあとで||食べず,0,Vないで expresses doing action B without doing action A.
+l34-d5,34,core,ready,grammar,窓を（　）まま寝ると、風邪をひきますよ。,"If you sleep with the window left open, you’ll catch a cold.",開けた||開ける||開けて||開け,0,Leaving a state unchanged uses Vた + まま: 開けたまま.
+l34-d6,34,core,ready,grammar,食事の（　）、歯を磨くようにしています。,"After meals, I try to brush my teeth.",あとで||まえに||とおりに||まま,0,"Noun + のあとで means ""after the meal""."
+l34-d7,34,core,ready,grammar,日本のニュースはアナウンサーが話す（　）メモをとるのが難しいです。,"With Japanese news, it’s hard to take notes exactly as the announcer speaks.",とおりに||あとで||まま||ないで,0,"Vる + とおりに means ""exactly as [action happens]""."
+l34-d8,34,core,ready,grammar,辞書を（　）新聞を読めるようになりました。,I became able to read the newspaper without using a dictionary.,使わないで||使わなくて||使ったまま||使いますから,0,Use Vないで to express doing the main action without doing the first action.
+l35-d1,35,core,ready,grammar,まっすぐ（　）、右側に大きな港が見えます。,"If you go straight, you will see a big harbor on the right.",行けば||行くば||行ったらば||行ったば,0,行く (Group I -ku) → 行けば.
+l35-d2,35,core,ready,grammar,時間が（　）、この仕事は今日中に終わります。,"If there is enough time, this job will finish today.",あれば||あえば||あるば||ありば,0,ある → あれば (conditional ば-form).
+l35-d3,35,core,ready,grammar,条件が（　）、その会社で働きたいと思っています。,"If the conditions are good, I want to work at that company.",よければ||いいば||いければ||よかったば,0,Irregular い-adjective いい → よければ.
+l35-d4,35,core,ready,grammar,料理は簡単（　）簡単なほど、毎日続けやすいです。,"The simpler the cooking is, the easier it is to keep up daily.",なら||ならばだ||であればい||なれば,0,"For な-adjectives in 〜ば〜ほど, use [Stem]なら [Stem]なほど."
+l35-d5,35,core,ready,grammar,財布を拾ったら、どう（　）いいですか。,"If I pick up a dropped wallet, what should I do?",すれば||したらば||するば||しれば,0,する → すれば: どうすればいいですか is standard alongside どうしたらいいですか.
+l35-d6,35,core,ready,grammar,お宅が駅から（　）、とても便利ですね。,"If your home is close to the station, it must be very convenient.",近ければ||近いば||近かったば||近くば,0,い-adjectives replace い with ければ: 近い → 近ければ.
+l35-d7,35,core,ready,grammar,本は（　）読むほど、知識が増えます。,"The more books you read, the more your knowledge grows.",読めば||読んだら||読むと||読むなら,0,Correlative proportional progression uses Vば + Vる + ほど: 読めば読むほど.
+l35-d8,35,core,ready,grammar,日本の古い文化（　）、奈良や京都がおすすめです。,"If it’s traditional Japanese culture you’re interested in, Nara and Kyoto are recommended.",なら||なれば||と||ば,0,N + なら picks up a topic from context to give a recommendation.
+l31-deep-d1,31,deep,ready,conjugation,疲れたから、喫茶店でちょっとコーヒーを（　）！,"I’m tired, so let’s drink some coffee at a cafe!",飲もう||飲む||飲もうと||飲んで,0,"Casual ""let’s ~"" uses the plain volitional form (飲む → 飲もう)."
+l31-deep-d2,31,deep,ready,grammar,夏休みに北海道へ（　）と思っています。,I am thinking of going to Hokkaido during summer vacation.,行く||行こう||行った||行かない,1,Ongoing personal intent uses V意向形 + と思っています (行こうと思っています).
+l31-deep-d3,31,deep,ready,grammar,来月の会議は東京の本社で（　）予定です。,Next month’s meeting is scheduled to be held at Tokyo headquarters.,開く||開こう||開いて||開いた,0,予定です attaches to Dictionary Form (開く予定です) or Noun + の予定です.
+l31-deep-d4,31,deep,ready,grammar,体に悪いですから、これからは夜遅くまでゲームを（　）つもりです。,"Because it’s bad for health, I intend not to play games late at night from now on.",しない||しよう||する||した,0,Negative intention uses Vない + つもりです (しないつもりです).
+l32-deep-d1,32,deep,ready,grammar,風邪のときは、早く（　）ほうがいいですよ。,"When you have a cold, you’d better go to sleep early.",寝る||寝た||寝て||寝よう,1,Positive advice uses Vた + ほうがいいです (寝たほうがいいです).
+l32-deep-d2,32,deep,ready,grammar,胃の調子が悪いときは、あまり辛いものを（　）ほうがいいです。,"When your stomach feels bad, you shouldn’t eat very spicy food.",食べない||食べなかった||食べないで||食べる,0,"Negative advice (""had better not ~"") uses Vない + ほうがいいです."
+l32-deep-d3,32,deep,ready,grammar,空が暗くなってきました。もうすぐ雨が（　）かもしれません。,The sky has grown dark. It might rain soon.,降るだ||降る||降り||降った,1,かもしれません attaches directly to plain verbs and adjectives without だ.
+l32-deep-d4,32,deep,ready,vocab,明日は祝日ですから、デパートはきっと人が（　）。,"Tomorrow is a public holiday, so the department store will surely be crowded.",多いでしょう||多いだでしょう||多いかもしれません||多くないでしょう,0,"きっと pairs smoothly with 〜でしょう (""surely / very likely"")."
+l33-deep-d1,33,deep,ready,conjugation,地震のときは慌てないで、すぐ机の下に（　）！,"During an earthquake, don’t panic—get under the desk right away! (Imperative)",入れ||入るな||入ろう||入りろ,0,Group I verbs form the imperative by shifting the final u-row vowel to e (入る → 入れ).
+l33-deep-d2,33,deep,ready,grammar,「駐車禁止」は「ここに車を（　）」という意味です。,"""No Parking"" means ""Do not park your car here.""",止めるな||止めろ||止めな||止めてな,0,The prohibitive form attaches な directly to the Dictionary Form (止めるな).
+l33-deep-d3,33,deep,ready,grammar,入口に「土足厳禁」と（　）ありますよ。靴を脱ぎましょう。,"At the entrance it says ""No Shoes Allowed."" Let’s take off our shoes.",書かれて||書いて||読んで||伝えて,1,Describing written text on a sign uses 〜と書いてあります.
+l33-deep-d4,33,deep,ready,conjugation,危ないから、線路の近くへ（　）！,"Because it’s dangerous, don’t go near the train tracks! (来ます → prohibitive)",来な||来るな||来ろな||来ない,1,Irregular 来ます uses its Dictionary Form 来る + な → 来るな.
+l34-deep-d1,34,deep,ready,grammar,私が（　）とおりに、線を引いてみてください。,Try drawing the line just as I drew it.,引いた||引くの||引いて||引き,0,"Use Vた + とおりに (""just as ~ did"") for actions you already observed."
+l34-deep-d2,34,deep,ready,grammar,説明書（　）とおりに作ったら、美味しくできました。,"When I made it according to the manual, it turned out delicious.",が||を||の||で,2,Nouns take の before とおりに (説明書のとおりに).
+l34-deep-d3,34,deep,ready,grammar,昨日はとても疲れていたので、お風呂に（　）寝てしまいました。,"Because I was very tired yesterday, I fell asleep without taking a bath.",入らないで||入らなくて||入ったあとで||入るとおりに,0,Doing Action B while omitting Action A uses Vないで (入らないで寝ました).
+l34-deep-d4,34,deep,ready,grammar,ご飯を食べた（　）、歯を磨きます。,"After eating a meal, I brush my teeth.",まえに||あとで||とおりに||ながら,1,"Vた + あとで means ""after doing ~"" (食べたあとで)."
+l35-deep-d1,35,deep,ready,conjugation,この説明書を（　）、使い方がすぐ分かりますよ。,"If you read this manual, you’ll understand how to use it right away.",読めば||読むば||読まば||読めれば,0,Group I verbs form the ば-conditional by changing u → e + ば (読む → 読めば).
+l35-deep-d2,35,deep,ready,conjugation,駅に（　）、もっと便利になるんですが…。,"If it were closer to the station, it would be more convenient...",近ければ||近いば||近くば||近かったば,0,い-adjectives form the ば-conditional by changing い → ければ (近ければ).
+l35-deep-d3,35,deep,ready,grammar,日本の料理は（　）ほど、美味しくなります。,"The more you make Japanese food, the tastier it gets.",作れば作る||作れば作った||作ると作る||作ったら作る,0,"Correlative ""the more ~, the more ~"" uses Vば + V辞書形 + ほど."
+l35-deep-d4,35,deep,ready,grammar,おいしい魚料理（　）、金沢へ行くのがおすすめです。,"If it’s delicious fish dishes you want, I recommend going to Kanazawa.",ば||なら||と||ても,1,Use Noun + なら when offering recommendations based on a topic.

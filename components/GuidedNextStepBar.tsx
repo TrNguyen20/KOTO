@@ -18,6 +18,7 @@ export function GuidedNextStepBar({ currentRoute }: GuidedNextStepBarProps) {
     activeLessonNumber,
     setActiveLessonNumber,
     lessonStats,
+    lessonCoreTotalsMap,
     srsCards,
     writingSubmissions,
     dueCount,
@@ -33,8 +34,9 @@ export function GuidedNextStepBar({ currentRoute }: GuidedNextStepBarProps) {
         stat: lessonStats[String(activeLessonNumber)],
         srsCards,
         writingSubmissions,
+        fallbackTotals: lessonCoreTotalsMap[activeLessonNumber],
       }),
-    [activeLessonNumber, lessonStats, srsCards, writingSubmissions]
+    [activeLessonNumber, lessonStats, lessonCoreTotalsMap, srsCards, writingSubmissions]
   );
 
   const nextStep = useMemo(

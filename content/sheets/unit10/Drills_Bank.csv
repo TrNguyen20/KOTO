@@ -1,0 +1,61 @@
+id,lesson,tier,status,skillTag,prompt,en,optionsSpec,correctIdx,explanation
+l46-d1,46,core,ready,grammar,すみません、今シャワーを（　）ところですから、あとでかけ直します。,"Sorry, I’m right in the middle of taking a shower, so I’ll call back later.",浴びている||浴びた||浴びる||浴びない,0,Ongoing action right at this moment uses Vている + ところです.
+l46-d2,46,core,ready,grammar,彼は今年日本へ来た（　）なのに、日本語が上手ですね。,"Even though he just came to Japan this year, his Japanese is good!",ばかり||ところ||はず||ため,0,Subjective recency across months/year uses Vた + ばかり.
+l46-d3,46,core,ready,grammar,先週確認しましたから、今日の会議は3時に始まる（　）です。,"Since I checked last week, today’s meeting is supposed to start at 3.",はず||ところ||ばかり||よう,0,Expected certainty grounded in evidence uses はずです.
+l46-d4,46,core,ready,grammar,鍵はバッグに入れた（　）ですから、絶対にあるはずです。,"I literally just put the key in my bag seconds ago, so it must be there.",ところ||ばかりに||はず||ため,0,Immediate seconds-ago completion pairs cleanly with Vた + ところです.
+l46-d5,46,core,ready,grammar,今日は祝日ですから、郵便局は（　）はずです。,"Since today is a public holiday, the post office should be closed.",休みの||休みだ||休みな||休み,0,Noun (休み) connects to はずです with の → 休みのはずです.
+l46-d6,46,core,ready,grammar,今、修理のサービスセンターへ電話を（　）ところです。,I am right in the middle of calling the repair service center.,かけている||かけた||かける||かけられる,0,Action currently in progress at this exact second uses Vている + ところです.
+l46-d7,46,core,ready,grammar,先月オープンした（　）のレストランなので、まだお客さんが少ないです。,"Since it’s a restaurant that just opened last month, there aren’t many guests yet.",ばかり||ところ||はず||よう,0,Vたばかりの + Noun describes something that recently happened.
+l46-d8,46,core,ready,grammar,彼は毎日熱心に勉強しているから、今度の試験には必ず合格する（　）です。,"Because he studies diligently every day, he ought to pass the upcoming exam.",はず||ばかり||ところ||そう,0,Logical confidence backed by evidence takes Vる + はずです.
+l47-d1,47,core,ready,grammar,友達の話によると、その映画はとても（　）そうです。,"According to my friend, that movie is really interesting.",おもしろい||おもしろ||おもしろく||おもしろくて,0,Keep the final い of い-adjectives before hearsay そうです.
+l47-d2,47,core,ready,grammar,さっき聞いたんですが、佐藤さんは来月結婚する（　）ですね。,I just heard that Sato is getting married next month!,そう||よう||はず||みたい,0,Information heard from someone (さっき聞いたんですが) uses hearsay そうです.
+l47-d3,47,core,ready,grammar,咳も出ているし、田中さんはどうも風邪（　）です。,"He’s coughing too, so Tanaka really seems to have a cold.",のよう||なよう||だそう||そう,0,Noun (風邪) connects to ようです via の → 風邪のようです.
+l47-d4,47,core,ready,grammar,隣りの部屋から楽しそうな話し（　）がします。,Cheerful voices can be heard from the next room.,声||味||におい||色,0,話し声 (speaking voices) takes がします.
+l47-d5,47,core,ready,grammar,旅行パンフレット（　）、その温泉は冬が一番きれいだそうです。,"According to the travel brochure, that hot spring is prettiest in winter.",によると||によって||にとって||について,0,Citing a source for hearsay uses 〜によると.
+l47-d6,47,core,ready,grammar,新聞によると、来月から電気代が安く（　）そうです。,"According to the newspaper, electricity bills will drop starting next month.",なる||なり||な||なったこと,0,Hearsay そうです attaches to the plain dictionary form (なるそうです).
+l47-d7,47,core,ready,grammar,隣の部屋が静かですね。もう誰も（　）ようです。,The next room is quiet; it seems nobody is there anymore.,いない||いません||いなく||いなくて,0,Plain negative form (いない) precedes inferential ようです.
+l47-d8,47,core,ready,grammar,このスープは少し変な（　）がしますから、飲まないほうがいいです。,"This soup tastes a bit strange, so you had better not drink it.",味||声||音||気,0,Sensory perception for food/drink flavor is 味がします.
+l48-d1,48,core,ready,grammar,部長は山田さん（　）新しいプロジェクトを担当させました。,The manager put Yamada in charge of the new project.,に||を||が||へ,0,"Transitive sentence already has を (プロジェクトを), so performer takes に."
+l48-d2,48,core,ready,grammar,頭が痛いので、今日の会議を欠席（　）いただけませんか。,"I have a headache, so could you please excuse me from today’s meeting?",させて||されて||して||できて,0,Group III 欠席する becomes causative 欠席させて before いただけませんか.
+l48-d3,48,core,ready,grammar,母は野菜が嫌いな弟に、毎日野菜を（　）。,Mom makes my veggie-hating younger brother eat vegetables daily.,食べさせます||食べられます||食べます||食べさせますか,0,Group II 食べる → causative 食べさせます.
+l48-d4,48,core,ready,grammar,タクシーの運転手さん、次の角で（　）いただけませんか。,"Taxi driver, could you let me off at the next corner?",降ろして||降りて||降りさせて||降られて,0,Transitive 降ろす (drop passenger off) takes ていただけませんか directly.
+l48-d5,48,core,ready,grammar,忙しい時は、無理をしないで早めに部下を（　）ほうがいいです。,"When things aren’t urgent, it’s better to let subordinates go home early.",帰らせた||帰られた||帰った||帰らせない,0,Group I 帰る causative is 帰らせる → 帰らせたほうがいい.
+l48-d6,48,core,ready,grammar,先生、復習したいので、今日の授業を録音（　）いただけませんか。,"Professor, I’d like to review, so could you let me record today’s class?",させて||されて||して||できて,0,Asking permission for your own action uses Causative 〜させていただけませんか.
+l48-d7,48,core,ready,grammar,両親は私（　）日本の大学へ留学させてくれました。,My parents let me study abroad at a Japanese university.,を||で||から||とは,0,"With intransitive motion verbs (留学する・行く), the performer takes を (or に)."
+l48-d8,48,core,ready,grammar,子ども（　）好きな本を自由に選ばせてやりました。,I let my child freely choose their favorite book.,に||を||が||も,0,"Because 好きな本を uses を, mark the child with に."
+l49-d1,49,core,ready,grammar,社長は先ほど東京駅へお出かけ（　）。,The president went out to Tokyo Station just earlier.,になりました||しました||いたしました||おりました,0,Elevation for the president’s action uses お〜になりました.
+l49-d2,49,core,ready,grammar,先生、何か温かいお飲み物を（　）か。,"Professor, would you care to drink something warm?",召し上がります||いただきます||まいります||申します,0,Sonkeigo for eating/drinking is 召し上がります.
+l49-d3,49,core,ready,grammar,鈴木先生の電話番号をご（　）ですか。,Do you happen to know Professor Suzuki’s phone number?,存じ||覧||案内||紹介,0,Honorific for 知っています is ご存じです.
+l49-d4,49,core,ready,grammar,お名前とご住所をこちらの用紙に（　）ください。,Please write your name and address on this form.,お書き||ご書き||書きお||書いてし,0,Native verb 書く takes お + ます-stem + ください (お書きください).
+l49-d5,49,core,ready,grammar,社長が「来週から海外出張だ」と（　）ました。,"The president said, ""I’m on an overseas business trip starting next week.""",おっしゃい||申し||いたし||伺い,0,Sonkeigo for 言います is おっしゃいます.
+l49-d6,49,core,ready,grammar,先生は週末よくお宅でクラシック音楽を（　）。,"On weekends, the professor often listens to classical music at home.",お聞きになります||お聞きします||伺います||拝見します,0,Respecting a teacher’s action uses お + Vます + になります (お聞きになります).
+l49-d7,49,core,ready,grammar,お客様、どうぞこちらのアンケートにご（　）ください。,"Valued customer, please cooperate with this survey.",協力||お協力||協力してし||協力に,0,Two-kanji Sino-noun (協力) follows ご directly with ください (ご協力ください).
+l49-d8,49,core,ready,grammar,部長は来月、ご家族と北海道へ（　）そうです。,I hear the manager is going to Hokkaido with his family next month.,いらっしゃる||まいる||おる||いたす,0,Plain Sonkeigo for 行く before そうです is いらっしゃる.
+l50-d1,50,core,ready,grammar,はじめまして、KOTOのタナカと（　）。,"Nice to meet you, my name is Tanaka from KOTO.",申します||おっしゃいます||なさいます||いらっしゃいます,0,Humble self-introduction uses 〜と申します.
+l50-d2,50,core,ready,grammar,社長、明日の会議の資料を（　）しました。,"President, I have reviewed tomorrow’s meeting documents.",拝見||ご覧||ご存じ||ご案内,0,Humble form of 見る is 拝見します.
+l50-d3,50,core,ready,grammar,お荷物がお重そうですね。私が（　）しましょうか。,Your luggage looks heavy. Shall I carry it for you?,お持ち||ご持ち||お持ちになり||おっしゃり,0,Humble offer pattern is お + Vます + しましょうか.
+l50-d4,50,core,ready,grammar,明日の午前10時に、先生の事務所へ（　）。,I will visit your office tomorrow morning at 10 AM.,伺います||いらっしゃいます||なさいます||くださいます,0,Humble visiting a superior’s place uses 伺います (or 参ります).
+l50-d5,50,core,ready,grammar,恐れ入りますが、お名前をお伺いしても（　）。,"Excuse me, may I ask your name?",よろしいでしょうか||おりましょうか||もうしましょうか||おっしゃいますか,0,Very polite permission phrasing: 〜てもよろしいでしょうか.
+l50-d6,50,core,ready,grammar,重そうなお荷物ですね。私がお車まで（　）。,That luggage looks heavy. Let me carry it to your car.,お持ちいたします||お持ちになります||いらっしゃいます||召し上がります,0,Offering to do something humbly uses お + Vます + いたします.
+l50-d7,50,core,ready,grammar,すみませんが、新幹線の切符売り場は1階（　）。,"Excuse me, the Shinkansen ticket counter is on the 1st floor.",でございます||にございますか||にいらっしゃいます||と申します,0,Polite copula replacing です is でございます.
+l50-d8,50,core,ready,grammar,私は去年ベトナムから（　）グエンと申します。,"My name is Nguyen, who came from Vietnam last year.",参りました||いらっしゃいました||ございました||なさいました,0,Humble form of 来ました for oneself is 参りました.
+l46-deep-d1,46,deep,ready,grammar,A：「レポートはもう出しましたか。」 B：「ええ、ちょうど今（　）です。」,"A: ""Did you submit the report yet?"" B: ""Yes, I literally just submitted it right now.""",出しているところ||出すところ||出したところ||出すばかり,2,"Completed at this exact moment (""just finished doing"") uses Vた + ところです."
+l46-deep-d2,46,deep,ready,grammar,先月日本に（　）なので、まだ電車の乗り方がよく分かりません。,"Since I only just came to Japan last month, I still don’t know how to ride the trains well.",来るはず||来るところ||来ているところ||来たばかり,3,"Recent milestone felt as ""only just happened"" (even last month) uses Vた + ばかり (na-adj inflection: ばかりなので)."
+l46-deep-d3,46,deep,ready,grammar,山田さんは昨日熱が出たから、今日は会社を休む（　）。,"Since Yamada had a fever yesterday, he should be taking off from work today.",はずです||ところです||ばかりです||ようです,0,Logical deduction backed by objective reason (had a fever yesterday) takes はずです.
+l46-deep-d4,46,deep,ready,vocab,今、資料を（　）なので、あと五分ほどお待ちください。,"I am currently printing the documents right now, so please wait about 5 more minutes.",印刷したところ||印刷しているところ||印刷するばかり||印刷したはず,1,Action actively in progress right at this instant uses Vている + ところです.
+l47-deep-d1,47,deep,ready,grammar,今朝の新聞（　）、今年の夏は去年より涼しいそうです。,"According to this morning’s newspaper, this summer will be cooler than last year.",について||によって||にとって||によると,3,Citing a source of hearsay information uses Source + によると.
+l47-deep-d2,47,deep,ready,grammar,部屋が暗いし、靴もないから、田中さんはもう帰った（　）。,"Since the room is dark and his shoes aren’t here, it seems Tanaka has already gone home.",ようです||そうです||ばかりです||ところです,0,Drawing an inference from direct visual clues uses Plain + ようです.
+l47-deep-d3,47,deep,ready,grammar,向こうの部屋から美しいピアノの（　）しますね。,"A beautiful piano sound is coming from the room over there, isn’t it?",音を||音が||音に||音で,1,Sensory perception nouns (声・音・におい・味) take がします.
+l47-deep-d4,47,deep,ready,grammar,先生の話では、来週の試験は少し（　）そうです。,"According to what the teacher said, next week’s exam will be a bit difficult.",難しくて||難し||難しい||難しかった,2,"Hearsay そうです keeps the final い on い-adjectives (難しいそうです), unlike appearance (難しそう)."
+l48-deep-d1,48,deep,ready,conjugation,母は野菜が嫌いな弟に、毎日野菜を（　）います。,My mother makes my veggie-hating younger brother eat vegetables every day.,食べさせて||食べられて||食べて||食べさせてい,0,Group II causative of 食べる replaces る with させる → 食べさせて.
+l48-deep-d2,48,deep,ready,particles,先生は学生（　）黒板に漢字を書かせました。,The teacher had the student write kanji on the blackboard.,を||に||で||から,1,"When the verb already takes a direct object with を (漢字を), the causee takes に."
+l48-deep-d3,48,deep,ready,particles,社長は出張で疲れた社員（　）早く帰らせました。,The president let the employees tired from the business trip go home early.,へ||が||を||まで,2,"With intransitive verbs like 帰る, the person allowed/made to act takes を (社員を)."
+l48-deep-d4,48,deep,ready,grammar,すみませんが、少しの間ここに荷物を（　）いただけませんか。,"Excuse me, could you please let me leave my luggage here for a short while?",置くさせて||置かれて||置いて||置かせて,3,Group I causative of 置く is 置かせる → 置かせていただけませんか.
+l49-deep-d1,49,deep,ready,grammar,部長はただいま会議室に（　）。,The department manager is currently in the conference room.,おります||いらっしゃいます||まいります||申します,1,Honorific (Sonkeigo) for a superior being present (いる) is いらっしゃいます.
+l49-deep-d2,49,deep,ready,grammar,どうぞ、こちらのケーキを（　）ください。,Please go ahead and enjoy this cake.,ご覧になって||いただいて||召し上がって||なさって,2,Honorific for eating/drinking is 召し上がります → 召し上がってください.
+l49-deep-d3,49,deep,ready,grammar,お名前をこちらの紙にお（　）ください。,Please write your name on this sheet of paper.,書かれ||書く||書いて||書き,3,Polite instruction template is お + ます-stem + ください → お書きください.
+l49-deep-d4,49,deep,ready,vocab,先生は昨日、新しい研究についてご（　）になりました。,Yesterday the professor read about the new research.,覧||存じ||話||案内,0,"Honorific for 見る / 読む (""look at / read"") is ご覧になります."
+l50-deep-d1,50,deep,ready,grammar,はじめまして、東京大学の鈴木と（　）。,"How do you do, my name is Suzuki from Tokyo University.",なさいます||おっしゃいます||申します||いらっしゃいます,2,Humble (Kenjougo) for introducing one’s own name is と申します.
+l50-deep-d2,50,deep,ready,grammar,私が会議室まで（　）いたします。こちらへどうぞ。,"I will show you to the conference room. Right this way, please.",お越し||ご存じ||ご覧||ご案内,3,Group III noun compounds form humble actions via ご + Noun + します/いたします → ご案内いたします.
+l50-deep-d3,50,deep,ready,grammar,昨日いただいたお写真を先ほど（　）。とても素敵ですね。,"I just looked at the photo you gave me yesterday. It’s wonderful, isn’t it?",拝見しました||ご覧になりました||伺いました||存じました,0,Humble (Kenjougo) for looking at a superior/guest’s item is 拝見します.
+l50-deep-d4,50,deep,ready,grammar,お出口はあちらの階段の左側に（　）。,The exit is located on the left side of the stairs over there.,おります||ございます||まいります||いたします,1,Extra-polite form of あります for inanimate objects/locations is ございます.

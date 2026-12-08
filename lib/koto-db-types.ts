@@ -55,6 +55,13 @@ export interface LessonStatRecord {
   speakingTotal?: number;
   writingCompletedIds?: string[];
   writingTotal?: number;
+  vocabCompletedIds?: string[];
+  grammarCompletedIds?: string[];
+  drillCompletedIds?: string[];
+  listeningCompletedIds?: string[];
+  readingCompletedIds?: string[];
+  coreCompletionPct?: number;
+  coreCompleted?: boolean;
 }
 
 export interface ExamAttemptRecord {

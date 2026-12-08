@@ -25,6 +25,10 @@ import { useKoto } from '@/context/KotoContext';
 import { LEARNING_LEVELS, N5_UNITS } from '@/lib/koto-data';
 import { MINNA_LESSONS_META, MINNA_UNITS_META, getLessonMeta } from '@/lib/minna-index';
 import {
+  computeLessonCoreProgress,
+  createEmptyLessonStat,
+} from '@/lib/koto-srs';
+import {
   LESSON_FLOW_MODULES,
   LESSON_STAGE_META,
   LessonModuleRoute,
@@ -41,6 +45,7 @@ export function LearningPathView() {
     openMinnaLesson,
     completedLessons,
     lessonStats,
+    lessonCoreTotalsMap,
     srsCards,
     writingSubmissions,
     dueCount,
@@ -166,8 +171,9 @@ export function LearningPathView() {
         stat: lessonStats[String(activeLessonNumber)],
         srsCards,
         writingSubmissions,
+        fallbackTotals: lessonCoreTotalsMap[activeLessonNumber],
       }),
-    [activeLessonNumber, lessonStats, srsCards, writingSubmissions]
+    [activeLessonNumber, lessonStats, lessonCoreTotalsMap, srsCards, writingSubmissions]
   );
 
   const nextRecommended = useMemo(
@@ -617,6 +623,10 @@ export function LearningPathView() {
                       {lessons.map((lesson) => {
                         const isDone = completedLessons.includes(lesson.lessonNumber);
                         const stat = lessonStats[String(lesson.lessonNumber)];
+                        const coreProgress = computeLessonCoreProgress(
+                          stat ?? createEmptyLessonStat(),
+                          lessonCoreTotalsMap[lesson.lessonNumber]
+                        );
                         const isMastered = Boolean(stat?.mastered);
                         const scorePct = stat?.overallScore ?? 0;
                         const isCurrent = activeLessonNumber === lesson.lessonNumber;
@@ -637,13 +647,24 @@ export function LearningPathView() {
                                   <button
                                     type="button"
                                     onClick={() => toggleLessonComplete(lesson.lessonNumber)}
-                                    title={isDone ? t('Bỏ đánh dấu xong', 'Unmark complete') : t('Đánh dấu hoàn thành', 'Mark complete')}
+                                    title={
+                                      isDone
+                                        ? t('Bài học đã hoàn thành', 'Lesson completed')
+                                        : coreProgress.coreCompleted
+                                          ? t('Đạt 100% Cốt lõi — Bấm để hoàn thành', '100% Core reached — Mark complete')
+                                          : t(
+                                              `Đạt ${coreProgress.coreCompletionPct}% Cốt lõi · Cần 100% cả 6 phần Core`,
+                                              `${coreProgress.coreCompletionPct}% Core · Need 100% across all 6 Core pillars`
+                                            )
+                                    }
                                     className="mt-0.5 shrink-0 cursor-pointer"
                                   >
                                     {isDone ? (
                                       <CheckCircle2 className="w-4 h-4 text-tertiary" />
+                                    ) : coreProgress.coreCompleted ? (
+                                      <Circle className="w-4 h-4 text-primary" />
                                     ) : (
-                                      <Circle className="w-4 h-4 text-outline hover:text-primary" />
+                                      <Lock className="w-4 h-4 text-outline hover:text-primary" />
                                     )}
                                   </button>
                                 ) : (
@@ -662,6 +683,19 @@ export function LearningPathView() {
                                     <span className="text-xs font-semibold text-on-surface">
                                       {uiLocale === 'vi' ? lesson.titleVi : lesson.titleEn}
                                     </span>
+                                    {isAvailable && (
+                                      <span
+                                        className={`text-[10px] font-mono font-semibold tabular-nums ${
+                                          isDone || coreProgress.coreCompleted
+                                            ? 'text-tertiary'
+                                            : coreProgress.coreCompletionPct > 0
+                                              ? 'text-secondary'
+                                              : 'text-outline'
+                                        }`}
+                                      >
+                                        · {t('Cốt lõi', 'Core')} {coreProgress.coreCompletionPct}%
+                                      </span>
+                                    )}
                                     {isAvailable && (isMastered || scorePct > 0) && (
                                       <span
                                         className={`inline-flex items-center gap-1 text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-xs border tabular-nums ${

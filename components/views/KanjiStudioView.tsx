@@ -38,6 +38,7 @@ export function KanjiStudioView() {
     toggleBookmarkKanji,
     addSrsCard,
     lessonStats,
+    toggleCoreItemCompleted,
     recordLessonSkillProgress,
     showToast,
     uiLocale,
@@ -344,13 +345,20 @@ export function KanjiStudioView() {
                       <button
                         type="button"
                         onClick={() => {
-                          markKanjiPracticed(activeMinnaKanji.char);
-                          showToast(
-                            t(
-                              `Đã ghi nhận luyện chữ 「${activeMinnaKanji.char}」 vào tiến độ Bài ${meta.lessonNumber}.`,
-                              `Recorded 「${activeMinnaKanji.char}」 practice for Lesson ${meta.lessonNumber}.`
-                            )
+                          const wasDone = practicedLessonKanji.includes(activeMinnaKanji.char);
+                          toggleCoreItemCompleted(
+                            activeLessonNumber,
+                            'kanji',
+                            activeMinnaKanji.char
                           );
+                          if (!wasDone) {
+                            showToast(
+                              t(
+                                `Đã ghi nhận luyện chữ 「${activeMinnaKanji.char}」 vào tiến độ Bài ${meta.lessonNumber}.`,
+                                `Recorded 「${activeMinnaKanji.char}」 practice for Lesson ${meta.lessonNumber}.`
+                              )
+                            );
+                          }
                         }}
                         className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-md border text-xs font-semibold cursor-pointer whitespace-nowrap ${
                           practicedLessonKanji.includes(activeMinnaKanji.char)

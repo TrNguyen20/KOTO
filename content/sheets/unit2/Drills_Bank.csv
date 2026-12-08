@@ -1,0 +1,76 @@
+id,lesson,tier,status,skillTag,prompt,en,optionsSpec,correctIdx,explanation
+l06-d1,6,core,ready,grammar,毎朝、新聞（　）読みます。,I read the newspaper every morning.,は||を||で||に,1,読みます is transitive and marks its object with を.
+l06-d2,6,core,ready,grammar,京都（　）お寺の写真を撮りました。,I took photos of temples in Kyoto.,で||に||へ||を,0,写真を撮ります happens at Kyoto -> venue particle で.
+l06-d3,6,core,ready,grammar,何も（　）。,I didn’t buy anything.,買いました||買いませんでした||買います||買いましょう,1,何も always pairs with a negative verb.
+l06-d4,6,core,ready,grammar,日曜日、デパートで山田さん（　）会いました。,On Sunday I met Mr. Yamada at the department store.,を||に||で||へ,1,会います always takes に for the person met.
+l06-d5,6,core,ready,grammar,ちょっと（　）を飲みませんか。—ええ、飲みましょう。,"Won’t you drink something? — Yes, let’s.",何も||何か||どれ||どこ,1,"Use 何か (""something"") in questions and invitations."
+l06-d6,6,core,ready,grammar,「何を買いますか」の「何」はどう読みますか。,How is 何 read in 何を買いますか?,なん||なに||いく||だれ,1,"Before particle を, 何 is always read なに."
+l06-d7,6,core,ready,grammar,ちょっとここで休み（　）。—ええ、そうしましょう。,"Let’s rest here a bit. — Yes, let’s.",ます||ませんか||ましょう||ました,2,"Vましょう proposes a shared action (""Let’s..."")."
+l06-d8,6,core,ready,grammar,スーパーで果物を買いました。（　）、うちへ帰りました。,"I bought fruit at the supermarket. After that, I went home.",それから||いっしょに||とても||いつも,0,"それから connects consecutive events (""after that"")."
+l06-d9,6,core,ready,grammar,毎晩、部屋でCD（　）聞きます。,Every evening I listen to CDs in my room.,が||に||を||で,2,聞きます is a transitive verb taking object を.
+l06-d10,6,core,ready,grammar,A: 明日いっしょにお花見をしませんか。 B: （　）。,"A: Won’t you go flower viewing tomorrow? B: Yes, sounds great!",ええ、いいですね||何も食べません||こちらこそ||どういたしまして,0,ええ、いいですね warmly accepts an invitation.
+l07-d1,7,core,ready,grammar,パソコン（　）メールを送ります。,I send an email by PC.,で||に||へ||と,0,PC is a tool/medium -> particle で.
+l07-d2,7,core,ready,grammar,ミラーさんは木下さん（　）辞書を貸しました。,Mr. Miller lent a dictionary to Kinoshita.,から||で||に||を,2,Outward verb 貸します marks the recipient strictly with に.
+l07-d3,7,core,ready,grammar,もう手紙を出しましたか。— いいえ、（　）。,"Have you mailed the letter already? — No, not yet.",もうです||まだです||そうです||ちがいます,1,Negative answer to もう〜ましたか is always いいえ、まだです.
+l07-d4,7,core,ready,grammar,銀行（　）お金を借りました。,I borrowed money from the bank.,に||から||を||へ,1,"When receiving/borrowing from an organization (like a bank), use から."
+l07-d5,7,core,ready,grammar,「ありがとう」はベトナム語（　）何ですか。,"What is ""Arigatou"" in Vietnamese?",に||で||を||は,1,Language medium uses で.
+l07-d6,7,core,ready,grammar,誕生日に母（　）シャツをあげました。,On her birthday I gave a shirt to my mother.,から||に||で||を,1,あげます takes に for the recipient (never から).
+l07-d7,7,core,ready,grammar,私は佐藤先生に日本語を（　）。,I learn Japanese from Prof. Sato.,教えました||習いました||貸しました||あげました,1,"When the subject learns from a teacher, use 習います."
+l07-d8,7,core,ready,grammar,ごめんください。—いらっしゃい。どうぞ（　）。,Anybody home? — Welcome! Please come in.,お上がりください||いただきます||ごちそうさまでした||どういたしまして,0,どうぞお上がりください invites a guest inside a Japanese home.
+l07-d9,7,core,ready,grammar,友達に電話（　）かけました。,I called my friend on the phone.,に||を||で||へ,1,電話をかけます marks 電話 with を (and the person/place called with に).
+l07-d10,7,core,ready,grammar,ナイフとフォーク（　）肉を切ります。,I cut meat with a knife and fork.,で||に||を||から,0,Tools/utensils use particle で.
+l08-d1,8,core,ready,grammar,桜は（　）花ですね。,"Cherry blossoms are beautiful flowers, aren’t they?",きれい||きれいな||きれく||きれいの,1,"きれい is a な-adjective, so it takes な before a noun."
+l08-d2,8,core,ready,grammar,このテストはあまり（　）。,This test is not very difficult.,難しいです||難しくないです||難しいじゃありません||難しいでした,1,あまり pairs with negative 難しくないです.
+l08-d3,8,core,ready,grammar,新宿は（　）町ですか。— にぎやかな町です。,What kind of town is Shinjuku? — A lively town.,どう||どんな||どこ||どれ,1,Use どんな before a noun (どんな町).
+l08-d4,8,core,ready,grammar,このレストランは安いです（　）、あまりおいしくないです。,"This restaurant is cheap, but not very delicious.",そして||が||から||と,1,Cheap (+) vs. not delicious (-) contrasts with が.
+l08-d5,8,core,ready,grammar,富士山は（　）山です。,Mt. Fuji is a famous mountain.,有名||有名な||有名い||有名の,1,有名 is a な-adjective -> 有名な山.
+l08-d6,8,core,ready,grammar,きのうは天気があまり（　）。,The weather today is not very good.,いくないです||いいじゃありません||よくないです||いいくないです,2,The negative of いい is always よくないです.
+l08-d7,8,core,ready,grammar,日本の生活は（　）ですか。—とても楽しいです。,How is life in Japan? — Very enjoyable.,どう||どんな||どれ||どこ,0,"Without a noun after it, ask ""how is ~?"" with どうですか."
+l08-d8,8,core,ready,grammar,木村さんは親切です。（　）、おもしろい人です。,Kimura is kind. And an interesting person.,が||そして||あまり||よく,1,Two matching positive qualities connect across sentences with そして.
+l08-d9,8,core,ready,grammar,あの新しい寮は（　）便利ですね。,That new dorm is very convenient.,あまり||とても||ぜんぜん||すこし,1,Affirmative predicate 便利です pairs with とても.
+l08-d10,8,core,ready,grammar,日曜日、佐藤さんは（　）じゃありませんでした（→今は暇じゃありません）。,"On Sunday, Sato is not free.",暇||暇な||忙しい||静かな,0,"Before じゃありません, use the bare stem 暇 (no な)."
+l09-d1,9,core,ready,grammar,わたしはスポーツ（　）あまり好きじゃありません。,I don’t like sports very much.,を||が||で||に,1,好き / 嫌い always mark their target with が.
+l09-d2,9,core,ready,grammar,英語が（　）分かります。,I understand English a little.,ぜんぜん||あまり||少し||とても,2,少し pairs with affirmative 分かります.
+l09-d3,9,core,ready,grammar,（　）漢字が書けません。,I cannot write Kanji at all.,よく||だいたい||ぜんぜん||たくさん,2,ぜんぜん pairs with negative verbs.
+l09-d4,9,core,ready,grammar,（　）きのう会社を休みましたか。—頭が痛かったですから。,Why did you take off work yesterday? — Because I had a headache.,どこ||どうして||どんな||いくら,1,Ask for reasons using どうして.
+l09-d5,9,core,ready,grammar,きょうは時間が（　）ありますから、ゆっくり話しましょう。,"I have plenty of time today, so let’s talk leisurely.",たくさん||よく||ぜんぜん||あまり,0,Use たくさん for large quantity with あります.
+l09-d6,9,core,ready,grammar,サントスさんは絵（　）上手ですね。,Mr. Santos is good at drawing!,を||が||で||に,1,上手 (skillful) always takes が.
+l09-d7,9,core,ready,grammar,細かいお金がありません（　）、一万円札を出しました。,"Because I had no small change, I took out a 10,000-yen bill.",から||まで||そして||と,0,から marks the reason clause.
+l09-d8,9,core,ready,grammar,（　）音楽が好きですか。—クラシックが好きです。,What kind of music do you like? — Classical music.,どう||どんな||どれ||どこ,1,Use どんな before a noun (音楽).
+l09-d9,9,core,ready,grammar,ミラーさんの（　）は銀行員です。,Mr. Miller’s wife is a bank employee.,妻||奥さん||母||妹,1,Refer politely to someone else’s wife as 奥さん.
+l09-d10,9,core,ready,grammar,A: あした映画へ行きませんか。 B: すみません、約束がありますから、また（　）。,"A: Want to go to a movie tomorrow? B: Sorry, maybe next time.",今度お願いします||いただきます||ごめんください||どうぞ,0,また今度お願いします politely declines an invite for another time.
+l10-d1,10,core,ready,grammar,あそこに男の人が（　）。,There is a man over there.,あります||います||です||します,1,People are animate -> います.
+l10-d2,10,core,ready,grammar,銀行は病院と駅の（　）にあります。,The bank is between the hospital and the station.,中||隣||間||上,2,"A と B の 間 means ""between A and B""."
+l10-d3,10,core,ready,grammar,ミラーさんは今、事務所（　）います。,Mr. Miller is in the office right now.,で||を||に||へ,2,Existence verbs います/あります take に for location.
+l10-d4,10,core,ready,grammar,箱の中に古い写真（　）手紙などがあります。,"Inside the box there are old photos, letters, and so on.",と||や||も||に,1,Pair representative listing や with など.
+l10-d5,10,core,ready,grammar,庭に大きい桜の木が（　）。,There is a big cherry tree in the garden.,います||あります||します||みます,1,Trees and plants are inanimate in Japanese -> あります.
+l10-d6,10,core,ready,grammar,教室に（　）いません。,There is nobody in the classroom.,何も||誰も||どこも||いつも,1,"Use 誰もいません for ""nobody""."
+l10-d7,10,core,ready,grammar,冷蔵庫の中に（　）ありません。,There is nothing inside the refrigerator.,何も||誰も||何か||誰か,0,"Use 何もありません for ""nothing""."
+l10-d8,10,core,ready,grammar,ドアの（　）にスイッチがあります。,There is a switch to the right of the door.,右||中||間||いつ,0,"右 means ""right side"" (of a door/object)."
+l10-d9,10,core,ready,grammar,私のうちは駅の（　）にあります。,My house is near the station.,近く||中||間||した,0,"駅の近く means ""near the station""."
+l10-d10,10,core,ready,grammar,チリソースは棚の（　）にあります。,The chili sauce is on the very bottom of the shelf.,いちばん下||たくさん||ぜんぜん||だいたい,0,"いちばん下 means ""bottom-most / very bottom""."
+l06-deep-d1,6,deep,ready,particles,毎朝、家の近くの公園（　）散歩します。,Every morning I take a walk at the park near my house.,を||で||に||へ,1,Use で to mark the venue where an action (散歩します) takes place.
+l06-deep-d2,6,deep,ready,vocab,すみません、ちょっとお水（　）飲みます。,"Excuse me, I’ll drink a little water.",が||で||を||に,2,Transitive verb 飲みます takes direct object particle を.
+l06-deep-d3,6,deep,ready,grammar,明日、いっしょにお花見を（　）か。—ええ、いいですね。,"Won’t we do cherry-blossom viewing together tomorrow? — Yes, sounds good!",しません||します||しました||しましょう,0,Vませんか (しませんか) is the polite way to invite someone to do something together.
+l06-deep-d4,6,deep,ready,particles,午後三時に駅の前で先生（　）会います。,I will meet the teacher in front of the station at 3:00 PM.,を||で||と||に,3,会います marks the person you meet with に (not を).
+l06-deep-d5,6,deep,ready,grammar,昼ご飯を食べました。（　）、コーヒーを飲みました。,"I ate lunch. After that, I drank coffee.",しかし||それから||いっしょに||いつも,1,"それから links two sequential actions (""after that / and then"")."
+l07-deep-d1,7,deep,ready,particles,毎日、箸（　）ご飯を食べます。,Every day I eat rice with chopsticks.,を||に||で||から,2,Use particle で to indicate the tool or utensil used for an action.
+l07-deep-d2,7,deep,ready,particles,昨日、先輩（　）辞書をもらいました。,Yesterday I received a dictionary from my senior colleague.,を||に||へ||で,1,"With もらいます, the person you receive something from takes に (or から)."
+l07-deep-d3,7,deep,ready,vocab,もう宿題をしましたか。—いいえ、（　）。,"Have you done your homework yet? — No, not yet.",しました||しませんでした||まだです||もうです,2,The standard negative reply to もう〜ましたか is いいえ、まだです.
+l07-deep-d4,7,deep,ready,grammar,母は私に花（　）くれました。 / 私は母（　）花をあげました。,I gave flowers to my mother.,は||に||で||から,1,"With あげます, mark the recipient with particle に."
+l07-deep-d5,7,deep,ready,vocab,佐藤さんに傘を（　）ましたから、今私の部屋にあります。,"Because I borrowed an umbrella from Sato-san, it is in my room now.",貸し||借り||あげ||教え,1,"借りました means ""borrowed"", whereas 貸しました means ""lent""."
+l08-deep-d1,8,deep,ready,grammar,ワット先生はとても（　）先生です。,Professor Watt is a very kind teacher.,親切||親切な||親切い||親切の,1,"親切 is a な-adjective, so it requires な before a noun (親切な先生)."
+l08-deep-d2,8,deep,ready,grammar,今日はあまり（　）。,It is not very cold today.,寒いです||寒くないです||寒いじゃありません||寒じゃありません,1,"あまり pairs with negative forms; for い-adjectives like 寒い, change い → くないです."
+l08-deep-d3,8,deep,ready,vocab,A：東京は（　）町ですか。　B：とてもにぎやかな町です。,A: What kind of city is Tokyo? B: It is a very lively city.,どれ||どの||どんな||どう,2,"Use どんな + Noun to ask ""what kind of ~""."
+l08-deep-d4,8,deep,ready,grammar,駅前の新しいレストランは（　）。,How is the new restaurant in front of the station?,何ですか||どんなですか||どこですか||どうですか,3,"Use どうですか (""How is it?"") when asking for impressions without a noun following."
+l08-deep-d5,8,deep,ready,grammar,このテストは（　）ないですから、安心してください。,"This test is not hard, so please relax.",難しかっ||難しく||難しいく||難しじゃ,1,い-adjective negation replaces final い with く + ないです (難しくない).
+l09-deep-d1,9,deep,ready,particles,鈴木さんは絵（　）とても上手です。,Suzuki-san is very good at drawing.,を||に||が||で,2,上手です / 下手です / 好きです / 分かります always mark the target with が.
+l09-deep-d2,9,deep,ready,vocab,フランス語は（　）分かりません。,I don’t understand French at all.,よく||だいたい||少し||ぜんぜん,3,"ぜんぜん pairs with negative verbs (分かりません) to mean ""not at all""."
+l09-deep-d3,9,deep,ready,grammar,時間がありません（　）、タクシーで行きましょう。,"Because we have no time, let’s go by taxi.",から||まで||より||けど,0,"から follows a clause to explain the reason (""because ~"")."
+l09-deep-d4,9,deep,ready,vocab,今日は細かいお金が（　）ありませんから、コンビニで崩します。,"Because I have no small change today, I’ll break a bill at the convenience store.",ぜんぜん||よく||とても||たくさん,0,"ぜんぜん + ありません means ""do not have any at all""."
+l09-deep-d5,9,deep,ready,grammar,（　）今日は早く帰りますか。—用事がありますから。,Why are you going home early today? — Because I have errands.,どんな||どうして||どちら||どれ,1,"Use どうして to ask ""why"", and reply with 〜から."
+l10-deep-d1,10,deep,ready,grammar,庭に大きな木が三本（　）。,There are three big trees in the garden.,います||あります||します||見ます,1,"Trees and plants do not move on their own, so use あります."
+l10-deep-d2,10,deep,ready,particles,佐藤さんは会議室（　）います。,Ms. Sato is in the conference room.,で||を||に||へ,2,Existence verbs います and あります mark the location with に (not で).
+l10-deep-d3,10,deep,ready,vocab,本屋はスーパーと銀行の（　）にあります。,The bookstore is between the supermarket and the bank.,隣||中||間||後ろ,2,"AとBの間 (aida) means ""between A and B""."
+l10-deep-d4,10,deep,ready,grammar,冷蔵庫の中に（　）がありますか。—ええ、牛乳とパンがあります。,"Is there anything inside the fridge? — Yes, there is milk and bread.",誰||何||どこ||いつ,1,Use 何がありますか when asking about inanimate objects.
+l10-deep-d5,10,deep,ready,grammar,あそこに犬が（　）よ。かわいいですね。,"There is a dog over there! It’s cute, isn’t it?",あります||います||です||なります,1,"Dogs are animate creatures, so use います."

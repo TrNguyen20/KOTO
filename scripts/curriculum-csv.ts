@@ -3,6 +3,15 @@ import path from 'node:path';
 import { AVAILABLE_LESSON_NUMBERS, getLessonMeta } from '../lib/minna-index';
 import { loadBaseMinnaLessonPack } from '../lib/minna/loader';
 import { N5_UNIT_1_LESSONS } from '../lib/minna/n5-unit1';
+import { N5_UNIT_2_LESSONS } from '../lib/minna/n5-unit2';
+import { N5_UNIT_3_LESSONS } from '../lib/minna/n5-unit3';
+import { N5_UNIT_4_LESSONS } from '../lib/minna/n5-unit4';
+import { N5_UNIT_5_LESSONS } from '../lib/minna/n5-unit5';
+import { N4_UNIT_6_LESSONS } from '../lib/minna/n4-unit6';
+import { N4_UNIT_7_LESSONS } from '../lib/minna/n4-unit7';
+import { N4_UNIT_8_LESSONS } from '../lib/minna/n4-unit8';
+import { N4_UNIT_9_LESSONS } from '../lib/minna/n4-unit9';
+import { N4_UNIT_10_LESSONS } from '../lib/minna/n4-unit10';
 import { getReadingQuestions } from '../lib/minna/reading-questions';
 import type { LessonChallenge, LessonTile, RubySegment } from '../lib/koto-data';
 import type {
@@ -17,9 +26,118 @@ import type {
 import type { N5SearchEntry } from '../lib/minna/n5-engine';
 
 const ROOT = process.cwd();
-const UNIT1_CSV_DIR = path.resolve(ROOT, 'content/sheets/unit1');
-const KANJIVG_N5_PATH = path.resolve(ROOT, 'lib/kanjivg-n5.json');
 const SEARCH_INDEX_PATH = path.resolve(ROOT, 'lib/minna/search-index.json');
+
+interface UnitConfig {
+  unitNum: number;
+  startLesson: number;
+  endLesson: number;
+  jlptDefault: 'N5' | 'N4';
+  csvDir: string;
+  kanjivgPath: string;
+  lessons: MinnaLessonPack[];
+}
+
+const UNIT_CONFIGS: Record<number, UnitConfig> = {
+  1: {
+    unitNum: 1,
+    startLesson: 1,
+    endLesson: 5,
+    jlptDefault: 'N5',
+    csvDir: path.resolve(ROOT, 'content/sheets/unit1'),
+    kanjivgPath: path.resolve(ROOT, 'lib/kanjivg-n5.json'),
+    lessons: N5_UNIT_1_LESSONS,
+  },
+  2: {
+    unitNum: 2,
+    startLesson: 6,
+    endLesson: 10,
+    jlptDefault: 'N5',
+    csvDir: path.resolve(ROOT, 'content/sheets/unit2'),
+    kanjivgPath: path.resolve(ROOT, 'lib/kanjivg-n5.json'),
+    lessons: N5_UNIT_2_LESSONS,
+  },
+  3: {
+    unitNum: 3,
+    startLesson: 11,
+    endLesson: 15,
+    jlptDefault: 'N5',
+    csvDir: path.resolve(ROOT, 'content/sheets/unit3'),
+    kanjivgPath: path.resolve(ROOT, 'lib/kanjivg-n5.json'),
+    lessons: N5_UNIT_3_LESSONS,
+  },
+  4: {
+    unitNum: 4,
+    startLesson: 16,
+    endLesson: 20,
+    jlptDefault: 'N5',
+    csvDir: path.resolve(ROOT, 'content/sheets/unit4'),
+    kanjivgPath: path.resolve(ROOT, 'lib/kanjivg-n5.json'),
+    lessons: N5_UNIT_4_LESSONS,
+  },
+  5: {
+    unitNum: 5,
+    startLesson: 21,
+    endLesson: 25,
+    jlptDefault: 'N5',
+    csvDir: path.resolve(ROOT, 'content/sheets/unit5'),
+    kanjivgPath: path.resolve(ROOT, 'lib/kanjivg-n5.json'),
+    lessons: N5_UNIT_5_LESSONS,
+  },
+  6: {
+    unitNum: 6,
+    startLesson: 26,
+    endLesson: 30,
+    jlptDefault: 'N4',
+    csvDir: path.resolve(ROOT, 'content/sheets/unit6'),
+    kanjivgPath: path.resolve(ROOT, 'lib/kanjivg-n4-unit6.json'),
+    lessons: N4_UNIT_6_LESSONS,
+  },
+  7: {
+    unitNum: 7,
+    startLesson: 31,
+    endLesson: 35,
+    jlptDefault: 'N4',
+    csvDir: path.resolve(ROOT, 'content/sheets/unit7'),
+    kanjivgPath: path.resolve(ROOT, 'lib/kanjivg-n4-unit7.json'),
+    lessons: N4_UNIT_7_LESSONS,
+  },
+  8: {
+    unitNum: 8,
+    startLesson: 36,
+    endLesson: 40,
+    jlptDefault: 'N4',
+    csvDir: path.resolve(ROOT, 'content/sheets/unit8'),
+    kanjivgPath: path.resolve(ROOT, 'lib/kanjivg-n4-unit8.json'),
+    lessons: N4_UNIT_8_LESSONS,
+  },
+  9: {
+    unitNum: 9,
+    startLesson: 41,
+    endLesson: 45,
+    jlptDefault: 'N4',
+    csvDir: path.resolve(ROOT, 'content/sheets/unit9'),
+    kanjivgPath: path.resolve(ROOT, 'lib/kanjivg-n4-unit9.json'),
+    lessons: N4_UNIT_9_LESSONS,
+  },
+  10: {
+    unitNum: 10,
+    startLesson: 46,
+    endLesson: 50,
+    jlptDefault: 'N4',
+    csvDir: path.resolve(ROOT, 'content/sheets/unit10'),
+    kanjivgPath: path.resolve(ROOT, 'lib/kanjivg-n4-unit10.json'),
+    lessons: N4_UNIT_10_LESSONS,
+  },
+};
+
+function getUnitConfig(unitNum: number): UnitConfig {
+  const cfg = UNIT_CONFIGS[unitNum];
+  if (!cfg) {
+    throw new Error(`Unsupported unit ${unitNum} (supported: 1..10)`);
+  }
+  return cfg;
+}
 
 // ---------------------------------------------------------------------------
 // RFC-4180 CSV parser & writer
@@ -174,7 +292,7 @@ function deterministicShuffle<T>(items: T[], seedKey: string): T[] {
 }
 
 // ---------------------------------------------------------------------------
-// Export Unit 1 to content/sheets/unit1/*.csv
+// CSV Headers
 // ---------------------------------------------------------------------------
 
 const VOCAB_HEADERS = [
@@ -274,7 +392,12 @@ const DRILLS_HEADERS = [
   'explanation',
 ];
 
-function exportUnit1() {
+// ---------------------------------------------------------------------------
+// Export Unit (1..10) -> content/sheets/unit{N}/*.csv
+// ---------------------------------------------------------------------------
+
+function exportUnit(unitNum: number) {
+  const cfg = getUnitConfig(unitNum);
   const vocabRows: Record<string, string | number>[] = [];
   const kanjiRows: Record<string, string | number>[] = [];
   const passageRows: Record<string, string | number>[] = [];
@@ -282,7 +405,7 @@ function exportUnit1() {
   const challengeRows: Record<string, string | number>[] = [];
   const drillRows: Record<string, string | number>[] = [];
 
-  for (const pack of N5_UNIT_1_LESSONS) {
+  for (const pack of cfg.lessons) {
     const lesson = pack.lessonNumber;
     const tag = `l${String(lesson).padStart(2, '0')}`;
 
@@ -352,7 +475,7 @@ function exportUnit1() {
         questionRows.push({
           passageId,
           lesson,
-          questionId: q.id || `q${qIdx + 1}`,
+          questionId: q.id || (idx === 0 ? `q${qIdx + 1}` : `p2_q${qIdx + 1}`),
           tier: q.tier ?? (p.tier ?? (idx === 0 ? 'core' : 'deep')),
           status: 'ready',
           questionType: q.questionType ?? 'detail',
@@ -412,20 +535,20 @@ function exportUnit1() {
     }
   }
 
-  writeCsvFile(path.join(UNIT1_CSV_DIR, 'Vocab_Bank.csv'), VOCAB_HEADERS, vocabRows);
-  writeCsvFile(path.join(UNIT1_CSV_DIR, 'Kanji_Bank.csv'), KANJI_HEADERS, kanjiRows);
-  writeCsvFile(path.join(UNIT1_CSV_DIR, 'Reading_Passages.csv'), READING_PASSAGES_HEADERS, passageRows);
-  writeCsvFile(path.join(UNIT1_CSV_DIR, 'Reading_Questions.csv'), READING_QUESTIONS_HEADERS, questionRows);
-  writeCsvFile(path.join(UNIT1_CSV_DIR, 'Challenges_Bank.csv'), CHALLENGES_HEADERS, challengeRows);
-  writeCsvFile(path.join(UNIT1_CSV_DIR, 'Drills_Bank.csv'), DRILLS_HEADERS, drillRows);
+  writeCsvFile(path.join(cfg.csvDir, 'Vocab_Bank.csv'), VOCAB_HEADERS, vocabRows);
+  writeCsvFile(path.join(cfg.csvDir, 'Kanji_Bank.csv'), KANJI_HEADERS, kanjiRows);
+  writeCsvFile(path.join(cfg.csvDir, 'Reading_Passages.csv'), READING_PASSAGES_HEADERS, passageRows);
+  writeCsvFile(path.join(cfg.csvDir, 'Reading_Questions.csv'), READING_QUESTIONS_HEADERS, questionRows);
+  writeCsvFile(path.join(cfg.csvDir, 'Challenges_Bank.csv'), CHALLENGES_HEADERS, challengeRows);
+  writeCsvFile(path.join(cfg.csvDir, 'Drills_Bank.csv'), DRILLS_HEADERS, drillRows);
 
   console.log(
-    `[KOTO CSV] Exported Unit 1 -> ${UNIT1_CSV_DIR}: ${vocabRows.length} vocab, ${kanjiRows.length} kanji, ${passageRows.length} passages, ${questionRows.length} reading Qs, ${challengeRows.length} challenges, ${drillRows.length} drills.`
+    `[KOTO CSV] Exported Unit ${unitNum} (L${cfg.startLesson}–L${cfg.endLesson}) -> ${path.relative(ROOT, cfg.csvDir)}: ${vocabRows.length} vocab, ${kanjiRows.length} kanji, ${passageRows.length} passages, ${questionRows.length} reading Qs, ${challengeRows.length} challenges, ${drillRows.length} drills.`
   );
 }
 
 // ---------------------------------------------------------------------------
-// Import Unit 1 from content/sheets/unit1/*.csv
+// Import Unit (1..10) from content/sheets/unit{N}/*.csv
 // ---------------------------------------------------------------------------
 
 function normalizeTier(raw: string, fallback: ContentTier = 'core'): ContentTier {
@@ -442,19 +565,21 @@ function parseStatusReady(raw: string): boolean {
   throw new Error(`Invalid status "${raw}" (expected "ready", "draft", or "archived")`);
 }
 
-async function importUnit1() {
+async function importUnit(unitNum: number, skipSearchIndex = false): Promise<MinnaLessonPack[]> {
+  const cfg = getUnitConfig(unitNum);
   const errors: string[] = [];
-  const kanjivgN5 = JSON.parse(fs.readFileSync(KANJIVG_N5_PATH, 'utf8')) as Record<string, string[]>;
+  const kanjivgMap = JSON.parse(fs.readFileSync(cfg.kanjivgPath, 'utf8')) as Record<string, string[]>;
+  const kvgName = path.basename(cfg.kanjivgPath);
 
-  const vocabCsv = parseCsvRows(fs.readFileSync(path.join(UNIT1_CSV_DIR, 'Vocab_Bank.csv'), 'utf8'));
-  const kanjiCsv = parseCsvRows(fs.readFileSync(path.join(UNIT1_CSV_DIR, 'Kanji_Bank.csv'), 'utf8'));
-  const passageCsv = parseCsvRows(fs.readFileSync(path.join(UNIT1_CSV_DIR, 'Reading_Passages.csv'), 'utf8'));
-  const questionCsv = parseCsvRows(fs.readFileSync(path.join(UNIT1_CSV_DIR, 'Reading_Questions.csv'), 'utf8'));
-  const challengeCsv = parseCsvRows(fs.readFileSync(path.join(UNIT1_CSV_DIR, 'Challenges_Bank.csv'), 'utf8'));
-  const drillCsv = parseCsvRows(fs.readFileSync(path.join(UNIT1_CSV_DIR, 'Drills_Bank.csv'), 'utf8'));
+  const vocabCsv = parseCsvRows(fs.readFileSync(path.join(cfg.csvDir, 'Vocab_Bank.csv'), 'utf8'));
+  const kanjiCsv = parseCsvRows(fs.readFileSync(path.join(cfg.csvDir, 'Kanji_Bank.csv'), 'utf8'));
+  const passageCsv = parseCsvRows(fs.readFileSync(path.join(cfg.csvDir, 'Reading_Passages.csv'), 'utf8'));
+  const questionCsv = parseCsvRows(fs.readFileSync(path.join(cfg.csvDir, 'Reading_Questions.csv'), 'utf8'));
+  const challengeCsv = parseCsvRows(fs.readFileSync(path.join(cfg.csvDir, 'Challenges_Bank.csv'), 'utf8'));
+  const drillCsv = parseCsvRows(fs.readFileSync(path.join(cfg.csvDir, 'Drills_Bank.csv'), 'utf8'));
 
   const baseByLesson = new Map<number, MinnaLessonPack>(
-    N5_UNIT_1_LESSONS.map((l) => [l.lessonNumber, l])
+    cfg.lessons.map((l) => [l.lessonNumber, l])
   );
 
   const vocabByLesson = new Map<number, MinnaVocabEntry[]>();
@@ -472,8 +597,12 @@ async function importUnit1() {
     try {
       if (!parseStatusReady(row.status)) continue;
       const lesson = Number(row.lesson);
-      if (lesson < 1 || lesson > 5) throw new Error(`Out-of-range Unit 1 lesson "${row.lesson}"`);
-      if (!row.id || seenVocabIds.has(row.id)) throw new Error(`Duplicate or empty vocab id "${row.id}"`);
+      if (lesson < cfg.startLesson || lesson > cfg.endLesson) {
+        throw new Error(`Out-of-range Unit ${unitNum} lesson "${row.lesson}"`);
+      }
+      if (!row.id || seenVocabIds.has(row.id)) {
+        throw new Error(`Duplicate or empty vocab id "${row.id}"`);
+      }
       seenVocabIds.add(row.id);
 
       const segments = parseRubyNotation(row.exampleRuby);
@@ -519,18 +648,20 @@ async function importUnit1() {
     try {
       if (!parseStatusReady(row.status)) continue;
       const lesson = Number(row.lesson);
-      if (lesson < 1 || lesson > 5) throw new Error(`Out-of-range Unit 1 lesson "${row.lesson}"`);
+      if (lesson < cfg.startLesson || lesson > cfg.endLesson) {
+        throw new Error(`Out-of-range Unit ${unitNum} lesson "${row.lesson}"`);
+      }
       const strokes = Number(row.strokes);
       if (!row.char || !row.meaning || !row.meaningVi || !Number.isFinite(strokes) || strokes <= 0) {
         throw new Error(`Invalid kanji metadata for "${row.char}"`);
       }
-      const kvgStrokes = kanjivgN5[row.char];
+      const kvgStrokes = kanjivgMap[row.char];
       if (!Array.isArray(kvgStrokes) || kvgStrokes.length === 0) {
-        throw new Error(`Missing KanjiVG SVG strokes in lib/kanjivg-n5.json for "${row.char}"`);
+        throw new Error(`Missing KanjiVG SVG strokes in ${kvgName} for "${row.char}"`);
       }
       if (kvgStrokes.length !== strokes) {
         throw new Error(
-          `Stroke count mismatch for "${row.char}" (CSV=${strokes}, kanjivg-n5=${kvgStrokes.length})`
+          `Stroke count mismatch for "${row.char}" (CSV=${strokes}, ${kvgName}=${kvgStrokes.length})`
         );
       }
 
@@ -550,7 +681,7 @@ async function importUnit1() {
       const entry: MinnaKanjiEntry = {
         char: row.char,
         lesson,
-        jlpt: (row.jlpt as MinnaKanjiEntry['jlpt']) || 'N5',
+        jlpt: (row.jlpt as MinnaKanjiEntry['jlpt']) || cfg.jlptDefault,
         meaning: row.meaning,
         meaningVi: row.meaningVi,
         strokes,
@@ -617,7 +748,9 @@ async function importUnit1() {
     try {
       if (!parseStatusReady(row.status)) continue;
       const lesson = Number(row.lesson);
-      if (lesson < 1 || lesson > 5) throw new Error(`Out-of-range Unit 1 lesson "${row.lesson}"`);
+      if (lesson < cfg.startLesson || lesson > cfg.endLesson) {
+        throw new Error(`Out-of-range Unit ${unitNum} lesson "${row.lesson}"`);
+      }
       const rubyList = row.sentencesRuby.split('||');
       const romajiList = row.sentencesRomaji.split('||');
       const enList = row.sentencesEn.split('||');
@@ -641,6 +774,12 @@ async function importUnit1() {
       const firstQ = qs[0];
       const basePack = baseByLesson.get(lesson);
       const isPrimary = tier === 'core' || row.passageId.endsWith('-p1');
+
+      if (!isPrimary && !qs.some((q) => q.id.startsWith('p2_'))) {
+        throw new Error(
+          `Extra reading passage "${row.passageId}" question IDs must start with "p2_" (found: ${qs.map((q) => q.id).join(', ')})`
+        );
+      }
 
       const passage: MinnaReadingPassage = {
         lesson,
@@ -669,7 +808,6 @@ async function importUnit1() {
           ...(firstQ.tier ? { tier: firstQ.tier } : {}),
           ...(firstQ.questionType ? { questionType: firstQ.questionType } : {}),
         },
-        // For primary passage: store remaining questions (q2..qN); for extra passage: store all (p2_q1..p2_qN)
         ...(isPrimary
           ? qs.length > 1
             ? { questions: qs.slice(1) }
@@ -690,7 +828,9 @@ async function importUnit1() {
     try {
       if (!parseStatusReady(row.status)) continue;
       const lesson = Number(row.lesson);
-      if (lesson < 1 || lesson > 5) throw new Error(`Out-of-range Unit 1 lesson "${row.lesson}"`);
+      if (lesson < cfg.startLesson || lesson > cfg.endLesson) {
+        throw new Error(`Out-of-range Unit ${unitNum} lesson "${row.lesson}"`);
+      }
       if (!row.id || seenChallengeIds.has(row.id)) {
         throw new Error(`Duplicate or empty challenge id "${row.id}"`);
       }
@@ -709,7 +849,12 @@ async function importUnit1() {
             accent === 'primary' || accent === 'secondary' || accent === 'neutral'
               ? accent
               : 'neutral';
-          return { role, expectedWord, kana: kana || expectedWord, accent: validAccent as 'primary' | 'secondary' | 'neutral' };
+          return {
+            role,
+            expectedWord,
+            kana: kana || expectedWord,
+            accent: validAccent as 'primary' | 'secondary' | 'neutral',
+          };
         });
       if (parsedSlots.length === 0) throw new Error('Empty slotsSpec');
 
@@ -792,7 +937,9 @@ async function importUnit1() {
     try {
       if (!parseStatusReady(row.status)) continue;
       const lesson = Number(row.lesson);
-      if (lesson < 1 || lesson > 5) throw new Error(`Out-of-range Unit 1 lesson "${row.lesson}"`);
+      if (lesson < cfg.startLesson || lesson > cfg.endLesson) {
+        throw new Error(`Out-of-range Unit ${unitNum} lesson "${row.lesson}"`);
+      }
       if (!row.id || seenDrillIds.has(row.id)) {
         throw new Error(`Duplicate or empty drill id "${row.id}"`);
       }
@@ -827,25 +974,26 @@ async function importUnit1() {
     }
   }
 
-  for (let lesson = 1; lesson <= 5; lesson++) {
-    if (!baseByLesson.get(lesson)) errors.push(`Missing base lesson pack L0${lesson}`);
-    if ((vocabByLesson.get(lesson)?.length ?? 0) === 0) errors.push(`L0${lesson}: Empty vocab`);
-    if ((kanjiByLesson.get(lesson)?.length ?? 0) === 0) errors.push(`L0${lesson}: Empty kanji`);
-    if ((passagesByLesson.get(lesson)?.length ?? 0) === 0) errors.push(`L0${lesson}: Empty reading`);
-    if ((challengesByLesson.get(lesson)?.length ?? 0) === 0) errors.push(`L0${lesson}: Empty challenges`);
-    if ((drillsByLesson.get(lesson)?.length ?? 0) === 0) errors.push(`L0${lesson}: Empty drills`);
+  for (let lesson = cfg.startLesson; lesson <= cfg.endLesson; lesson++) {
+    const tag = `L${String(lesson).padStart(2, '0')}`;
+    if (!baseByLesson.get(lesson)) errors.push(`Missing base lesson pack ${tag}`);
+    if ((vocabByLesson.get(lesson)?.length ?? 0) === 0) errors.push(`${tag}: Empty vocab`);
+    if ((kanjiByLesson.get(lesson)?.length ?? 0) === 0) errors.push(`${tag}: Empty kanji`);
+    if ((passagesByLesson.get(lesson)?.length ?? 0) === 0) errors.push(`${tag}: Empty reading`);
+    if ((challengesByLesson.get(lesson)?.length ?? 0) === 0) errors.push(`${tag}: Empty challenges`);
+    if ((drillsByLesson.get(lesson)?.length ?? 0) === 0) errors.push(`${tag}: Empty drills`);
   }
 
   if (errors.length > 0) {
-    console.error(`[KOTO CSV] Import aborted due to ${errors.length} validation error(s):`);
+    console.error(`[KOTO CSV] Unit ${unitNum} import aborted due to ${errors.length} validation error(s):`);
     for (const e of errors) {
       console.error(`  x ${e}`);
     }
     process.exit(1);
   }
 
-  const updatedUnit1Packs: MinnaLessonPack[] = [];
-  for (let lesson = 1; lesson <= 5; lesson++) {
+  const updatedPacks: MinnaLessonPack[] = [];
+  for (let lesson = cfg.startLesson; lesson <= cfg.endLesson; lesson++) {
     const base = baseByLesson.get(lesson)!;
     const lessonPassages = passagesByLesson.get(lesson)!;
     const corePassage =
@@ -868,25 +1016,28 @@ async function importUnit1() {
         drills: drillsByLesson.get(lesson)!,
       },
     };
-    updatedUnit1Packs.push(updated);
+    updatedPacks.push(updated);
 
     const tsContent =
       `import { MinnaLessonPack } from '@/lib/minna-types';\n\n` +
       `export const LESSON_${lesson}: MinnaLessonPack = ${JSON.stringify(updated, null, 2)};\n`;
-    const outPath = path.resolve(ROOT, `lib/minna/unit1/lesson${lesson}.ts`);
+    const outPath = path.resolve(ROOT, `lib/minna/unit${unitNum}/lesson${lesson}.ts`);
     fs.writeFileSync(outPath, tsContent, 'utf8');
   }
 
   console.log(
-    `[KOTO CSV] Imported Unit 1 (Lessons 1–5) into lib/minna/unit1/lesson1..5.ts: ` +
-      `${updatedUnit1Packs.reduce((s, p) => s + p.vocab.length, 0)} vocab, ` +
-      `${updatedUnit1Packs.reduce((s, p) => s + p.kanji.length, 0)} kanji, ` +
-      `${updatedUnit1Packs.reduce((s, p) => s + 1 + (p.extraReadings?.length ?? 0), 0)} passages, ` +
-      `${updatedUnit1Packs.reduce((s, p) => s + p.exercises.challenges.length, 0)} challenges, ` +
-      `${updatedUnit1Packs.reduce((s, p) => s + p.exercises.drills.length, 0)} drills.`
+    `[KOTO CSV] Imported Unit ${unitNum} (L${cfg.startLesson}–L${cfg.endLesson}) into lib/minna/unit${unitNum}/lesson${cfg.startLesson}..${cfg.endLesson}.ts: ` +
+      `${updatedPacks.reduce((s, p) => s + p.vocab.length, 0)} vocab, ` +
+      `${updatedPacks.reduce((s, p) => s + p.kanji.length, 0)} kanji, ` +
+      `${updatedPacks.reduce((s, p) => s + 1 + (p.extraReadings?.length ?? 0), 0)} passages, ` +
+      `${updatedPacks.reduce((s, p) => s + p.exercises.challenges.length, 0)} challenges, ` +
+      `${updatedPacks.reduce((s, p) => s + p.exercises.drills.length, 0)} drills.`
   );
 
-  await buildSearchIndexJson(new Map(updatedUnit1Packs.map((p) => [p.lessonNumber, p])));
+  if (!skipSearchIndex) {
+    await buildSearchIndexJson(new Map(updatedPacks.map((p) => [p.lessonNumber, p])));
+  }
+  return updatedPacks;
 }
 
 // ---------------------------------------------------------------------------
@@ -1002,21 +1153,65 @@ async function buildSearchIndexJson(overridePacks?: Map<number, MinnaLessonPack>
 // Main CLI Entrypoint
 // ---------------------------------------------------------------------------
 
+function parseRangeArg(raw: string): number[] {
+  const m = /^(\d+)-(\d+)$/.exec(raw.trim());
+  if (!m) throw new Error(`Invalid range "${raw}" (expected e.g. 2-10)`);
+  const start = Number(m[1]);
+  const end = Number(m[2]);
+  if (start > end || start < 1 || end > 10) {
+    throw new Error(`Unit range must be within 1..10 (got ${start}-${end})`);
+  }
+  const units: number[] = [];
+  for (let u = start; u <= end; u++) units.push(u);
+  return units;
+}
+
 async function main() {
   const args = process.argv.slice(2);
-  if (args.includes('--export-unit=1')) {
-    exportUnit1();
+
+  const exportUnitArg = args.find((a) => a.startsWith('--export-unit='));
+  if (exportUnitArg) {
+    const unitNum = Number(exportUnitArg.split('=')[1]);
+    exportUnit(unitNum);
     return;
   }
-  if (args.includes('--import-unit=1')) {
-    await importUnit1();
+
+  const exportRangeArg = args.find((a) => a.startsWith('--export-range='));
+  if (exportRangeArg) {
+    const units = parseRangeArg(exportRangeArg.split('=')[1]);
+    for (const u of units) exportUnit(u);
     return;
   }
+
+  const importUnitArg = args.find((a) => a.startsWith('--import-unit='));
+  if (importUnitArg) {
+    const unitNum = Number(importUnitArg.split('=')[1]);
+    await importUnit(unitNum, args.includes('--skip-search-index'));
+    return;
+  }
+
+  const importRangeArg = args.find((a) => a.startsWith('--import-range='));
+  if (importRangeArg) {
+    const units = parseRangeArg(importRangeArg.split('=')[1]);
+    const overrideMap = new Map<number, MinnaLessonPack>();
+    for (const u of units) {
+      const packs = await importUnit(u, true);
+      for (const p of packs) overrideMap.set(p.lessonNumber, p);
+    }
+    if (!args.includes('--skip-search-index')) {
+      await buildSearchIndexJson(overrideMap);
+    }
+    return;
+  }
+
   if (args.includes('--build-search-index')) {
     await buildSearchIndexJson();
     return;
   }
-  console.log('Usage: tsx scripts/curriculum-csv.ts [--export-unit=1 | --import-unit=1 | --build-search-index]');
+
+  console.log(
+    'Usage: tsx scripts/curriculum-csv.ts [--export-unit=N | --export-range=A-B | --import-unit=N | --import-range=A-B | --build-search-index]'
+  );
   process.exit(1);
 }
 

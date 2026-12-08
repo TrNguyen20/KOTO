@@ -138,6 +138,26 @@ function sanitizeLessonStatsMap(
         : [],
       writingTotal:
         typeof v.writingTotal === 'number' ? Math.max(0, v.writingTotal) : 0,
+      vocabCompletedIds: Array.isArray(v.vocabCompletedIds)
+        ? v.vocabCompletedIds.filter((c): c is string => typeof c === 'string').slice(0, 60)
+        : [],
+      grammarCompletedIds: Array.isArray(v.grammarCompletedIds)
+        ? v.grammarCompletedIds.filter((c): c is string => typeof c === 'string').slice(0, 20)
+        : [],
+      drillCompletedIds: Array.isArray(v.drillCompletedIds)
+        ? v.drillCompletedIds.filter((c): c is string => typeof c === 'string').slice(0, 30)
+        : [],
+      listeningCompletedIds: Array.isArray(v.listeningCompletedIds)
+        ? v.listeningCompletedIds.filter((c): c is string => typeof c === 'string').slice(0, 20)
+        : [],
+      readingCompletedIds: Array.isArray(v.readingCompletedIds)
+        ? v.readingCompletedIds.filter((c): c is string => typeof c === 'string').slice(0, 20)
+        : [],
+      coreCompletionPct:
+        typeof v.coreCompletionPct === 'number'
+          ? Math.max(0, Math.min(100, Math.round(v.coreCompletionPct)))
+          : 0,
+      coreCompleted: Boolean(v.coreCompleted),
     };
   }
   return out;

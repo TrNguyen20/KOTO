@@ -5,6 +5,7 @@ import {
   Volume2,
   RotateCw,
   CheckCircle2,
+  Circle,
   Mic,
   BookOpen,
   PenTool,
@@ -1223,6 +1224,7 @@ export function ReadingLibraryView() {
     showFurigana,
     toggleFurigana,
     lessonStats,
+    toggleCoreItemCompleted,
     recordLessonSkillProgress,
     recordSkillMistake,
     uiLocale,
@@ -1257,6 +1259,10 @@ export function ReadingLibraryView() {
   );
 
   const savedStat = lessonStats[String(activeLessonNumber)];
+  const completedReadingIds = useMemo(
+    () => new Set(savedStat?.readingCompletedIds ?? []),
+    [savedStat?.readingCompletedIds]
+  );
   const activeReadingAnswers = useMemo(() => {
     const fromSaved: Record<string, string> = {
       ...(savedStat?.readingChoice ? { q1: savedStat.readingChoice } : {}),
@@ -1545,6 +1551,11 @@ export function ReadingLibraryView() {
                   {readingQuestions.map((q, qIdx) => {
                     const selectedForQ = activeReadingAnswers[q.id] ?? null;
                     const isQCorrect = selectedForQ === q.correctId;
+                    const isCoreReadingItem =
+                      (activePassage?.tier ?? 'core') === 'core' &&
+                      (q.tier ?? 'core') === 'core';
+                    const isQDone =
+                      completedReadingIds.has(q.id) || (selectedForQ !== null && isQCorrect);
                     const promptText = isVi && q.promptVi ? q.promptVi : q.prompt;
                     const explanationText =
                       isVi && q.explanationVi ? q.explanationVi : q.explanation;
@@ -1555,21 +1566,47 @@ export function ReadingLibraryView() {
                         className="p-4 sm:p-5 rounded-md bg-surface-container-low/70 border border-outline-variant/20 flex flex-col justify-between gap-3.5"
                       >
                         <div className="space-y-3">
-                          <div className="flex items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
                             <span className="text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-xs bg-surface-container-lowest border border-on-surface/10 text-secondary font-bold">
                               {t(`Câu ${qIdx + 1}`, `Question ${qIdx + 1}`)}
                             </span>
-                            {selectedForQ !== null && (
-                              <span
-                                className={`text-[10px] font-mono font-bold ${
-                                  isQCorrect ? 'text-tertiary' : 'text-error'
-                                }`}
-                              >
-                                {isQCorrect
-                                  ? t('正解 · Chính xác', '正解 · Correct')
-                                  : t('要復習 · Chưa đúng', '要復習 · Try again')}
-                              </span>
-                            )}
+                            <div className="flex items-center gap-2">
+                              {selectedForQ !== null && (
+                                <span
+                                  className={`text-[10px] font-mono font-bold ${
+                                    isQCorrect ? 'text-tertiary' : 'text-error'
+                                  }`}
+                                >
+                                  {isQCorrect
+                                    ? t('正解 · Chính xác', '正解 · Correct')
+                                    : t('要復習 · Chưa đúng', '要復習 · Try again')}
+                                </span>
+                              )}
+                              {isCoreReadingItem && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    toggleCoreItemCompleted(activeLessonNumber, 'reading', q.id)
+                                  }
+                                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-sm border text-[11px] font-semibold cursor-pointer whitespace-nowrap shrink-0 ${
+                                    isQDone
+                                      ? 'bg-tertiary-fixed/40 border-tertiary/40 text-tertiary'
+                                      : 'bg-surface-container-lowest border-on-surface/12 text-outline hover:text-on-surface hover:border-primary/40'
+                                  }`}
+                                >
+                                  {isQDone ? (
+                                    <CheckCircle2 className="w-3 h-3 shrink-0" />
+                                  ) : (
+                                    <Circle className="w-3 h-3 shrink-0" />
+                                  )}
+                                  <span>
+                                    {isQDone
+                                      ? t('Đã xong', 'Done')
+                                      : t('Đánh dấu đã hiểu', 'Mark Done')}
+                                  </span>
+                                </button>
+                              )}
+                            </div>
                           </div>
 
                           <div className="space-y-1">

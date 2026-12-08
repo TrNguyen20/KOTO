@@ -118,6 +118,7 @@ export function DashboardView() {
     openGrammar,
     lessonDraft,
     lessonStats,
+    lessonCoreTotalsMap,
     activeLessonNumber,
     setActiveLessonNumber,
     completedLessons,
@@ -200,8 +201,9 @@ export function DashboardView() {
         stat: lessonStats[String(activeLessonNumber)],
         srsCards,
         writingSubmissions,
+        fallbackTotals: lessonCoreTotalsMap[activeLessonNumber],
       }),
-    [activeLessonNumber, lessonStats, srsCards, writingSubmissions]
+    [activeLessonNumber, lessonStats, lessonCoreTotalsMap, srsCards, writingSubmissions]
   );
 
   const nextStep = useMemo(
@@ -421,8 +423,8 @@ export function DashboardView() {
             <span aria-hidden="true">·</span>
             <span className="text-on-surface font-semibold">
               {t(
-                `Bài ${lessonCode}: ${lessonSummary.doneCount}/8 kỹ năng`,
-                `Lesson ${lessonCode}: ${lessonSummary.doneCount}/8 modules`
+                `Bài ${lessonCode}: Cốt lõi ${lessonSummary.coreCompletionPct}% (${lessonSummary.core6DoneCount}/6 kỹ năng)`,
+                `Lesson ${lessonCode}: Core ${lessonSummary.coreCompletionPct}% (${lessonSummary.core6DoneCount}/6 pillars)`
               )}
             </span>
           </div>

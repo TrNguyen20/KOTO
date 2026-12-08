@@ -5,6 +5,7 @@ import Image from 'next/image';
 import {
   ArrowLeft,
   CheckCircle2,
+  Circle,
   XCircle,
   Volume2,
   RotateCcw,
@@ -38,6 +39,7 @@ export function InteractiveLessonView() {
     lessonDraft,
     updateLessonDraft,
     lessonStats,
+    toggleCoreItemCompleted,
     recordLessonSkillProgress,
     recordSkillMistake,
     uiLocale,
@@ -58,6 +60,7 @@ export function InteractiveLessonView() {
     ...(savedStat.drillAnswers ?? {}),
     ...drillAnswers,
   };
+  const completedDrillIds = new Set(savedStat.drillCompletedIds ?? []);
   const mastery = computeLessonMasteryBreakdown(savedStat);
 
   const allChallenges = pack?.exercises.challenges ?? LESSON_CHALLENGES;
@@ -359,20 +362,26 @@ export function InteractiveLessonView() {
           {/* Challenge Selector & Tier Toggle */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">
-              {challenges.map((ch, i) => (
-                <button
-                  key={ch.id}
-                  type="button"
-                  onClick={() => switchChallenge(i)}
-                  className={`px-3.5 py-1.5 rounded-md text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
-                    safeIdx === i
-                      ? 'bg-secondary text-on-secondary border-secondary'
-                      : 'bg-surface-container-low text-on-surface-variant border-on-surface/10 hover:bg-surface-container'
-                  }`}
-                >
-                  {ch.code}
-                </button>
-              ))}
+              {challenges.map((ch, i) => {
+                const isChDone = effectiveDrillAnswers[`__ch_${ch.id}`] === 1;
+                return (
+                  <button
+                    key={ch.id}
+                    type="button"
+                    onClick={() => switchChallenge(i)}
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
+                      safeIdx === i
+                        ? 'bg-secondary text-on-secondary border-secondary'
+                        : isChDone
+                          ? 'bg-tertiary-fixed/25 text-tertiary border-tertiary/30 hover:bg-tertiary-fixed/40'
+                          : 'bg-surface-container-low text-on-surface-variant border-on-surface/10 hover:bg-surface-container'
+                    }`}
+                  >
+                    {isChDone && <CheckCircle2 className="w-3 h-3 shrink-0" />}
+                    <span>{ch.code}</span>
+                  </button>
+                );
+              })}
               {hasDeepExercises && (
                 <div
                   role="group"
@@ -418,16 +427,42 @@ export function InteractiveLessonView() {
             <div className="lg:col-span-8 space-y-5">
               {/* Prompt & Slots Card */}
               <div className="bg-surface-container-lowest rounded-lg border border-on-surface/12 p-6 space-y-5">
-                <div>
-                  <span className="text-[11px] font-mono uppercase tracking-widest text-primary font-semibold">
-                    {challenge.category}
-                  </span>
-                  <h2 className="font-serif text-xl sm:text-2xl font-bold text-on-surface mt-1">
-                    {challenge.promptTitle}
-                  </h2>
-                  <p className="text-xs sm:text-sm text-on-surface-variant mt-1.5 leading-relaxed">
-                    {challenge.promptDesc}
-                  </p>
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <span className="text-[11px] font-mono uppercase tracking-widest text-primary font-semibold">
+                      {challenge.category}
+                    </span>
+                    <h2 className="font-serif text-xl sm:text-2xl font-bold text-on-surface mt-1">
+                      {challenge.promptTitle}
+                    </h2>
+                    <p className="text-xs sm:text-sm text-on-surface-variant mt-1.5 leading-relaxed">
+                      {challenge.promptDesc}
+                    </p>
+                  </div>
+                  {(challenge.tier ?? 'core') === 'core' && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        toggleCoreItemCompleted(activeLessonNumber, 'challenge', challenge.id)
+                      }
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 ${
+                        effectiveDrillAnswers[`__ch_${challenge.id}`] === 1
+                          ? 'bg-tertiary-fixed/40 border-tertiary/40 text-tertiary'
+                          : 'bg-surface-container-low border-on-surface/15 text-on-surface hover:border-primary/40'
+                      }`}
+                    >
+                      {effectiveDrillAnswers[`__ch_${challenge.id}`] === 1 ? (
+                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                      ) : (
+                        <Circle className="w-3.5 h-3.5 shrink-0" />
+                      )}
+                      <span>
+                        {effectiveDrillAnswers[`__ch_${challenge.id}`] === 1
+                          ? t('Đã xong', 'Done')
+                          : t('Đánh dấu đã làm', 'Mark Done')}
+                      </span>
+                    </button>
+                  )}
                 </div>
 
                 {/* Syntactic Assembly Track */}
@@ -700,15 +735,44 @@ export function InteractiveLessonView() {
                       const answered = typeof picked === 'number';
                       const isRight = picked === q.correctIdx;
 
+                      const isCoreDrill = (q.tier ?? 'core') === 'core';
+                      const isDrillChecked = completedDrillIds.has(q.id) || (answered && isRight);
+
                       return (
                         <div
                           key={q.id}
                           className="p-4 rounded-md bg-surface-container-low border border-on-surface/10 space-y-3"
                         >
-                          <div className="text-xs font-mono text-outline tabular-nums">
-                            {t(`Câu ${qi + 1} / ${visibleDrills.length}`, `Drill ${qi + 1} of ${visibleDrills.length}`)}
-                            {q.tier === 'deep' ? ` · ${t('Luyện sâu', 'Deep')}` : ''}
-                            {q.skillTag ? ` · ${q.skillTag}` : ''}
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="text-xs font-mono text-outline tabular-nums">
+                              {t(`Câu ${qi + 1} / ${visibleDrills.length}`, `Drill ${qi + 1} of ${visibleDrills.length}`)}
+                              {q.tier === 'deep' ? ` · ${t('Luyện sâu', 'Deep')}` : ''}
+                              {q.skillTag ? ` · ${q.skillTag}` : ''}
+                            </div>
+                            {isCoreDrill && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  toggleCoreItemCompleted(activeLessonNumber, 'drill', q.id)
+                                }
+                                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-sm border text-[11px] font-semibold cursor-pointer whitespace-nowrap shrink-0 ${
+                                  isDrillChecked
+                                    ? 'bg-tertiary-fixed/40 border-tertiary/40 text-tertiary'
+                                    : 'bg-surface-container-lowest border-on-surface/12 text-outline hover:text-on-surface hover:border-primary/40'
+                                }`}
+                              >
+                                {isDrillChecked ? (
+                                  <CheckCircle2 className="w-3 h-3 shrink-0" />
+                                ) : (
+                                  <Circle className="w-3 h-3 shrink-0" />
+                                )}
+                                <span>
+                                  {isDrillChecked
+                                    ? t('Đã xong', 'Done')
+                                    : t('Đánh dấu đã làm', 'Mark Done')}
+                                </span>
+                              </button>
+                            )}
                           </div>
                           <div className="font-serif text-base font-bold text-on-surface">
                             {q.prompt}

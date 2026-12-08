@@ -1,0 +1,76 @@
+id,lesson,tier,status,skillTag,prompt,en,optionsSpec,correctIdx,explanation
+l21-d1,21,core,ready,grammar,鈴木さんは来週日本へ（　）と思います。,I think Suzuki will come to Japan next week.,来る||来ます||来るだ||来,0,Use plain dictionary form 来る before と思います.
+l21-d2,21,core,ready,grammar,日本の新幹線は（　）でしょう？,"The Japanese Shinkansen is fast, isn’t it?",速い||速いだ||速いです||速くて,0,Plain い-adjective 速い attaches directly to でしょう.
+l21-d3,21,core,ready,grammar,その計画は（　）と思います。,I think that plan is useless.,無駄だ||無駄||無駄です||無駄な,0,な-adjective 無駄 takes だ before と思います.
+l21-d4,21,core,ready,grammar,新しい空港のデザイン（　）、どう思いますか。,What do you think about the new airport’s design?,について||にとって||によって||において,0,について introduces the topic you want someone’s opinion on.
+l21-d5,21,core,ready,grammar,私は明日のテストは難しく（　）と思います。,I don’t think tomorrow’s test will be difficult.,ない||ません||じゃないだ||ありません,0,い-adjective negation inside と uses くない: 難しくないと思います.
+l21-d6,21,core,ready,grammar,部長は「会議は3時からだ」と（　）。,"The manager said, ""The meeting is from 3 o’clock.""",言いました||思いました||聞きました||話しました,0,Direct spoken quotes take と言いました.
+l21-d7,21,core,ready,grammar,ちょっと疲れましたね。コーヒー（　）飲みませんか。,We’re a little tired. Shall we drink coffee or something?,でも||をでも||しか||ばかり,0,"Noun + でも + Vませんか gives a casual, friendly suggestion."
+l21-d8,21,core,ready,grammar,このアプリは旅行のとき、とても（　）立ちますよ。,This app is very useful when traveling.,役に||意味に||意見に||交通に,0,"役に立ちます (yaku ni tachimasu) means ""to be useful""."
+l21-d9,21,core,ready,grammar,来月、東京で日本のアニメの会議が（　）と言っていました。,They said there will be a Japanese anime conference in Tokyo next month.,ある||いる||する||なる,0,Events take place using あります (plain form ある).
+l21-d10,21,core,ready,grammar,彼はまだ仕事中だから、パーティーには（　）でしょう。,"Since he’s still working, he probably won’t come to the party.",来ない||来ません||来ないだ||来なかっただ,0,Plain negative 来ない precedes でしょう for probable negative outcomes.
+l22-d1,22,core,ready,grammar,昨日友達（　）貸してくれた本は面白いです。,The book my friend lent me yesterday is interesting.,が||は||を||の,0,Use が for the subject inside a modifying clause.
+l22-d2,22,core,ready,grammar,あそこで黒い靴を（　）人はだれですか。,Who is the person wearing black shoes over there?,はいている||着ている||かぶっている||かけている,0,Shoes take はく in 〜ている state form: はいている.
+l22-d3,22,core,ready,grammar,朝ご飯を（　）時間がありませんでした。,I didn’t have time to eat breakfast.,食べる||食べた||食べます||食べるの,0,Dictionary form 食べる modifies 時間 directly.
+l22-d4,22,core,ready,grammar,あそこで赤いネクタイを（　）人が部長です。,The person wearing the red tie over there is the manager.,している||かぶっている||はいている||かけている,0,"Neckties, watches, and rings use します → している."
+l22-d5,22,core,ready,grammar,ここが私の（　）町です。,This is the town where I was born.,生まれた||生まれる||生まれます||生まれたの,0,Past plain verb 生まれた modifies 町 directly.
+l22-d6,22,core,ready,grammar,白い帽子を（　）女の子が妹です。,The girl wearing a white hat is my younger sister.,かぶっている||きている||はいている||かけている,0,Hats and caps take かぶります → かぶっている.
+l22-d7,22,core,ready,grammar,家賃が安くて、駅（　）近いアパートを探しています。,I am looking for an apartment with cheap rent near the station.,に||で||を||へ,0,Close to the station uses 駅に近い (or 駅から近い).
+l22-d8,22,core,ready,grammar,明日は友達と映画を見る（　）があります。,Tomorrow I have plans to watch a movie with a friend.,約束||意味||意見||故障,0,約束があります expresses having a promise or appointment.
+l22-d9,22,core,ready,grammar,ピアノを弾いている（　）は佐藤さんです。,The one playing the piano is Ms. Sato.,の||こと||もの||ところ,0,の replaces a known person/thing (人) after a modifying clause.
+l22-d10,22,core,ready,grammar,和室の（　）の中に布団をしまいました。,I put the futon away in the Japanese-style closet.,押し入れ||玄関||廊下||ベランダ,0,押し入れ (oshiire) is the closet used for storing futons in a washitsu.
+l23-d1,23,core,ready,grammar,（　）とき、この辞書を使います。,"When I don’t understand kanji, I use this dictionary.",漢字が分からない||漢字が分かりません||漢字を分かるの||漢字が分からなくて,0,Plain form 分からない precedes とき.
+l23-d2,23,core,ready,grammar,（　）とき、いつも音楽を聴きます。,"When I am lonely, I always listen to music.",寂しい||寂しいな||寂しいの||寂しいた,0,い-adjectives attach directly to とき.
+l23-d3,23,core,ready,grammar,あそこの橋（　）渡ると、駅が見えます。,"If you cross that bridge over there, you will see the station.",を||に||で||が,0,渡る (to cross) takes particle を for bridges and streets.
+l23-d4,23,core,ready,grammar,（　）とき、よく父と釣りに行きました。,"When I was a child, I often went fishing with my father.",子どもの||子ども||子どもな||子どもだ,0,Nouns take の before とき: 子どものとき.
+l23-d5,23,core,ready,grammar,部屋を（　）とき、電気を消します。,"When leaving the room, I turn off the lights.",出る||出た||出ます||出て,0,"You turn off the light BEFORE/AS you leave, so use 出るとき."
+l23-d6,23,core,ready,grammar,家に（　）とき、「ただいま」と言います。,"When you arrive back home, you say ""I’m home"".",帰った||帰る||帰ります||帰らない,0,You say ただいま AFTER stepping back inside home → 帰ったとき.
+l23-d7,23,core,ready,grammar,このつまみを右へ（　）と、音が大きくなります。,"When you turn this dial to the right, the sound gets louder.",回す||回した||回します||回って,0,Automatic result conditional と uses dictionary form 回す.
+l23-d8,23,core,ready,grammar,二つ目の角を左へ曲がると、右（　）銀行があります。,"Turn left at the second corner, and there’s a bank on your right.",に||を||で||へ,0,Static location of a landmark uses に: 右にあります.
+l23-d9,23,core,ready,grammar,お金を入れたんですが、お釣り（　）出ません。,"I put money in, but no change comes out.",が||を||に||で,0,Intransitive verb 出ます marks the emitted item with が.
+l23-d10,23,core,ready,grammar,危険ですから、この機械に（　）と、アラームが鳴りますよ。,"It’s dangerous—if you touch this machine, an alarm will ring.",触る||触って||触った||触ります,0,Trigger condition uses plain verb + と: 触ると.
+l24-d1,24,core,ready,grammar,母が誕生日にケーキを作って（　）。,My mother made a cake for me on my birthday.,くれました||あげました||もらいました||さしあげました,0,"When someone makes something for you, use 〜てくれました."
+l24-d2,24,core,ready,grammar,私は友達（　）日本語を教えてあげました。,I taught Japanese to my friend.,に||が||で||を,0,Receiver of あげます takes particle に.
+l24-d3,24,core,ready,grammar,先生にレポートの間違いを直して（　）。,I had the teacher fix the mistakes in my report.,もらいました||くれました||あげました||いました,0,Helper marked with に pairs with もらいました.
+l24-d4,24,core,ready,grammar,部長が私の妹に東京のお土産を（　）。,The manager gave a Tokyo souvenir to my younger sister.,くれました||あげました||もらいました||やりました,0,"Your family (妹) counts as in-group, so an outsider giving to her uses くれました."
+l24-d5,24,core,ready,grammar,ミラーさん、引っ越しを手伝って（　）、本当にありがとう。,"Miller, thank you so much for helping me move.",くれて||あげて||もらって||して,0,Thanking someone for a favor uses 〜てくれてありがとう.
+l24-d6,24,core,ready,grammar,山田さんは友達を駅まで（　）あげました。,Yamada escorted his friend to the station.,送って||送った||送り||送る,0,Connect Vて-form directly to あげました: 送ってあげました.
+l24-d7,24,core,ready,grammar,先生、荷物がおもそうですね。お持ち（　）か。,"Teacher, your bag looks heavy. Shall I carry it for you?",しましょう||してあげましょう||してあげます||してくれましょう,0,Offer help politely to a teacher with おVしましょうか (never てあげます).
+l24-d8,24,core,ready,grammar,友達に京都のお寺を案内して（　）。,I had my friend show me around Kyoto temples.,もらいました||くれました||あげました||みました,0,友達に (with に) requires もらいました.
+l24-d9,24,core,ready,grammar,田中さん（　）新しい先生を紹介してくれました。,Mr. Tanaka introduced the new teacher to me.,が||に||を||で,0,Giver in 〜てくれました takes が (or は).
+l24-d10,24,core,ready,grammar,カリナさんが引っ越しにワゴン車を貸してくれて、とても（　）。,"Karina lent me a station wagon for the move, which was a huge help.",助かりました||足りました||困りました||頑張りました,0,"助かりました means ""that helped me out / was a lifesaver""."
+l25-d1,25,core,ready,grammar,駅に（　）、電話してください。,"When you arrive at the station, please call me.",着いたら||着いてら||着くと||着いても,0,"Requests with 〜てください require 〜たら (着いたら), not と."
+l25-d2,25,core,ready,grammar,いくら（　）、諦めません。,"No matter how difficult it is, I won’t give up.",難しくても||難しいでも||難しかったら||難しいと,0,いくら pairs with 〜ても: 難しくても.
+l25-d3,25,core,ready,grammar,明日（　）、いっしょに映画を見に行きませんか。,"If you are free tomorrow, shall we go see a movie together?",暇だったら||暇たら||暇でも||暇だと,0,"な-adjectives add だったら for conditional ""if"": 暇だったら."
+l25-d4,25,core,ready,grammar,（　）1億円あったら、大きい家を買いたいです。,"If I had 100 million yen, I’d want to buy a big house.",もし||いくら||ぜひ||たぶん,0,もし introduces hypothetical conditions paired with 〜たら.
+l25-d5,25,core,ready,grammar,お薬を（　）、熱が下がりませんでした。,"Even though I took medicine, my fever didn’t go down.",飲んでも||飲んだら||飲むと||飲んで,0,Contrasting an expected outcome uses 〜ても: 飲んでも.
+l25-d6,25,core,ready,grammar,お金が（　）、貸してあげますよ。,"If you don’t have enough money, I’ll lend you some.",足りなかったら||足りないたら||足りなくても||足りないと,0,Negative conditional uses ない → なかった + ら: 足りなかったら.
+l25-d7,25,core,ready,grammar,（　）でも、会社へ行かなければなりません。,"Even if it is Sunday, I have to go to work.",日曜日||日曜日だ||日曜日の||日曜日に,0,"Nouns attach directly to でも to mean ""even if [Noun]""."
+l25-d8,25,core,ready,grammar,年を（　）、静かな田舎に住みたいです。,"When I grow older, I want to live in the quiet countryside.",取ったら||取っても||取ると||取らないと,0,Future life stage conditional with personal wish (たい) takes 〜たら: 年を取ったら.
+l25-d9,25,core,ready,grammar,夏休みの予定が決まったら、ぜひ（　）。,"Once your summer vacation schedule is decided, please let me know.",教えてください||教えてみます||教えると思います||教えると,0,Sequential 〜たら naturally leads into a polite request 〜てください.
+l25-d10,25,core,ready,grammar,大阪へ転勤ですね。いろいろ（　）。どうぞお元気で。,"You’re transferring to Osaka, right? Thank you for everything. Take care.",お世話になりました||失礼します||いただきます||ごちそうさまでした,0,お世話になりました is the classic Japanese expression of gratitude at farewells.
+l21-deep-d1,21,deep,ready,grammar,この靴はとても（　）と思います。,I think these shoes are very sturdy/durable.,丈夫||丈夫な||丈夫だ||丈夫で,2,Nouns and な-adjectives require だ before と思います (丈夫だと思います).
+l21-deep-d2,21,deep,ready,grammar,佐藤さんは来年、東京へ（　）と言いました。,Ms. Sato said she is moving to Tokyo next year.,引っ越します||引っ越す||引っ越して||引っ越そう,1,Indirect quotes before と言いました use the plain form (引っ越す).
+l21-deep-d3,21,deep,ready,grammar,きのうの試験はちょっと（　）でしょう？—ええ、難しかったです。,"Yesterday’s exam was a bit hard, wasn’t it? — Yes, it was hard.",難しかった||難しいだった||難しくない||難しいでした,0,Past plain form of 難しい is 難しかった before でしょう？.
+l21-deep-d4,21,deep,ready,vocab,このサイトは日本語の勉強にとても（　）と思います。,I think this site is very useful for studying Japanese.,役に立つ||気をつける||間に合う||やめる,0,"役に立つ means ""to be useful / helpful""."
+l21-deep-d5,21,deep,ready,particles,日本の食文化（　）どう思いますか。,What do you think about Japanese food culture?,について||にとって||ばかり||だけ,0,"Topic + について + どう思いますか asks ""What do you think about ~?""."
+l22-deep-d1,22,deep,ready,grammar,あそこで青いコートを（　）人はミラーさんです。,The person wearing a blue coat over there is Mr. Miller.,着ている||履いている||かぶっている||かけている,0,Upper-body outerwear like コート uses 着ています.
+l22-deep-d2,22,deep,ready,grammar,これはきのう私が（　）ケーキです。,This is the cake I made yesterday.,作った||作ったの||作りました||作って,0,"Noun-modifying clauses use Plain Form directly before the noun, without の."
+l22-deep-d3,22,deep,ready,particles,私（　）生まれた町はとても小さい村です。,The town where I was born is a very small village.,は||が||を||で,1,"The subject inside a relative/noun-modifying clause takes が (or の), never は."
+l22-deep-d4,22,deep,ready,grammar,朝は忙しくて、新聞を（　）時間がありません。,"Mornings are busy, so I don’t have time to read the newspaper.",読んだ||読む||読んで||読み,1,V辞書形 + 時間 / 用事 / 約束 expresses time/errand to do an action.
+l22-deep-d5,22,deep,ready,vocab,黒いブーツを（　）女の人は山田さんです。,The woman wearing black boots is Ms. Yamada.,着ている||かぶっている||履いている||かけている,2,"Shoes, boots, and pants use 履いている."
+l23-deep-d1,23,deep,ready,grammar,このスイッチを（　）、電気がつきます。,"When you press this switch, the light turns on.",押すとき||押すと||押したら||押して,1,"V辞書形 + と expresses automatic, inevitable, or mechanical consequences."
+l23-deep-d2,23,deep,ready,grammar,日本へ（　）とき、空港で両親の写真をたくさん撮りました。,"Before leaving for Japan (when I was coming to Japan), I took lots of photos of my parents at the airport.",来る||来た||来て||来ます,0,"Vる + とき means ""before doing / on the point of doing ~"" (still at the departure airport)."
+l23-deep-d3,23,deep,ready,particles,信号（　）渡ってから、右へ曲がってください。,"After crossing the crosswalk/light, please turn right.",に||を||で||へ,1,"Verbs of passing/crossing (渡る, 歩く, 通る) mark the route with を."
+l23-deep-d4,23,deep,ready,grammar,（　）とき、いつも友達と電話で話します。,"When I feel lonely, I always talk with friends on the phone.",寂しい||寂しいの||寂しいな||寂しくて,0,い-adjectives attach directly before とき without の or な.
+l23-deep-d5,23,deep,ready,grammar,道が分からないときは、駅員さん（　）聞きます。,"When I don’t know the way, I ask the station attendant.",を||に||で||と,1,"聞きます (""to ask someone"") marks the person you ask with に."
+l24-deep-d1,24,deep,ready,grammar,佐藤さんは私の誕生日に花束を（　）。,Ms. Sato gave me a bouquet on my birthday.,あげました||もらいました||くれました||やりました,2,"When someone gives directly to you (""me""), use くれました (never あげました)."
+l24-deep-d2,24,deep,ready,particles,私は友達（　）駅まで車で送ってもらいました。,I got a ride to the station from my friend.,が||を||に||で,2,"With 〜てもらいます, the person who helped you takes に (友達に)."
+l24-deep-d3,24,deep,ready,grammar,雨が降っていたから、先輩が傘を（　）。,"Because it was raining, my senior kindly lent me an umbrella.",貸してあげました||貸してくれました||借りてくれました||貸してもらいました,1,"Senior (subject が) doing a favor for ""me"" uses Vて + くれました."
+l24-deep-d4,24,deep,ready,vocab,京都へ行ったとき、友達にお寺を（　）もらいました。,"When I went to Kyoto, my friend showed me around the temples.",案内して||紹介して||説明して||連れて行って,0,"案内します means ""to show someone around a place""."
+l24-deep-d5,24,deep,ready,grammar,重そうですね。私が駅まで荷物を持って（　）。,It looks heavy. Let me carry your bag to the station for you.,あげましょうか||くれましょうか||もらいましょうか||いきましょう,0,Use Vて + あげましょうか (or simply 持ちましょうか) when offering a favor gently.
+l25-deep-d1,25,deep,ready,conjugation,駅に（　）、すぐ電話をかけてください。,"Once you arrive at the station, please call me right away.",着くと||着いたら||着いても||着くたら,1,"Requests/commands following a condition (""once ~, please..."") take 〜たら (not と)."
+l25-deep-d2,25,deep,ready,grammar,いくら説明を（　）、ぜんぜん分かりませんでした。,"No matter how many times I heard the explanation, I didn’t understand at all.",聞いたら||聞いても||聞くと||聞いて,1,"いくら + Vても expresses ""no matter how much ~"" (concessive)."
+l25-deep-d3,25,deep,ready,conjugation,明日（　）、一緒に海へ行きましょう。,"If you are free tomorrow, let’s go to the sea together.",暇だったら||暇ならだ||暇くたら||暇かったら,0,Nouns and な-adjectives form 〜たら with だったら (暇だったら).
+l25-deep-d4,25,deep,ready,conjugation,部屋が（　）、もう少し安いアパートがいいです。,"Even if the room is small, a slightly cheaper apartment is better.",狭いでも||狭かったら||狭くても||狭いのに,2,い-adjectives form 〜ても by replacing い with くても (狭くても).
+l25-deep-d5,25,deep,ready,grammar,もしお金が（　）、新しいパソコンを買いたいです。,"If I have enough money, I want to buy a new computer.",足りたら||足りるなら||足りても||足りると,0,もし pairs naturally with Vたら (足りたら) for hypothetical conditions.

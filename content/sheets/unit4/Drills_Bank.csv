@@ -1,0 +1,76 @@
+id,lesson,tier,status,skillTag,prompt,en,optionsSpec,correctIdx,explanation
+l16-d1,16,core,ready,grammar,駅（　）電車を降ります。,I get off the train at the station.,で (駅で電車を降ります)||に||へ||が,0,降りる takes を for the vehicle (電車を) and で for the station where you get off.
+l16-d2,16,core,ready,grammar,この部屋は（　）きれいです。,This room is bright and clean.,明るくて||明るいで||明るいから||明るい,0,い-adjectives link via 〜くて: 明るい → 明るくて.
+l16-d3,16,core,ready,grammar,マリアさんは髪が（　）。,Maria has long hair.,長いです||長いがいます||長くてです||長くです,0,N1は N2が Adjです describes an attribute: 髪が長いです.
+l16-d4,16,core,ready,grammar,兄は去年、大阪大学（　）出ました。,My older brother graduated from Osaka University last year.,に||へ||を||で,2,"出ます takes を when meaning ""leave"" or ""graduate from"": 大学を出ました."
+l16-d5,16,core,ready,grammar,図書館は静か（　）、とても便利です。,The library is quiet and very convenient.,くて||で||に||だ,1,"静か is a な-adjective, so it links with で: 静かで."
+l16-d6,16,core,ready,grammar,昼ご飯を食べて（　）、友達に電話をかけます。,"After eating lunch, I will call my friend.",まで||から||まえに||ながら,1,"Vてから means ""after completing V""."
+l16-d7,16,core,ready,grammar,ミラーさんはアメリカ人（　）、とても親切です。,Mr. Miller is American and very kind.,で||くて||に||と,0,Nouns link to the next clause with で: アメリカ人で.
+l16-d8,16,core,ready,grammar,鈴木さんの傘は（　）ですか。— あの黒い傘です。,Which one is Suzuki’s umbrella? — That black umbrella.,どの||どれ||どこ||だれ,1,"Without an immediately following noun, use どれ."
+l16-d9,16,core,ready,grammar,A: 「（　）大学へ行きますか。」 B: 「電車に乗って行きます。」,A: How do you go to the university? B: I take the train.,どの||どれ||どうやって||どうして,2,"どうやって asks ""how / by what means""."
+l16-d10,16,core,ready,grammar,このレストランは狭い（　）、料理がとてもおいしいです。,"This restaurant is small, but the food is very delicious.",ですが||くて||で||から,0,"狭い (negative) and おいしい (positive) contrast, so use 狭いですが (""is small, but..."")."
+l17-d1,17,core,ready,grammar,ここは禁煙ですから、たばこを（　）。,"It is non-smoking here, so please do not smoke.",吸わないでください||吸いないでください||吸いませんでください||吸うでください,0,吸います ends in い (Group I) → shifts to わ: 吸わないでください.
+l17-d2,17,core,ready,grammar,日曜日ですから、会社へ（　）。,"Because it is Sunday, you don’t have to go to the office.",行かなくてもいいです||行かなければなりません||行かないでください||行ってもいいです,0,"なくてもいいです means ""do not need to""."
+l17-d3,17,core,ready,grammar,このレポートは金曜日（　）出さなければなりません。,This report must be submitted by Friday.,までに||まで||に||で,0,"までに marks a deadline (""by Friday"") for a single completion action."
+l17-d4,17,core,ready,grammar,危ないですから、機械に（　）。,"Because it is dangerous, please do not touch the machine.",触らないでください||触りないでください||触らなくてもいいです||触らなければなりません,0,触ります (Group I) → 触らないでください.
+l17-d5,17,core,ready,grammar,明日は試験ですから、今晩（　）。,"Because there is an exam tomorrow, I must study tonight.",勉強しなくてもいいです||勉強しなければなりません||勉強しないでください||勉強しました,1,Obligation uses Vなければなりません.
+l17-d6,17,core,ready,grammar,パスポート（　）大切なものですから、なくさないでください。,"Your passport is important, so please do not lose it.",は||をは||に||で,0,Fronted topic takes は directly.
+l17-d7,17,core,ready,grammar,熱がありますから、今日おふろに（　）。,"Because you have a fever, please do not take a bath today.",入らないでください||入りないでください||入れないでください||入ります,0,入ります (Group I) → 入らないでください.
+l17-d8,17,core,ready,grammar,子どもはお金を（　）。無料です。,Children do not need to pay money. It is free.,払わなくてもいいです||払あなくてもいいです||払わなければなりません||払わないでください,0,払います → 払わない → 払わなくてもいいです.
+l17-d9,17,core,ready,grammar,A: 「どうしましたか。」 B: 「昨日から（　）。」,A: What’s wrong? B: My throat hurts since yesterday.,のどが痛いです||お大事に||禁煙です||出張します,0,Answer どうしましたか by explaining your symptom: のどが痛いです.
+l17-d10,17,core,ready,grammar,図書館の本を借りました。来週の水曜日（　）返さなければなりません。,I borrowed a library book. I must return it by next Wednesday.,までに||まで||に||へ,0,Deadline for returning an item uses までに.
+l18-d1,18,core,ready,grammar,私の趣味は映画を（　）ことです。,My hobby is watching movies.,見る||見ます||見て||見た,0,Dictionary form (見る) precedes こと.
+l18-d2,18,core,ready,grammar,食事（　）まえに、手を洗います。,I wash my hands before meals.,の||を||に||で,0,Nouns connect to まえに with の: 食事のまえに.
+l18-d3,18,core,ready,grammar,すみませんが、カードで（　）ことができますか。,"Excuse me, can I pay by card?",払う||払って||払います||払った,0,Dictionary form 払う + ことができますか.
+l18-d4,18,core,ready,grammar,日本へ（　）まえに、少し日本語を勉強しました。,"Before coming to Japan, I studied a little Japanese.",来る||来た||来ます||来て,0,"まえに always takes Dictionary Form (来るまえに), even for past sentences."
+l18-d5,18,core,ready,grammar,カリナさんは運転（　）できますか。,Can Karina drive?,が||を||こと||に,0,Noun + が + できます.
+l18-d6,18,core,ready,grammar,ギターを（　）ことができますか。,Can you play the guitar?,弾く||弾きます||弾いて||弾いた,0,弾きます (Group I) → 弾く + ことができますか.
+l18-d7,18,core,ready,grammar,バスが（　）来ませんね。歩いて行きましょうか。,The bus isn’t coming anytime soon. Shall we walk?,なかなか||ぜひ||とても||よく,0,"なかなか + negative verb expresses ""not easily / taking forever""."
+l18-d8,18,core,ready,grammar,三年（　）ベトナムから日本へ来ました。,I came to Japan from Vietnam three years ago.,まえに||のまえに||あとに||から,0,Duration counters (三年) attach directly to まえに without の.
+l18-d9,18,core,ready,grammar,今度、大阪へ（　）行きたいです。,"Next time, I definitely want to go to Osaka.",ぜひ||なかなか||あまり||ぜんぜん,0,"ぜひ pairs naturally with 〜たいです (""definitely want to"")."
+l18-d10,18,core,ready,grammar,空港で日本のお金（　）換えました。,I exchanged money into Japanese yen at the airport.,に||を||で||へ,0,換えます uses に for the target currency (円に換える).
+l19-d1,19,core,ready,grammar,夏休みは国へ帰ったり、友達と（　）します。,"During summer break I go home, travel with friends, etc.",旅行したり||旅行して||旅行します||旅行した,0,たり pairs always match: 帰ったり、旅行したりします.
+l19-d2,19,core,ready,grammar,毎日漢字を書きましたから、上手（　）なりました。,"Because I wrote kanji every day, I became good at it.",に||く||で||が,0,"上手 is a な-adjective, so it takes に before なります."
+l19-d3,19,core,ready,grammar,すしを（　）ことがありますか。,Have you ever made sushi?,作った||作る||作って||作ります,0,Experience uses Vたことがあります → 作ったことがありますか.
+l19-d4,19,core,ready,grammar,私はまだ北海道へ（　）ことがありません。,I have never been to Hokkaido yet.,行った||行いた||行く||行って,0,行きます conjugates irregularly to 行った.
+l19-d5,19,core,ready,grammar,薬を飲みましたから、だんだん（　）なりました。,"Because I took medicine, I gradually got better.",よく||いく||いいに||よいに,0,いい conjugates from the よい stem → よく + なりました.
+l19-d6,19,core,ready,grammar,相撲を見たことがありますか。— いいえ、（　）見たことがありません。,"Have you seen sumo? — No, I have never seen it even once.",一度も||何回も||一度だけ||よく,0,"一度も pairs with negative ありません (""not even once"")."
+l19-d7,19,core,ready,grammar,来月、弟は二十歳（　）なります。,"Next month, my younger brother turns 20.",に||く||で||へ,0,Nouns take に before なります.
+l19-d8,19,core,ready,grammar,きのうの夜はテレビを見たり、本を（　）しました。,"Last night I watched TV, read books, and so on.",読んだり||読みたり||読んで||読んだ,0,読みます → 読んだ + り = 読んだり.
+l19-d9,19,core,ready,grammar,夜、電気を消しましたから、部屋が（　）なりました。,"I turned off the lights at night, so the room became dark.",暗く||暗いに||暗くて||暗い,0,暗い (い-adj) drops い and adds く before なります.
+l19-d10,19,core,ready,grammar,A: 「お元気になりましたか。」 B: 「ええ、（　）、すっかり良くなりました。」,"A: Did you get better? B: Yes, thanks to you, I’m completely fine now.",おかげさまで||実は||乾杯||無理な,0,おかげさまで politely expresses gratitude when reporting good recovery.
+l20-d1,20,core,ready,grammar,「明日は休みですか」を普通形にすると？,"How do you ask ""Is tomorrow a holiday?"" in casual plain form?",明日、休み？||明日、休みだか？||明日、休みですか？||明日、休みく？,0,Drop both だ and か in casual noun/な-adj questions: 明日、休み？
+l20-d2,20,core,ready,grammar,「行きました」の普通形はどれ？,Which is the plain form of 行きました?,行った||行く||行かなかった||行かない,0,Past polite 行きました converts to Ta-form 行った.
+l20-d3,20,core,ready,grammar,この漢字の読み方が（　）？,Do you understand how to read this kanji? (casual),わかる||わかりますか||わかるだ||わかっただ,0,Dictionary form わかる with rising intonation.
+l20-d4,20,core,ready,grammar,「飲みませんでした」の普通形はどれ？,Which is the plain form of 飲みませんでした?,飲まなかった||飲まない||飲んだ||飲みなかった,0,Past negative plain form uses Nai-stem + なかった: 飲まなかった.
+l20-d5,20,core,ready,grammar,「いい天気でしたね」を普通形にすると？,"How do you say ""It was nice weather, wasn’t it?"" casually?",いい天気だったね||いい天気だだね||いい天気くないね||いい天気でしたよ,0,Noun + でした converts to Noun + だった.
+l20-d6,20,core,ready,grammar,日本へ行くのにビザ（　）要る？,Do you need a visa to go to Japan? (casual),が||を||に||で,0,要ります (いる) takes particle が.
+l20-d7,20,core,ready,grammar,A:「昨日、テスト難しかった？」 B:「（　）、ぜんぜん難しくなかったよ。」,"A: Was the test hard yesterday? B: Nope, not hard at all.",ううん||うん||はい||ええ,0,"Casual ""no"" is ううん."
+l20-d8,20,core,ready,grammar,その自転車、もう修理（　）？,Did you repair that bicycle already? (casual),した||しますか||するだ||しないだ,0,修理しました converts to 修理した.
+l20-d9,20,core,ready,grammar,このケーキ、おいしい（　）、ちょっと高かったよ。,"This cake is delicious, though it was a bit expensive.",けど||だ||から||を,0,Casual contrast conjunction is けど.
+l20-d10,20,core,ready,grammar,お寿司とラーメンと、（　）が食べたい？,"Between sushi and ramen, which do you want to eat? (casual)",どっち||どれ||どこ||だれ,0,Casual choice between two options uses どっち.
+l16-deep-d1,16,deep,ready,particles,東京駅で新幹線（　）降りて、タクシーに乗りました。,I got off the bullet train at Tokyo Station and took a taxi.,に||で||を||へ,2,"Getting off a vehicle takes を (新幹線 + を + 降りる), whereas boarding takes に."
+l16-deep-d2,16,deep,ready,grammar,日本の料理は（　）、とても美味しいです。,Japanese cuisine is healthy and very delicious.,きれいで||きれいくて||きれいな||きれい,0,Chain な-adjectives and nouns using 〜で (きれいで).
+l16-deep-d3,16,deep,ready,grammar,シャワーを（　）から、晩ご飯を食べました。,"After taking a shower, I ate dinner.",浴び||浴びる||浴びて||浴びた,2,"Vて + から connects two actions in strict sequence (""after doing ~"")."
+l16-deep-d4,16,deep,ready,grammar,妹は目が大きくて、（　）が長いです。,My younger sister has big eyes and long hair.,背||頭||髪||体,2,"髪が長い means ""has long hair""."
+l16-deep-d5,16,deep,ready,conjugation,この部屋は静かで、（　）明るいです。,"This room is quiet, spacious, and bright.",広いで||広くて||広いな||広く,1,Chain い-adjectives using 〜くて (広い → 広くて).
+l17-deep-d1,17,deep,ready,conjugation,すみませんが、ここで写真を（　）ください。,"Excuse me, please do not take photos here.",撮るないで||撮らないで||撮りないで||撮ってないで,1,Group I verbs ending in り form the ない-form with ら (撮らないでください).
+l17-deep-d2,17,deep,ready,conjugation,図書館の本は金曜日の五時までに（　）なりません。,Library books must be returned by 5:00 on Friday.,返さなければ||返らないで||返らなければ||返さなくて,0,返します (kaeshimasu) conjugates to 返さなければなりません.
+l17-deep-d3,17,deep,ready,grammar,日曜日は休みですから、早く（　）もいいです。,"Because Sunday is a day off, you don’t have to wake up early.",起きないで||起きなければ||起きなくて||起きない,2,Lack of obligation uses Vなくて + もいいです (起きなくてもいいです).
+l17-deep-d4,17,deep,ready,particles,この資料は来週の月曜日（　）出してください。,Please submit these documents by next Monday.,まで||までに||から||に,1,"Deadlines for a single completion action take までに (""by ~"")."
+l17-deep-d5,17,deep,ready,conjugation,忘れないうちに、今お金を（　）なければなりません。,"Before I forget, I must pay the money now.",払わ||払あ||払ら||払い,0,Group I verbs ending in い (払います) change い → わ before ない (払わない).
+l18-deep-d1,18,deep,ready,grammar,鈴木さんは日本語でレポートを（　）ことができます。,Suzuki-san can write a report in Japanese.,書き||書きます||書く||書いて,2,"V辞書形 + ことができます expresses ability (""can do ~"")."
+l18-deep-d2,18,deep,ready,grammar,食事を（　）前に、「いただきます」と言います。,"Before eating a meal, we say ""itadakimasu"".",する||した||して||します,0,"Before 前に, verbs always take Dictionary Form (する前に)."
+l18-deep-d3,18,deep,ready,particles,日本へ（　）前に、東京の地図を買いました。,"Before coming to Japan, I bought a map of Tokyo.",来た||来ます||来る||来て,2,"Even when the main verb is past (買いました), 前に always takes Dictionary Form (来る前に)."
+l18-deep-d4,18,deep,ready,grammar,私の趣味は世界の切手を（　）ことです。,My hobby is collecting stamps from around the world.,集め||集める||集めて||集めた,1,趣味は + V辞書形 + ことです.
+l18-deep-d5,18,deep,ready,vocab,（　）のボタンをもう一回押してください。,Please press the confirm button one more time.,確認||趣味||現金||運転,0,"確認ボタン means ""confirm button""."
+l19-deep-d1,19,deep,ready,grammar,私は富士山に（　）ことがあります。,I have climbed Mt. Fuji before.,登り||登る||登った||登って,2,Past experiences use Vた + ことがあります (登ったことがあります).
+l19-deep-d2,19,deep,ready,grammar,日曜日は部屋を掃除（　）、本を読んだりします。,"On Sundays I clean my room, read books, and so on.",して||したり||した||する,1,Listing representative actions uses V1たり、V2たりします (掃除したり).
+l19-deep-d3,19,deep,ready,conjugation,春が来て、毎日だんだん（　）なりました。,"Spring arrived, and every day it gradually became warmer.",暖かい||暖かいに||暖かく||暖かで,2,い-adjectives attach to なります by replacing い with く (暖かくなりました).
+l19-deep-d4,19,deep,ready,grammar,来年、兄は日本語の先生（　）なります。,Next year my older brother will become a Japanese teacher.,く||に||で||を,1,Nouns and な-adjectives take に before なります (先生になります).
+l19-deep-d5,19,deep,ready,vocab,北海道にはまだ（　）も行ったことがありません。,I haven’t been to Hokkaido even once yet.,一回||一度||いつも||いつか,1,"一度も + negative means ""not even once""."
+l20-deep-d1,20,deep,ready,conjugation,友達との会話（普通形）：「あした、京都へ（　）？」,"Casual friend chat: ""Are you going to Kyoto tomorrow?""",行きます||行く||行って||行った,1,Casual questions drop か and use the plain form (行く？) with rising intonation.
+l20-deep-d2,20,deep,ready,conjugation,普通形：「きのうのテストは（　）。」,"Plain form: ""Yesterday’s test was easy.""",簡単だった||簡単でした||簡単なだった||簡単だ,0,Plain past affirmative of な-adjectives/nouns is 〜だった (簡単だった).
+l20-deep-d3,20,deep,ready,grammar,普通形：「もう昼ご飯、食べた？—うん、（　）。」,"Casual: ""Did you eat lunch yet? — Yeah, I ate.""",はい、食べました||うん、食べた||ううん、食べた||うん、食べる,1,"Match casual うん (""yeah"") with plain past 食べた."
+l20-deep-d4,20,deep,ready,particles,海外へ行くにはビザ（　）要るよ。,You need a visa to go overseas.,を||が||に||で,1,要ります (to need) takes subject particle が (ビザが要る).
+l20-deep-d5,20,deep,ready,grammar,「日曜日は雨だった？」「ううん、（　）。いい天気だったよ。」,"""Was it rainy on Sunday?"" ""No, it wasn’t. The weather was nice.""",雨じゃなかった||雨だった||雨くない||雨じゃないでした,0,Plain past negative of a noun (雨) is 雨じゃなかった.

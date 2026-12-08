@@ -15,6 +15,7 @@ import {
   Mic,
   PenTool,
   Award,
+  Lock,
 } from 'lucide-react';
 import { useKoto } from '@/context/KotoContext';
 import {
@@ -61,6 +62,7 @@ export function LessonSwitcherBar({
     completedLessons,
     toggleLessonComplete,
     lessonStats,
+    lessonCoreTotalsMap,
     srsCards,
     writingSubmissions,
     route,
@@ -83,8 +85,9 @@ export function LessonSwitcherBar({
         stat: activeStat,
         srsCards,
         writingSubmissions,
+        fallbackTotals: lessonCoreTotalsMap[activeLessonNumber],
       }),
-    [activeLessonNumber, activeStat, srsCards, writingSubmissions]
+    [activeLessonNumber, activeStat, lessonCoreTotalsMap, srsCards, writingSubmissions]
   );
 
   return (
@@ -251,19 +254,40 @@ export function LessonSwitcherBar({
             <button
               type="button"
               onClick={() => toggleLessonComplete(activeLessonNumber)}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
+              title={
+                isCompleted
+                  ? t('Bài học đã hoàn thành', 'Lesson completed')
+                  : summary.coreCompleted
+                    ? t('Đạt 100% Cốt lõi — Bấm để đánh dấu xong', '100% Core reached — Click to mark complete')
+                    : t(
+                        `Cần đạt 100% cả 6 phần Cốt lõi (${summary.coreCompletionPct}%) để hoàn thành bài`,
+                        `Reach 100% across all 6 Core pillars (${summary.coreCompletionPct}%) to complete`
+                      )
+              }
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap tabular-nums ${
                 isCompleted
                   ? 'bg-tertiary-fixed/40 text-tertiary border-tertiary/35'
-                  : 'bg-surface-container-low text-on-surface-variant border-on-surface/15 hover:border-primary/40'
+                  : summary.coreCompleted
+                    ? 'bg-primary-fixed/40 text-primary border-primary/40 hover:bg-primary-fixed/60'
+                    : 'bg-surface-container-low text-outline border-on-surface/15 hover:border-primary/35'
               }`}
             >
               {isCompleted ? (
-                <CheckCircle2 className="w-3.5 h-3.5" />
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+              ) : summary.coreCompleted ? (
+                <Circle className="w-3.5 h-3.5 shrink-0" />
               ) : (
-                <Circle className="w-3.5 h-3.5" />
+                <Lock className="w-3.5 h-3.5 shrink-0" />
               )}
               <span>
-                {isCompleted ? t('Đã hoàn thành', 'Completed') : t('Đánh dấu xong', 'Mark Complete')}
+                {isCompleted
+                  ? t('Đã hoàn thành', 'Completed')
+                  : summary.coreCompleted
+                    ? t('Đánh dấu xong (100%)', 'Mark Complete (100%)')
+                    : t(
+                        `Cốt lõi ${summary.coreCompletionPct}% / 100%`,
+                        `Core ${summary.coreCompletionPct}% / 100%`
+                      )}
               </span>
             </button>
           )}
@@ -290,24 +314,24 @@ export function LessonSwitcherBar({
           </span>
         </div>
 
-        <div className="flex items-center gap-2 text-[11px] font-mono text-outline tabular-nums whitespace-nowrap">
+        <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono text-outline tabular-nums whitespace-nowrap">
           <span>
             {t(
-              `Tiến độ bài: ${summary.doneCount}/${summary.totalModules} phần`,
-              `Lesson Flow: ${summary.doneCount}/${summary.totalModules} done`
+              `Cốt lõi: ${summary.core6DoneCount}/6 kỹ năng (${summary.coreTotalDone}/${summary.coreTotalItems} mục)`,
+              `Core: ${summary.core6DoneCount}/6 pillars (${summary.coreTotalDone}/${summary.coreTotalItems} items)`
             )}
           </span>
           <span aria-hidden="true">·</span>
           <span
             className={`font-bold ${
-              summary.doneCount === summary.totalModules
+              summary.coreCompleted
                 ? 'text-tertiary'
-                : summary.overall7Pct > 0
+                : summary.coreCompletionPct > 0
                   ? 'text-primary'
                   : 'text-outline'
             }`}
           >
-            {summary.overall7Pct}%
+            {summary.coreCompletionPct}%
           </span>
         </div>
       </div>

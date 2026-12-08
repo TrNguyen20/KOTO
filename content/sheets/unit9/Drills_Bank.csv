@@ -1,0 +1,61 @@
+id,lesson,tier,status,skillTag,prompt,en,optionsSpec,correctIdx,explanation
+l41-d1,41,core,ready,grammar,毎朝、ペットの犬にえさを（　）います。,Every morning I feed my pet dog.,やって||くださって||いただいて||あげられて,0,Giving food/water to pets or plants uses やります (やっています).
+l41-d2,41,core,ready,grammar,先生（　）きれいな絵本をいただきました。,I received a lovely picture book from my teacher.,に||を||が||へ,0,"With いただきます, the giver is marked by に or から."
+l41-d3,41,core,ready,grammar,お忙しいところ、駅まで車で送って（　）ありがとうございました。,Thank you for driving me to the station despite being busy.,くださって||やって||あげて||もらわれて,0,Thanking a superior for a favor uses 〜てくださってありがとうございました.
+l41-d4,41,core,ready,grammar,すみませんが、名前をもう一度書いて（　）か。,"Excuse me, could you please write your name once more?",いただけません||くださいません||やりません||あげません,0,Use 〜ていただけませんか for respectful requests.
+l41-d5,41,core,ready,grammar,祖父はかわいい孫におもちゃを（　）。,Grandfather bought toys for his cute grandchild.,買ってやりました||買ってくださいました||買っていただきました||買ってもらいました,0,Giving from grandparent to young grandchild takes てやりました.
+l41-d6,41,core,ready,grammar,昨日、大阪の支社長が会社にお土産を（　）。,"Yesterday, the Osaka branch manager kindly sent souvenirs to the office.",送ってくださいました||送っていただきました||送ってやりました||送ってあげました,0,Superior (支社長が) giving to speaker/speaker’s group takes honorific 〜てくださいました.
+l41-d7,41,core,ready,grammar,すみませんが、この書類を課長に渡して（　）か。,"Excuse me, could you please hand this document to the section manager?",いただけません||くださいません||やりません||さしあげません,0,Respectful request to do a favor uses Vていただけませんか.
+l41-d8,41,core,ready,grammar,お正月に弟に（　）をやりました。,I gave New Year’s gift money to my younger brother.,お年玉||お見舞い||お祝い||お土産,0,Money given to younger siblings/children at New Year’s (お正月) is お年玉.
+l42-d1,42,core,ready,grammar,家を（　）ために、毎月5万円ずつ貯金しています。,"I save 50,000 yen a month in order to buy a house.",買う||買った||買って||買える,0,Use plain non-past dictionary form (買う) before ために.
+l42-d2,42,core,ready,grammar,このソフトは音楽を編集する（　）とても便利です。,This software is very convenient for editing music.,のに||ために||ように||から,0,Adjectives like 便利です take Vる + のに.
+l42-d3,42,core,ready,grammar,駅まで歩く（　）15分かかります。,It takes 15 minutes to walk to the station.,のに||ために||ように||ことに,0,Time/cost expressions (かかります) take Vる + のに.
+l42-d4,42,core,ready,grammar,家族（　）、安全な車を選びました。,"For the sake of my family, I chose a safe car.",のために||のに||ように||によって,0,N + のために expresses doing something for someone’s benefit.
+l42-d5,42,core,ready,grammar,大きい鍋はみんなで料理を（　）のにちょうどいいです。,A big pot is just right for cooking together with everyone.,作る||作って||作ろう||作れる,0,Plain dictionary form (作る) goes before のに.
+l42-d6,42,core,ready,grammar,海外旅行（　）どのぐらい費用がかかりますか。,Roughly how much does an overseas trip cost?,に||のに||ために||ため,0,A direct Noun (海外旅行) connects directly with に before かかります (without adding の).
+l42-d7,42,core,ready,grammar,試験に合格する（　）、毎日2時間漢字を復習しています。,"In order to pass the exam, I review Kanji for 2 hours every day.",ために||のに||ためにが||ことを,0,An intentional personal action goal uses V辞書形 + ために.
+l42-d8,42,core,ready,grammar,この電子レンジは料理を温める（　）使います。,This microwave is used for warming up dishes.,のに||ために||ように||ことに,0,Describing the function/purpose of a tool with 使います takes V辞書形 + のに.
+l43-d1,43,core,ready,grammar,荷物が多くて、かばんのひもが今にも（　）そうです。,There’s so much luggage the bag strap looks ready to snap any moment.,切れ||切る||切れた||切れて,0,Attach そうです to the ます-stem of verbs (切れます → 切れそう).
+l43-d2,43,core,ready,grammar,田中さんの新しい時計は、とても高（　）ですね。,Tanaka’s new watch looks very expensive.,そう||いそう||さそう||なそう,0,Drop final い of 高い → 高そう.
+l43-d3,43,core,ready,grammar,このテストは難しくて、100点は取れ（　）ありません。,This test is hard; it doesn’t look like anyone can score 100.,そうも||ように||ために||ばかり,0,"Vます + そうもありません expresses ""unlikely to happen""."
+l43-d4,43,core,ready,grammar,あの人はとても（　）笑顔で話しています。,That person is talking with a very happy-looking smile.,うれしそうな||うれしそうに||うれしいそうな||うれしそう,0,"Before a noun (笑顔), 〜そう links with な (〜そうな)."
+l43-d5,43,core,ready,grammar,雨がやんだし、天気も（　）から散歩に行きましょう。,"The rain stopped and the weather looks good, so let’s go for a walk.",よさそう||いそう||いいそう||よそう,0,いい irregular visual form is よさそう.
+l43-d6,43,core,ready,grammar,ちょっと郵便局で手紙を（　）きますから、ここで待っていてください。,"I’ll pop over to the post office to mail a letter and be right back, so wait here.",出して||出す||出した||出させて,0,"Round-trip errand (""go do X and come back"") uses Vて + きます."
+l43-d7,43,core,ready,grammar,ケーキはどれも（　）並んでいて、選ぶのに時間がかかりました。,"Every single cake was lined up looking delicious, so it took time to choose.",おいしそうに||おいしそうな||おいしいそうに||おいしさそう,0,Modifying the verb 並んでいて requires adverbial そうに.
+l43-d8,43,core,ready,grammar,空に黒っぽい雲が広がって、今にも雪が（　）です。,"Dark clouds have spread across the sky, and it looks ready to snow any minute.",降りそう||降るそう||降ったそう||降りよう,0,Imminent action from visual clue takes Vます-stem + そうです (降りそう).
+l44-d1,44,core,ready,grammar,昨日お酒を（　）すぎて、頭が痛いです。,I drank too much alcohol yesterday and have a headache.,飲み||飲む||飲んで||飲んだ,0,Attach すぎる to the ます-stem (飲み).
+l44-d2,44,core,ready,grammar,この漢字は画数が多くて（　）にくいです。,This Kanji has many strokes and is hard to remember.,覚え||覚える||覚えて||覚えた,0,Use ます-stem (覚え) before にくい.
+l44-d3,44,core,ready,grammar,次の会議は火曜日（　）しましょう。,Let’s schedule the next meeting for Tuesday.,に||く||で||を,0,Choosing a day/option uses Noun + に + します.
+l44-d4,44,core,ready,grammar,音が小さいですから、もう少し（　）してください。,"The sound is low, so please make it a bit louder.",大きく||大きに||大きい||大きくて,0,I-Adjectives change い → く before します (大きくする).
+l44-d5,44,core,ready,grammar,ここは（　）すぎて、勉強に集中できません。,"It’s too noisy here, so I can’t concentrate on studying.",うるさ||うるさい||うるさく||うるさくて,0,Drop final い before すぎる (うるさい → うるさすぎる).
+l44-d6,44,core,ready,grammar,お忙しいのに、部屋をこんなに（　）してくれてありがとうございます。,Thank you for making the room so clean even though you’re busy.,きれいに||きれいく||きれい||きれいな,0,Na-Adjectives link with に before します (きれいにします).
+l44-d7,44,core,ready,grammar,このスニーカーは軽くてとても（　）やすいです。,These sneakers are light and very easy to walk in.,歩き||歩く||歩いて||歩いた,0,Vます-stem (歩き) precedes やすい.
+l44-d8,44,core,ready,grammar,今日の料理は味が（　）すぎて、のどが渇きました。,"Today’s dish was way too strong/salty, so I got thirsty.",濃||濃い||濃く||濃くて,0,"Drop い from 濃い → 濃すぎて (""because it was too strong"")."
+l45-d1,45,core,ready,grammar,台風（　）場合は、授業が休みになります。,"In the case of a typhoon, classes are canceled.",の||な||だ||に,0,Noun + の + 場合は (台風の).
+l45-d2,45,core,ready,grammar,春（　）のに、今日は雪が降っています。,"Even though it’s spring, it is snowing today.",な||の||だ||で,0,Noun + な + のに (春なのに).
+l45-d3,45,core,ready,grammar,急いでタクシーに乗った（　）、道が込んでいて遅れました。,"Even though I hurried and took a taxi, the road was jammed and I was late.",のに||場合は||ために||ように,0,Realized fact followed by frustrating/contrary result takes のに.
+l45-d4,45,core,ready,grammar,パソコンが（　）場合は、ITサポートに電話してください。,"In case your computer doesn’t start, please call IT support.",動かない||動きません||動くのに||動かなくて,0,Plain non-past form (動かない) precedes 場合は.
+l45-d5,45,core,ready,grammar,約束したのに、彼は時間どおりに（　）。,"Even though we had a promise, he didn’t come on time.",来ませんでした||来てください||来ましょう||来たいです,0,"The second clause of のに reports an actual outcome, not a request or invitation."
+l45-d6,45,core,ready,grammar,保証書をなくした（　）は、修理代がかかります。,"In case you lose the warranty, a repair fee will apply.",場合||のに||ため||こと,0,"Formal contingency policy (""in the event X happens"") uses 場合は."
+l45-d7,45,core,ready,grammar,何度も説明した（　）、まだやり方を覚えていません。,"Even though I explained it many times, they still haven’t remembered how.",のに||場合は||ために||から,0,Frustration at a contrary realized outcome uses 〜のに.
+l45-d8,45,core,ready,grammar,電車が遅れて急いでいる（　）、さらに雨まで降り出しました。,"Even though the train was delayed and I’m in a hurry, it even started raining.",のに||場合は||ても||なら,0,Unexpected unfortunate situation uses Vている + のに.
+l41-deep-d1,41,deep,ready,grammar,部長が私の代わりに会議に出て（　）。,The department manager kindly attended the meeting on my behalf.,いただきました||くださいました||やりました||あげました,1,"When the superior is marked with が as subject doing a favor for you, use くださいました."
+l41-deep-d2,41,deep,ready,grammar,私は先生に日本の歴史の本を（　）。,I humbly received a Japanese history book from my teacher.,くれました||くださいました||いただきました||やりました,2,"When ""I"" am the topic (私は) receiving from a superior (先生に), use いただきました."
+l41-deep-d3,41,deep,ready,grammar,毎日、飼っている金魚にえさを（　）います。,"Every day, I feed my pet goldfish.",差し上げて||いただいて||くださって||やって,3,"Giving food/water to pets, plants, or young children uses やります."
+l41-deep-d4,41,deep,ready,vocab,お忙しいところ恐れ入りますが、少々お待ち（　）か。,"I’m sorry to trouble you while you’re busy, but could you please wait a moment?",いただけます||やります||あげます||さしあげます,0,Polite request to a guest/superior uses お待ちいただけますか.
+l42-deep-d1,42,deep,ready,grammar,家族（　）、毎日一生懸命働いています。,"For the sake of my family, I work hard every day.",のに||にために||のために||ためにの,2,Nouns attach to ために using の → 家族のために.
+l42-deep-d2,42,deep,ready,grammar,駅まで歩く（　）二十分かかります。,It takes 20 minutes to walk to the station.,ことに||ために||ように||のに,3,Time/cost required to do an action uses Vる + のに + かかります.
+l42-deep-d3,42,deep,ready,grammar,将来自分の会社を作る（　）、ビジネスの本を読んでいます。,"In order to start my own company in the future, I am reading business books.",ために||のに||ように||ばかりに,0,"Intentional volitional goal (""in order to"") uses dictionary form + ために."
+l42-deep-d4,42,deep,ready,vocab,このソフトは大きなデータを整理する（　）とても役立ちます。,This software is very useful for organizing large datasets.,ために||のに||から||ので,1,Evaluation with 役立つ / 便利 / 必要 takes Vる + のに.
+l43-deep-d1,43,deep,ready,conjugation,この古い本棚は、荷物をたくさん乗せたら（　）そうです。,This old bookshelf looks like it’s about to break if we put lots of luggage on it.,壊れない||壊れる||壊れた||壊れ,3,"Verb stem (ます-stem) attaches to そうです (""looks about to ~"") → 壊れそうです."
+l43-deep-d2,43,deep,ready,conjugation,彼はとても元気で、体も（　）ですね。,"He is very energetic and looks healthy too, doesn’t he?",よさそう||いいそう||よくそう||よかったそう,0,The adjective いい takes irregular stem よさ before そうです → よさそう.
+l43-deep-d3,43,deep,ready,grammar,ちょっと郵便局へ手紙を（　）きます。,I’ll quickly go mail a letter at the post office and come back.,出すて||出して||出します||出した,1,Going to do something and returning to the starting point uses Vて + きます.
+l43-deep-d4,43,deep,ready,grammar,駅前に（　）なラーメン屋ができたので、行ってみましょう。,"A delicious-looking ramen shop opened near the station, so let’s go try it.",おいしさそう||おいしいそう||おいしそう||おいしくそう,2,おいしそう acts as a な-adjective modifying ラーメン屋 → おいしそうなラーメン屋.
+l44-deep-d1,44,deep,ready,conjugation,この靴は重すぎて、とても（　）です。,These shoes are too heavy and very hard to walk in.,歩きにくい||歩くにくい||歩いてにくい||歩かにくい,0,ます-stem (歩き) + にくい expresses difficulty in performing the action.
+l44-deep-d2,44,deep,ready,conjugation,この部屋は少し暗いので、もっと（　）しましょう。,"This room is a bit dark, so let’s make it brighter.",明るい||明るく||明るいに||明るくて,1,い-adjective changes final い to く before します → 明るくします.
+l44-deep-d3,44,deep,ready,grammar,A：「お飲み物は何になさいますか。」 B：「冷たいお茶（　）。」,"A: ""What would you like to drink?"" B: ""I’ll have cold green tea.""",をさせます||になります||にします||へします,2,Personal selection / ordering uses Noun + にします.
+l44-deep-d4,44,deep,ready,vocab,昨夜（　）すぎて、今朝は目が少し眠いです。,"I played games too much last night, so my eyes are a bit sleepy this morning.",ゲームをした||ゲームをする||ゲームをして||ゲームをし,3,Group III verb stem is し → ゲームをしすぎました.
+l45-deep-d1,45,deep,ready,grammar,天気（　）悪い場合は、運動会は体育館で行います。,"In case the weather is bad, the sports day will be held in the gym.",を||が||に||で,1,Subordinate contingency clauses use が for the subject (天気が悪い場合は).
+l45-deep-d2,45,deep,ready,grammar,日曜日（　）、朝から会社へ行って仕事をしなければなりません。,"Even though it is Sunday, I have to go to the office from morning to work.",だのに||のに||なのに||なので,2,Nouns and な-adjectives take な before concessive のに → 日曜日なのに.
+l45-deep-d3,45,deep,ready,grammar,予約をキャンセルする（　）は、前日までにお電話ください。,"In the event of canceling a reservation, please call us by the day before.",まま||のに||ため||場合,3,"Contingency rule ""in case of ~"" takes Vる + 場合は."
+l45-deep-d4,45,deep,ready,vocab,台風で電車が止まった（　）、道がすごく混んでいます。,"Because trains stopped due to the typhoon, the roads are terribly crowded.",ので||のに||場合は||ために,0,"Notice cause-and-effect (""Because trains stopped due to the typhoon, roads are crowded"") uses ので, contrasting with unexpected のに."

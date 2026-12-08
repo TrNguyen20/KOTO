@@ -1,0 +1,76 @@
+id,lesson,tier,status,skillTag,prompt,en,optionsSpec,correctIdx,explanation
+l11-d1,11,core,ready,grammar,私の家族は五（　）です。,There are 5 people in my family.,人 (にん)||つ||枚||台,0,Use 人 (nin) for counting 3+ people (5人 = gonin).
+l11-d2,11,core,ready,grammar,夏休みは一週間（　）です。,Summer vacation is only one week.,しか||だけ||ごろ||ほど,1,だけ pairs with affirmative predicates (です).
+l11-d3,11,core,ready,grammar,郵便局で80円の切手を十（　）買いました。,I bought 10 stamps at the post office.,台||枚||本||つ,1,Flat objects like stamps and paper use 枚 (mai).
+l11-d4,11,core,ready,grammar,会社にパソコンが二十（　）あります。,There are 20 computers in the company.,枚||台||人||回,1,"Machines, electronics, and vehicles are counted with 台 (dai)."
+l11-d5,11,core,ready,grammar,教室に学生が（　）いますか。— 二人います。,How many students are in the classroom? — There are two.,いくつ||いくら||何人||何回,2,Ask about the number of people with 何人 (nannin).
+l11-d6,11,core,ready,grammar,一週間（　）三回、日本語を勉強します。,I study Japanese three times a week.,で||を||に||へ,2,Use Period に Frequency to express rate per period.
+l11-d7,11,core,ready,grammar,日本に（　）いましたか。— 一年いました。,How long were you in Japan? — For one year.,どのくらい||いくつ||いくら||なんにん,0,Ask about duration with どのくらい.
+l11-d8,11,core,ready,grammar,机の上にみかんが（　）あります。 (8 items),There are 8 tangerines on the desk.,よっつ||むっつ||やっつ||ななつ,2,8 general items is やっつ (八つ).
+l11-d9,11,core,ready,grammar,大阪から東京まで新幹線で二時間半（　）。,It takes 2.5 hours from Osaka to Tokyo by Shinkansen.,います||あります||かかります||休みます,2,Use かかります for taking time or costing money.
+l11-d10,11,core,ready,grammar,昨日、熱がありましたから、会社を（　）。,"Because I had a fever yesterday, I took a day off from work.",休みました||かかりました||いました||買いました,0,会社を休みます means to take a day off from work.
+l12-d1,12,core,ready,grammar,昨日のパーティーは（　）。,Yesterday’s party was not very lively.,賑やかじゃありませんでした||賑やかくないでした||賑やかでしたない||賑やかじゃありません,0,Past negative of な-adjective 賑やか is 賑やかじゃありませんでした.
+l12-d2,12,core,ready,grammar,東京と大阪と（　）が大きいですか。,"Which is bigger, Tokyo or Osaka?",どこ||どれ||どちら||なに,2,Choosing between two options always uses どちら.
+l12-d3,12,core,ready,grammar,きのうは天気が（　）です。 (いい),Yesterday the weather was good.,いかった||よかった||いいでした||よかったですない,1,Past tense of irregular いい is よかったです.
+l12-d4,12,core,ready,grammar,飛行機は新幹線（　）ずっと速いです。,Airplanes are much faster than the Shinkansen.,から||より||まで||ほど,1,"Two-item comparison baseline takes より (""than"")."
+l12-d5,12,core,ready,grammar,果物（　）りんごが一番好きです。,"Among fruits, I like apples the best.",に||で||を||より,1,Group scope in superlatives uses で.
+l12-d6,12,core,ready,grammar,先週の試験は難しく（　）。,Last week’s exam was not difficult.,なかったです||くなかったです||じゃありませんでした||かったです,1,難しい → 難しくなかったです.
+l12-d7,12,core,ready,grammar,夏と冬とどちらが好きですか。—（　）好きです。,"Which do you like, summer or winter? — I like both.",どれも||どちらも||いつも||だれも,1,"When answering a 2-option どちら question with ""both"", say どちらも."
+l12-d8,12,core,ready,grammar,きのうの映画は（　）か。— とても面白かったです。,How was yesterday’s movie? — Very interesting.,どうです||どうでした||どれでした||どこでした,1,Asking an impression of a past event uses どうでしたか.
+l12-d9,12,core,ready,grammar,東京の冬は北海道より（　）暖かいです。,Winter in Tokyo is much warmer than in Hokkaido.,いちばん||ずっと||あまり||ぜんぜん,1,ずっと emphasizes a big difference in two-way comparisons.
+l12-d10,12,core,ready,grammar,家族で（　）が一番背が高いですか。— 兄です。,Who is tallest in your family? — My older brother.,なに||どこ||だれ||いつ,2,Asking about a person in a superlative uses だれが.
+l13-d1,13,core,ready,grammar,今、大きい家（　）ほしいです。,Right now I want a big house.,を||が||に||で,1,ほしい always takes が.
+l13-d2,13,core,ready,grammar,日曜日はデパートへ（　）に行きます。,On Sunday I go to the department store to shop.,買い物||買う||買って||買います,0,Use action noun 買い物 + に.
+l13-d3,13,core,ready,grammar,疲れたから、今日は何も（　）。,"I’m tired, so I don’t want to do anything today.",したいです||したくないです||しほしいです||しませんたい,1,Negative of したいです is したくないです.
+l13-d4,13,core,ready,grammar,空港へ友達を（　）に行きます。,I go to the airport to pick up my friend.,迎え||迎える||迎えて||迎えます,0,Purpose に attaches to the ます-stem (迎え).
+l13-d5,13,core,ready,grammar,ちょっとあの喫茶店（　）入りませんか。,Shall we step into that coffee shop?,を||に||で||から,1,入ります marks the destination entered with に.
+l13-d6,13,core,ready,grammar,毎朝、七時にうち（　）出ます。,Every morning I leave home at 7:00.,に||を||で||へ,1,出ます marks the place you leave/exit from with を.
+l13-d7,13,core,ready,grammar,週末、どこか（　）行きたいです。,This weekend I want to go somewhere.,へ||を||で||が,0,どこかへ (or どこか) marks an indefinite destination.
+l13-d8,13,core,ready,grammar,子どものとき、犬が（　）。,"When I was a child, I wanted a dog.",ほしかったです||ほしいでした||ほしたいです||ほしくでした,0,ほしい is an い-adjective: past form is ほしかったです.
+l13-d9,13,core,ready,grammar,のどが渇きましたから、（　）冷たいものを飲みたいです。,"Because I’m thirsty, I want to drink something cold.",何も||何か||どこか||だれか,1,"何か means ""something"" (affirmative)."
+l13-d10,13,core,ready,grammar,おなかがすきました。あそこで昼ご飯を（　）ましょう。,I’m hungry. Let’s go eat lunch over there.,食べにいき||食べいき||食べるにいき||食べていき,0,"食べる → 食べに行きましょう (""Let’s go to eat"")."
+l14-d1,14,core,ready,grammar,すみませんが、もう少しゆっくり（　）ください。,"Excuse me, please speak a little more slowly.",話して||話って||話いて||話んで,0,話します (verb ending in し) becomes 話して.
+l14-d2,14,core,ready,grammar,荷物が多いですね。私が（　）か。,You have a lot of luggage. Shall I carry it?,持ちましょう||持って||持ちます||持ちたい,0,Offering help uses Vましょうか.
+l14-d3,14,core,ready,grammar,ミラーさんは今、コーヒーを（　）。,Mr. Miller is drinking coffee right now.,飲んでいます||飲んだいます||飲んでますか||飲みます,0,飲んでいます = is drinking right now.
+l14-d4,14,core,ready,grammar,時間がないから、（　）ください。 (急ぎます),"There is no time, so please hurry.",急いて||急いで||急って||急んで,1,急ぎます (stem ends in ぎ) becomes 急いで.
+l14-d5,14,core,ready,grammar,すみません、あの銀行の前で車を（　）ください。,"Excuse me, please stop the car in front of that bank.",止めて||止まって||止んで||止いて,0,止めます (Group II) drops ます + て → 止めて.
+l14-d6,14,core,ready,grammar,次の角（　）右へ曲がってください。,Please turn right at the next corner.,に||で||を||が,2,曲がります takes particle を for the corner or road.
+l14-d7,14,core,ready,grammar,すみません、この漢字の（　）を教えてください。,"Excuse me, please tell me how to read this kanji.",読み方||読む方||読んで方||読んだ方,0,Attach 方 to the ます-stem: 読みます → 読み方.
+l14-d8,14,core,ready,grammar,電気を消しましょうか。— ええ、（　）。,"Shall I turn off the light? — Yes, please.",いいえ、けっこうです||お願いします||どういたしまして||ごちそうさま,1,Accepting an offer warmly uses お願いします.
+l14-d9,14,core,ready,grammar,ここに名前を（　）ください。 (書きます),Please write your name here.,書いて||書いで||書って||書んで,0,書きます (き) becomes 書いて.
+l14-d10,14,core,ready,grammar,今すぐスーパーへ（　）ください。 (行きます),Please go to the supermarket right away.,行いて||行って||行んで||行して,1,行きます is an irregular Group I て-form exception → 行って.
+l15-d1,15,core,ready,grammar,私の家族はみんな大阪（　）住んでいます。,Everyone in my family lives in Osaka.,に||で||へ||を,0,住んでいます takes に for the place of residence.
+l15-d2,15,core,ready,grammar,ここに名前を書いて（　）。— はい、いいですよ。,May I write my name here?,もいいですか||はいけません||いますか||ください,0,Asking permission uses Vてもいいですか.
+l15-d3,15,core,ready,grammar,山田さんの電話番号を知っていますか。— いいえ、（　）。,"No, I don’t know it.",知っていません||知りません||知りました||知りませんでした,1,Negative of 知っています is 知りません.
+l15-d4,15,core,ready,grammar,この部屋でたばこを吸って（　）。禁煙です。,You must not smoke in this room. It’s non-smoking.,もいいです||はいけません||ください||います,1,Prohibition uses Vてはいけません.
+l15-d5,15,core,ready,grammar,兄はもう（　）。子どもが一人います。,My older brother is already married. He has one child.,結婚しています||結婚しましたか||結婚しません||結婚してもいい,0,Marital status as an ongoing state uses 結婚しています.
+l15-d6,15,core,ready,grammar,この椅子（　）座ってもいいですか。— ええ、どうぞ。,"May I sit on this chair? — Yes, go ahead.",で||を||に||へ,2,座ります marks the seat with に.
+l15-d7,15,core,ready,grammar,ミラーさんは日本の工場（　）働いています。,Mr. Miller works at a Japanese factory.,に||で||へ||を,1,Active workplace with 働いています takes で.
+l15-d8,15,core,ready,grammar,その本を（　）いいですか。— ええ、どうぞ。,"May I borrow that book? — Yes, go ahead.",借りても||借りては||借りて||借ります,0,借りる → 借りてもいいですか.
+l15-d9,15,core,ready,grammar,あのデパートで日本の製品を（　）。,They sell Japanese products at that department store.,売っています||売りますました||売ってはいけません||売りましたか,0,Continuous retail offering uses 売っています.
+l15-d10,15,core,ready,grammar,A: この傘を借りてもいいですか。 B: すみません、（　）。これから出かけます。,"A: May I borrow this umbrella? B: Sorry, that’s a bit difficult. I’m going out soon.",どうぞ||いいですよ||ちょっと…||知っています,2,Use すみません、ちょっと… to decline a request politely.
+l11-deep-d1,11,deep,ready,vocab,テーブルの上に白い紙が五（　）あります。,There are five sheets of white paper on the table.,つ||台||枚||本,2,"Use 〜枚 (-mai) to count flat, thin items like paper, tickets, and shirts."
+l11-deep-d2,11,deep,ready,particles,一週間（　）二回、日本語のクラスがあります。,There is a Japanese class twice a week.,で||を||に||へ,2,Mark the time frame in frequency expressions with に (期間 + に + 回数).
+l11-deep-d3,11,deep,ready,vocab,駐車場に車が何（　）ありますか。,How many cars are in the parking lot?,人||枚||台||回,2,"Cars, bicycles, and machines use the counter 〜台 (-dai)."
+l11-deep-d4,11,deep,ready,grammar,日本へ来てから、もう三（　）になります。,It has already been three months since I came to Japan.,か月||週間||時間||年,0,"三か月 (sankagetsu) means ""three months""."
+l11-deep-d5,11,deep,ready,grammar,駅からここまで歩いて十分（　）かかりました。,It only took ten minutes to walk here from the station.,しか||だけ||より||ごろ,1,"Because the verb かかりました is affirmative, use だけ (not しか)."
+l12-deep-d1,12,deep,ready,conjugation,昨日のパーティーはとても（　）。,Yesterday’s party was very fun.,楽しいでした||楽しかったです||楽しいかったです||楽しくでした,1,Past affirmative of い-adjectives drops い and adds かったです (楽しかった).
+l12-deep-d2,12,deep,ready,grammar,電車はバス（　）速いです。,The train is faster than the bus.,より||ほど||ほうが||から,0,"AはBよりAdj means ""A is more Adj than B""."
+l12-deep-d3,12,deep,ready,grammar,コーヒーと紅茶と（　）が好きですか。,"Which do you prefer, coffee or black tea?",どれ||どちら||なに||どこ,1,Always use どちら when choosing between two items (AとBとどちらが).
+l12-deep-d4,12,deep,ready,conjugation,先月の天気はあまり（　）。,Last month’s weather was not very good.,いいじゃありませんでした||よくなかったです||いくなかったです||よかったです,1,Irregular adjective いい becomes よくなかったです in the past negative.
+l12-deep-d5,12,deep,ready,grammar,スポーツの中でサッカーが（　）人気があります。,"Among sports, soccer is the most popular.",もっと||ずっと||一番||どちら,2,Superlatives within a category use 一番 (ichiban - the most).
+l13-deep-d1,13,deep,ready,grammar,夏休みに家族（　）会いに国へ帰ります。,During summer vacation I will return to my country to see my family.,を||に||で||へ,1,Meet/see someone takes に (家族に会いに帰ります).
+l13-deep-d2,13,deep,ready,conjugation,映画館へ日本の映画を（　）に行きます。,I am going to the movie theater to watch a Japanese movie.,見||見る||見て||見た,0,Purpose + に行きます attaches directly to the verb ます-stem (見に行きます).
+l13-deep-d3,13,deep,ready,grammar,今、時間がいちばん（　）です。,Right now what I want most is time.,したい||ほしい||ほしく||なりたい,1,"Use がほしいです for wanting a noun (時間), not Vたいです."
+l13-deep-d4,13,deep,ready,particles,京都へ桜を（　）に行きたいです。,I want to go to Kyoto to see the cherry blossoms.,見ます||見る||見||見て,2,Combine ます-stem + に + 行きたいです: 見に行きたいです.
+l13-deep-d5,13,deep,ready,vocab,朝から何も食べていませんから、（　）。,"Because I haven’t eaten anything since morning, I am hungry.",のどが渇きました||おなかがすきました||おなかがいっぱいです||元気です,1,"おなかがすきました means ""I am hungry""."
+l14-deep-d1,14,deep,ready,conjugation,すみません、ここでちょっと（　）ください。,"Excuse me, please wait here for a moment.",待て||待って||待ちて||待んで,1,Group I verbs ending in ち/り/い form the て-form with って (待ちます → 待って).
+l14-deep-d2,14,deep,ready,conjugation,時間がありませんから、（　）ください。,"Because there is no time, please hurry.",急ぎて||急いで||急って||急んで,1,Verbs ending in ぎ (急ぎます) take いで in the て-form (急いで).
+l14-deep-d3,14,deep,ready,grammar,荷物が重いですね。私が（　）か。,Your bag looks heavy. Shall I carry it for you?,持ちましょう||持ってください||持っています||持ちません,0,"Use Vます-stem + ましょうか to offer help politely (""Shall I ~ for you?"")."
+l14-deep-d4,14,deep,ready,conjugation,佐藤さんは今、会議室で電話を（　）。,Ms. Sato is talking on the phone in the meeting room right now.,かけます||かけています||かけました||かけましょう,1,Actions happening right now take Vています (かけています).
+l14-deep-d5,14,deep,ready,vocab,部屋が暗いですから、電気を（　）ください。,"Because the room is dark, please turn on the light.",消して||閉めて||つけて||止めて,2,電気をつける means to switch on a light.
+l15-deep-d1,15,deep,ready,grammar,すみませんが、このペンを少し（　）もいいですか。,"Excuse me, may I borrow this pen for a bit?",借り||借りて||借る||借りた,1,Permission requests use Vて + もいいですか (借りてもいいですか).
+l15-deep-d2,15,deep,ready,grammar,図書館の中ですから、大きい声で（　）はいけません。,"Because we are inside the library, you must not speak loudly.",話して||話し||話す||話した,0,Prohibition uses Vて + はいけません (話してはいけません).
+l15-deep-d3,15,deep,ready,grammar,鈴木さんの電話番号を（　）。—いいえ、知りません。,"Do you know Suzuki’s phone number? — No, I don’t.",知りますか||知っていますか||知っていましたか||知りましたか,1,"Use 知っていますか to ask ""Do you know ~?"", and いいえ、知りません to deny."
+l15-deep-d4,15,deep,ready,particles,兄は名古屋の自動車会社（　）働いています。,My older brother works at an auto company in Nagoya.,に||を||で||へ,2,Workplace + で + 働いています marks the place of work.
+l15-deep-d5,15,deep,ready,grammar,私の姉は東京に（　）。,My older sister lives in Tokyo.,住みます||住んでいます||住みました||住んでいません,1,Current residence requires the resultative state Vています (住んでいます).

@@ -11,6 +11,8 @@ import {
   Sparkles,
   Loader2,
   BookOpen,
+  CheckCircle2,
+  Circle,
 } from 'lucide-react';
 import { useKoto } from '@/context/KotoContext';
 import { JlptLevel, VOCAB_ITEMS } from '@/lib/koto-data';
@@ -43,10 +45,17 @@ export function VocabularyLabView() {
     speakJapanese,
     addSrsCard,
     queueLessonVocabToSrs,
+    lessonStats,
+    toggleCoreItemCompleted,
     showToast,
     uiLocale,
     t,
   } = useKoto();
+
+  const completedVocabIds = useMemo(
+    () => new Set(lessonStats[String(activeLessonNumber)]?.vocabCompletedIds ?? []),
+    [lessonStats, activeLessonNumber]
+  );
 
   const { meta, pack, loading } = useMinnaLesson(activeLessonNumber);
 
@@ -368,39 +377,68 @@ export function VocabularyLabView() {
                 <div className="space-y-1.5 max-h-[600px] overflow-y-auto pr-1">
                   {filteredMinnaVocab.map((v) => {
                     const selected = activeMinnaWord?.id === v.id;
+                    const isCoreItem = (v.tier ?? 'core') === 'core';
+                    const isItemDone = isCoreItem && completedVocabIds.has(v.id);
                     return (
-                      <button
+                      <div
                         key={v.id}
-                        type="button"
-                        onClick={() =>
-                          setManualMinnaVocab({
-                            lesson: activeLessonNumber,
-                            contextId: selectedVocabId,
-                            id: v.id,
-                          })
-                        }
-                        className={`w-full p-3 rounded-md border text-left transition-all cursor-pointer ${
+                        className={`w-full p-3 rounded-md border transition-all flex items-start gap-2.5 ${
                           selected
                             ? 'bg-primary-fixed/25 border-primary/50'
-                            : 'bg-surface-container-low/70 border-outline-variant/15 hover:bg-surface-container'
+                            : isItemDone
+                              ? 'bg-tertiary-fixed/15 border-tertiary/30 hover:bg-tertiary-fixed/25'
+                              : 'bg-surface-container-low/70 border-outline-variant/15 hover:bg-surface-container'
                         }`}
                       >
-                        <div className="flex items-baseline justify-between gap-2">
-                          <span className="font-serif text-base font-bold text-on-surface">
-                            {v.word}
-                          </span>
-                          <span className="text-[10px] font-mono text-outline whitespace-nowrap">
-                            {v.pos}
-                            {v.tier === 'deep' ? ` · ${t('Sâu', 'Deep')}` : ''}
-                          </span>
-                        </div>
-                        <div className="text-xs text-outline mt-0.5">
-                          {v.reading} · {v.romaji}
-                        </div>
-                        <div className="text-xs text-on-surface-variant mt-1 truncate">
-                          {isVi ? v.meaningVi : v.meaningEn}
-                        </div>
-                      </button>
+                        {isCoreItem && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggleCoreItemCompleted(activeLessonNumber, 'vocab', v.id);
+                            }}
+                            aria-label={
+                              isItemDone
+                                ? t(`Bỏ đánh dấu ${v.word}`, `Unmark ${v.word}`)
+                                : t(`Đánh dấu đã thuộc ${v.word}`, `Mark ${v.word} done`)
+                            }
+                            className="mt-0.5 shrink-0 cursor-pointer text-outline hover:text-primary"
+                          >
+                            {isItemDone ? (
+                              <CheckCircle2 className="w-4 h-4 text-tertiary" />
+                            ) : (
+                              <Circle className="w-4 h-4" />
+                            )}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setManualMinnaVocab({
+                              lesson: activeLessonNumber,
+                              contextId: selectedVocabId,
+                              id: v.id,
+                            })
+                          }
+                          className="flex-1 min-w-0 text-left cursor-pointer"
+                        >
+                          <div className="flex items-baseline justify-between gap-2">
+                            <span className="font-serif text-base font-bold text-on-surface">
+                              {v.word}
+                            </span>
+                            <span className="text-[10px] font-mono text-outline whitespace-nowrap">
+                              {v.pos}
+                              {v.tier === 'deep' ? ` · ${t('Sâu', 'Deep')}` : ''}
+                            </span>
+                          </div>
+                          <div className="text-xs text-outline mt-0.5">
+                            {v.reading} · {v.romaji}
+                          </div>
+                          <div className="text-xs text-on-surface-variant mt-1 truncate">
+                            {isVi ? v.meaningVi : v.meaningEn}
+                          </div>
+                        </button>
+                      </div>
                     );
                   })}
                 </div>
@@ -448,7 +486,35 @@ export function VocabularyLabView() {
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {(activeMinnaWord.tier ?? 'core') === 'core' && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              toggleCoreItemCompleted(
+                                activeLessonNumber,
+                                'vocab',
+                                activeMinnaWord.id
+                              )
+                            }
+                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-xs font-semibold cursor-pointer whitespace-nowrap ${
+                              completedVocabIds.has(activeMinnaWord.id)
+                                ? 'bg-tertiary-fixed/40 border-tertiary/40 text-tertiary'
+                                : 'bg-surface-container-low border-on-surface/15 text-on-surface hover:border-primary/40'
+                            }`}
+                          >
+                            {completedVocabIds.has(activeMinnaWord.id) ? (
+                              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                            ) : (
+                              <Circle className="w-3.5 h-3.5 shrink-0" />
+                            )}
+                            <span>
+                              {completedVocabIds.has(activeMinnaWord.id)
+                                ? t('Đã xong', 'Done')
+                                : t('Đánh dấu xong', 'Mark Done')}
+                            </span>
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() =>
@@ -492,7 +558,7 @@ export function VocabularyLabView() {
                         </div>
                         <button
                           type="button"
-                          onClick={() =>
+                          onClick={() => {
                             addSrsCard({
                               sourceId: activeMinnaWord.id,
                               front: activeMinnaWord.word,
@@ -504,8 +570,16 @@ export function VocabularyLabView() {
                               context: activeMinnaWord.example.romaji,
                               lesson: meta.lessonNumber,
                               kind: 'vocab',
-                            })
-                          }
+                            });
+                            if ((activeMinnaWord.tier ?? 'core') === 'core') {
+                              toggleCoreItemCompleted(
+                                activeLessonNumber,
+                                'vocab',
+                                activeMinnaWord.id,
+                                true
+                              );
+                            }
+                          }}
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-surface-container-lowest border border-on-surface/15 text-xs font-semibold text-on-surface hover:border-primary/40 cursor-pointer"
                         >
                           <Layers className="w-3.5 h-3.5 text-primary" />

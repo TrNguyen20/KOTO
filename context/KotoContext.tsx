@@ -68,12 +68,15 @@ import {
 } from '@/lib/koto-db-types';
 import {
   buildDeterministicSrsId,
+  computeLessonCoreProgress,
   computeLessonMasteryBreakdown,
   computeSm2Next,
   createEmptyLessonStat,
   getIsoWeekKey,
   isSrsCardMastered,
+  LessonCoreTotals,
 } from '@/lib/koto-srs';
+import { extractLessonCoreTotals } from '@/lib/study-flow';
 import {
   applyCrossSkillMistakePenalty,
   normalizeFuriganaMode,
@@ -120,6 +123,15 @@ import {
 } from '@/lib/sync-merge';
 
 export type StudyTask = StudyTaskItem;
+
+export type CoreChecklistCategory =
+  | 'vocab'
+  | 'kanji'
+  | 'grammar'
+  | 'drill'
+  | 'challenge'
+  | 'listening'
+  | 'reading';
 
 export interface LessonSkillPatch {
   drillAnswers?: Record<string, number>;
@@ -322,6 +334,14 @@ interface KotoContextValue {
   lessonDraft: Record<string, (string | null)[]>;
   updateLessonDraft: (challengeId: string, tileIds: (string | null)[]) => void;
   lessonStats: Record<string, LessonStatRecord>;
+  lessonCoreTotalsMap: Record<number, LessonCoreTotals>;
+  registerLessonCoreTotals: (lessonNumber: number, totals: LessonCoreTotals) => void;
+  toggleCoreItemCompleted: (
+    lessonNumber: number,
+    category: CoreChecklistCategory,
+    itemId: string | string[],
+    forceCompleted?: boolean
+  ) => void;
   recordLessonSkillProgress: (lessonNumber: number, patch: LessonSkillPatch) => void;
   weeklyMinutes: number[];
   weeklyWeekKey: string;
@@ -512,6 +532,12 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
   const speechSessionRef = useRef(0);
   const syncingRef = useRef(false);
   const recordedMistakesRef = useRef<Set<string>>(new Set());
+  const [lessonCoreTotalsMap, setLessonCoreTotalsMap] = useState<
+    Record<number, LessonCoreTotals>
+  >({});
+  const lessonCoreTotalsRef = useRef<Record<number, LessonCoreTotals>>({});
+  const lessonStatsRef = useRef<Record<string, LessonStatRecord>>({});
+  const completedLessonsRef = useRef<number[]>([]);
 
   useEffect(() => {
     srsCardsRef.current = srsCards;
@@ -529,6 +555,14 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
     writingSubmissionsRef.current = writingSubmissions;
   }, [writingSubmissions]);
 
+  useEffect(() => {
+    lessonStatsRef.current = lessonStats;
+  }, [lessonStats]);
+
+  useEffect(() => {
+    completedLessonsRef.current = completedLessons;
+  }, [completedLessons]);
+
   // Periodically refresh srsNowMs so 10-minute relearn cards become due automatically
   useEffect(() => {
     const timer = setInterval(() => {
@@ -540,6 +574,51 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
   }, []);
+
+  const registerLessonCoreTotals = useCallback(
+    (lessonNumber: number, totals: LessonCoreTotals) => {
+      const existing = lessonCoreTotalsRef.current[lessonNumber];
+      if (
+        existing &&
+        existing.vocabTotal === totals.vocabTotal &&
+        existing.kanjiTotal === totals.kanjiTotal &&
+        existing.grammarTotal === totals.grammarTotal &&
+        existing.drillsTotal === totals.drillsTotal &&
+        existing.challengesTotal === totals.challengesTotal &&
+        existing.listeningTotal === totals.listeningTotal &&
+        existing.readingTotal === totals.readingTotal
+      ) {
+        return;
+      }
+      lessonCoreTotalsRef.current = {
+        ...lessonCoreTotalsRef.current,
+        [lessonNumber]: totals,
+      };
+      setLessonCoreTotalsMap((prev) => ({
+        ...prev,
+        [lessonNumber]: totals,
+      }));
+    },
+    []
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    const meta = getLessonMeta(activeLessonNumber);
+    if (meta.status !== 'available') return;
+    void import('@/lib/minna/loader')
+      .then(({ loadMinnaLessonPack }) => loadMinnaLessonPack(activeLessonNumber))
+      .then((pack) => {
+        if (cancelled || !pack) return;
+        registerLessonCoreTotals(activeLessonNumber, extractLessonCoreTotals(pack));
+      })
+      .catch(() => {
+        // Ignore pack pre-load errors
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeLessonNumber, curriculumOverrides, registerLessonCoreTotals]);
 
   const activateGeminiKey = useCallback(
     async (rawKey: string): Promise<{ ok: boolean; error?: string }> => {
@@ -2424,40 +2503,76 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
 
   const toggleLessonComplete = useCallback(
     (lessonNumber: number) => {
-      setCompletedLessons((prev) => {
-        const exists = prev.includes(lessonNumber);
-        if (!exists) {
-          recordStudyActivity(10);
+      const code = String(lessonNumber).padStart(2, '0');
+      const exists = completedLessonsRef.current.includes(lessonNumber);
+      const stat = lessonStatsRef.current[String(lessonNumber)] ?? createEmptyLessonStat();
+      const core = computeLessonCoreProgress(stat, lessonCoreTotalsRef.current[lessonNumber]);
+
+      if (!exists) {
+        if (!core.coreCompleted) {
+          showToast(
+            uiLocale === 'vi'
+              ? `Bài ${code} mới đạt ${core.coreCompletionPct}% phần Cốt lõi (${core.completedPillars}/6 kỹ năng). Hãy hoàn thành 100% cả 6 phần Core để hoàn tất bài.`
+              : `Lesson ${code} is at ${core.coreCompletionPct}% Core (${core.completedPillars}/6 pillars). Reach 100% across all 6 Core pillars to complete.`
+          );
+          return;
         }
+        recordStudyActivity(10);
+        const nextCompleted = [...completedLessonsRef.current, lessonNumber].sort((a, b) => a - b);
+        completedLessonsRef.current = nextCompleted;
+        setCompletedLessons(nextCompleted);
         showToast(
-          exists
-            ? uiLocale === 'vi'
-              ? `Đã bỏ đánh dấu hoàn thành Bài ${lessonNumber}.`
-              : `Unmarked Lesson ${lessonNumber} completion.`
-            : uiLocale === 'vi'
-              ? `Đã đánh dấu xong Bài ${lessonNumber} (đạt ≥70% cả 4 phần để gắn nhãn Thành thạo).`
-              : `Lesson ${lessonNumber} marked complete (reach ≥70% across 4 pillars for Mastered).`
+          uiLocale === 'vi'
+            ? `Chúc mừng! Bài ${code} đã đạt 100% Cốt lõi và được đánh dấu Hoàn thành.`
+            : `Lesson ${code} reached 100% Core and is marked Complete!`
         );
-        return exists
-          ? prev.filter((n) => n !== lessonNumber)
-          : [...prev, lessonNumber].sort((a, b) => a - b);
-      });
+        return;
+      }
+
+      if (!core.coreCompleted) {
+        showToast(
+          uiLocale === 'vi'
+            ? `Bài ${code} đã hoàn thành từ trước và được hệ thống giữ nguyên trạng thái.`
+            : `Lesson ${code} was previously completed and is preserved by the system.`
+        );
+        return;
+      }
+
+      const nextCompleted = completedLessonsRef.current.filter((n) => n !== lessonNumber);
+      completedLessonsRef.current = nextCompleted;
+      setCompletedLessons(nextCompleted);
+      showToast(
+        uiLocale === 'vi'
+          ? `Đã bỏ đánh dấu hoàn thành Bài ${code}.`
+          : `Unmarked Lesson ${code} completion.`
+      );
     },
     [recordStudyActivity, showToast, uiLocale]
   );
 
   const markLessonComplete = useCallback(
     (lessonNumber: number) => {
-      setCompletedLessons((prev) => {
-        if (prev.includes(lessonNumber)) return prev;
-        recordStudyActivity(10);
+      if (completedLessonsRef.current.includes(lessonNumber)) return;
+      const code = String(lessonNumber).padStart(2, '0');
+      const stat = lessonStatsRef.current[String(lessonNumber)] ?? createEmptyLessonStat();
+      const core = computeLessonCoreProgress(stat, lessonCoreTotalsRef.current[lessonNumber]);
+      if (!core.coreCompleted) {
         showToast(
           uiLocale === 'vi'
-            ? `Đã hoàn thành Bài ${lessonNumber}!`
-            : `Lesson ${lessonNumber} completed!`
+            ? `Bài ${code} mới đạt ${core.coreCompletionPct}% phần Cốt lõi. Cần đạt 100% cả 6 phần Core.`
+            : `Lesson ${code} is at ${core.coreCompletionPct}% Core. 100% across all 6 Core pillars is required.`
         );
-        return [...prev, lessonNumber].sort((a, b) => a - b);
-      });
+        return;
+      }
+      recordStudyActivity(10);
+      const nextCompleted = [...completedLessonsRef.current, lessonNumber].sort((a, b) => a - b);
+      completedLessonsRef.current = nextCompleted;
+      setCompletedLessons(nextCompleted);
+      showToast(
+        uiLocale === 'vi'
+          ? `Chúc mừng! Đã hoàn thành 100% Bài ${code}!`
+          : `Lesson ${code} 100% completed!`
+      );
     },
     [recordStudyActivity, showToast, uiLocale]
   );
@@ -2469,7 +2584,11 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
       const current = srsCardsRef.current;
       const existingIds = new Set(current.map((c) => c.id));
       const existingFronts = new Set(current.map((c) => c.front));
-      const targetTotal = Math.max(1, coreTotal ?? vocabItems.length);
+      const knownTotals = lessonCoreTotalsRef.current[lessonNumber];
+      const targetTotal = Math.max(1, coreTotal ?? knownTotals?.vocabTotal ?? vocabItems.length);
+      const coreIdsToMark = vocabItems
+        .filter((v) => (v.tier ?? 'core') === 'core')
+        .map((v) => v.id);
 
       const additions: SrsCardRecord[] = [];
       for (const v of vocabItems) {
@@ -2497,53 +2616,58 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         });
       }
 
+      const key = String(lessonNumber);
+      const curr = lessonStatsRef.current[key] ?? createEmptyLessonStat();
+      const nextVocabCompletedIds = Array.from(
+        new Set([...(curr.vocabCompletedIds ?? []), ...coreIdsToMark])
+      ).slice(0, 60);
+      const draftStat: LessonStatRecord = {
+        ...curr,
+        vocabQueuedCount: Math.min(
+          targetTotal,
+          Math.max(curr.vocabQueuedCount ?? 0, vocabItems.length, nextVocabCompletedIds.length)
+        ),
+        vocabTotal: Math.max(curr.vocabTotal ?? 0, targetTotal),
+        kanjiTotal: Math.max(curr.kanjiTotal ?? 0, knownTotals?.kanjiTotal ?? 0),
+        grammarTotal: Math.max(curr.grammarTotal ?? 0, knownTotals?.grammarTotal ?? 0),
+        drillsTotal: Math.max(curr.drillsTotal ?? 0, knownTotals?.drillsTotal ?? 0),
+        challengesTotal: Math.max(curr.challengesTotal ?? 0, knownTotals?.challengesTotal ?? 0),
+        listeningTotal: Math.max(curr.listeningTotal ?? 0, knownTotals?.listeningTotal ?? 0),
+        readingTotal: Math.max(curr.readingTotal ?? 0, knownTotals?.readingTotal ?? 0),
+        vocabCompletedIds: nextVocabCompletedIds,
+      };
+      const core = computeLessonCoreProgress(draftStat, knownTotals);
+      draftStat.coreCompletionPct = core.coreCompletionPct;
+      draftStat.coreCompleted = core.coreCompleted;
+
+      const nextStatsMap = { ...lessonStatsRef.current, [key]: draftStat };
+      lessonStatsRef.current = nextStatsMap;
+      setLessonStats(nextStatsMap);
+
+      let completedJustNow = false;
+      if (core.coreCompleted && !completedLessonsRef.current.includes(lessonNumber)) {
+        const nextCompleted = [...completedLessonsRef.current, lessonNumber].sort((a, b) => a - b);
+        completedLessonsRef.current = nextCompleted;
+        setCompletedLessons(nextCompleted);
+        recordStudyActivity(10);
+        completedJustNow = true;
+      }
+
       if (additions.length === 0) {
-        setLessonStats((prev) => {
-          const key = String(lessonNumber);
-          const curr = prev[key] ?? createEmptyLessonStat();
-          if (
-            (curr.vocabTotal ?? 0) >= targetTotal &&
-            (curr.vocabQueuedCount ?? 0) >= Math.min(vocabItems.length, targetTotal)
-          ) {
-            return prev;
-          }
-          return {
-            ...prev,
-            [key]: {
-              ...curr,
-              vocabQueuedCount: Math.min(
-                targetTotal,
-                Math.max(curr.vocabQueuedCount ?? 0, vocabItems.length)
-              ),
-              vocabTotal: Math.max(curr.vocabTotal ?? 0, targetTotal),
-            },
-          };
-        });
         showToast(
-          uiLocale === 'vi'
-            ? `Toàn bộ từ vựng Bài ${lessonNumber} đã có trong bộ thẻ SRS.`
-            : `All Lesson ${lessonNumber} words are already in your SRS deck.`
+          completedJustNow
+            ? uiLocale === 'vi'
+              ? `Bài ${String(lessonNumber).padStart(2, '0')} đạt 100% Cốt lõi và đã Hoàn thành!`
+              : `Lesson ${String(lessonNumber).padStart(2, '0')} reached 100% Core and is Complete!`
+            : uiLocale === 'vi'
+              ? `Toàn bộ từ vựng Bài ${lessonNumber} đã được nạp & đánh dấu hoàn thành.`
+              : `All Lesson ${lessonNumber} words are queued & marked completed.`
         );
         return;
       }
 
       setSrsCards((prev) => [...additions, ...prev]);
       setSrsNowMs(now);
-      setLessonStats((prev) => {
-        const key = String(lessonNumber);
-        const curr = prev[key] ?? createEmptyLessonStat();
-        return {
-          ...prev,
-          [key]: {
-            ...curr,
-            vocabQueuedCount: Math.min(
-              targetTotal,
-              Math.max(curr.vocabQueuedCount ?? 0, vocabItems.length)
-            ),
-            vocabTotal: Math.max(curr.vocabTotal ?? 0, targetTotal),
-          },
-        };
-      });
 
       if (uid && userAccount?.status === 'active') {
         if (isOnline) {
@@ -2564,12 +2688,24 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         }
       }
       showToast(
-        uiLocale === 'vi'
-          ? `Đã nạp ${additions.length} từ vựng Bài ${lessonNumber} vào thẻ SRS.`
-          : `Queued ${additions.length} words from Lesson ${lessonNumber} into SRS.`
+        completedJustNow
+          ? uiLocale === 'vi'
+            ? `Đã nạp ${additions.length} từ & đạt 100% Cốt lõi Bài ${lessonNumber}!`
+            : `Queued ${additions.length} words & reached 100% Core for Lesson ${lessonNumber}!`
+          : uiLocale === 'vi'
+            ? `Đã nạp ${additions.length} từ vựng Bài ${lessonNumber} vào thẻ SRS.`
+            : `Queued ${additions.length} words from Lesson ${lessonNumber} into SRS.`
       );
     },
-    [firebaseUser?.uid, isOnline, userAccount?.status, refreshPendingQueueCount, showToast, uiLocale]
+    [
+      firebaseUser?.uid,
+      isOnline,
+      userAccount?.status,
+      recordStudyActivity,
+      refreshPendingQueueCount,
+      showToast,
+      uiLocale,
+    ]
   );
 
   const toggleStudyTask = useCallback(
@@ -2627,181 +2763,366 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
     }));
   }, []);
 
+  const toggleCoreItemCompleted = useCallback(
+    (
+      lessonNumber: number,
+      category: CoreChecklistCategory,
+      itemId: string | string[],
+      forceCompleted?: boolean
+    ) => {
+      const key = String(lessonNumber);
+      const ids = (Array.isArray(itemId) ? itemId : [itemId]).filter(Boolean);
+      if (ids.length === 0) return;
+
+      const knownTotals = lessonCoreTotalsRef.current[lessonNumber];
+      const curr = lessonStatsRef.current[key] ?? createEmptyLessonStat();
+
+      const updateList = (prevList: string[] | undefined, cap: number): string[] => {
+        const existing = prevList ?? [];
+        const allPresent = ids.every((id) => existing.includes(id));
+        const shouldAdd = forceCompleted !== undefined ? forceCompleted : !allPresent;
+        if (shouldAdd) {
+          return Array.from(new Set([...existing, ...ids])).slice(0, cap);
+        }
+        const removeSet = new Set(ids);
+        return existing.filter((x) => !removeSet.has(x));
+      };
+
+      let nextDrillAnswers = { ...(curr.drillAnswers ?? {}) };
+      let nextVocabIds = curr.vocabCompletedIds ?? [];
+      let nextKanjiChars = curr.kanjiPracticedChars ?? [];
+      let nextGrammarIds = curr.grammarCompletedIds ?? [];
+      let nextDrillIds = curr.drillCompletedIds ?? [];
+      let nextListeningIds = curr.listeningCompletedIds ?? [];
+      let nextReadingIds = curr.readingCompletedIds ?? [];
+
+      if (category === 'vocab') {
+        nextVocabIds = updateList(nextVocabIds, 60);
+      } else if (category === 'kanji') {
+        nextKanjiChars = updateList(nextKanjiChars, 40);
+      } else if (category === 'grammar') {
+        nextGrammarIds = updateList(nextGrammarIds, 20);
+      } else if (category === 'drill') {
+        nextDrillIds = updateList(nextDrillIds, 30);
+      } else if (category === 'challenge') {
+        const allPresent = ids.every((id) => nextDrillAnswers[`__ch_${id}`] === 1);
+        const shouldAdd = forceCompleted !== undefined ? forceCompleted : !allPresent;
+        nextDrillAnswers = { ...nextDrillAnswers };
+        for (const id of ids) {
+          if (shouldAdd) {
+            nextDrillAnswers[`__ch_${id}`] = 1;
+          } else {
+            delete nextDrillAnswers[`__ch_${id}`];
+          }
+        }
+      } else if (category === 'listening') {
+        nextListeningIds = updateList(nextListeningIds, 20);
+      } else if (category === 'reading') {
+        nextReadingIds = updateList(nextReadingIds, 20);
+      }
+
+      const challengesTotal = Math.max(curr.challengesTotal ?? 0, knownTotals?.challengesTotal ?? 0);
+      const rawChallengesSolved = Object.entries(nextDrillAnswers).filter(
+        ([k, val]) => k.startsWith('__ch_') && val === 1
+      ).length;
+      const challengesSolved =
+        challengesTotal > 0 ? Math.min(rawChallengesSolved, challengesTotal) : rawChallengesSolved;
+
+      const draftStat: LessonStatRecord = {
+        ...curr,
+        drillAnswers: nextDrillAnswers,
+        challengesSolved,
+        vocabTotal: Math.max(curr.vocabTotal ?? 0, knownTotals?.vocabTotal ?? 0),
+        kanjiTotal: Math.max(curr.kanjiTotal ?? 0, knownTotals?.kanjiTotal ?? 0),
+        grammarTotal: Math.max(curr.grammarTotal ?? 0, knownTotals?.grammarTotal ?? 0),
+        drillsTotal: Math.max(curr.drillsTotal ?? 0, knownTotals?.drillsTotal ?? 0),
+        challengesTotal,
+        listeningTotal: Math.max(curr.listeningTotal ?? 0, knownTotals?.listeningTotal ?? 0),
+        readingTotal: Math.max(curr.readingTotal ?? 0, knownTotals?.readingTotal ?? 0),
+        vocabCompletedIds: nextVocabIds,
+        kanjiPracticedChars: nextKanjiChars,
+        grammarCompletedIds: nextGrammarIds,
+        drillCompletedIds: nextDrillIds,
+        listeningCompletedIds: nextListeningIds,
+        readingCompletedIds: nextReadingIds,
+        vocabQueuedCount: Math.max(curr.vocabQueuedCount ?? 0, nextVocabIds.length),
+      };
+
+      const core = computeLessonCoreProgress(draftStat, knownTotals);
+      draftStat.coreCompletionPct = core.coreCompletionPct;
+      draftStat.coreCompleted = core.coreCompleted;
+
+      const nextStatsMap = { ...lessonStatsRef.current, [key]: draftStat };
+      lessonStatsRef.current = nextStatsMap;
+      setLessonStats(nextStatsMap);
+
+      recordStudyActivity(1);
+
+      if (core.coreCompleted && !completedLessonsRef.current.includes(lessonNumber)) {
+        const nextCompleted = [...completedLessonsRef.current, lessonNumber].sort((a, b) => a - b);
+        completedLessonsRef.current = nextCompleted;
+        setCompletedLessons(nextCompleted);
+        recordStudyActivity(10);
+        const code = String(lessonNumber).padStart(2, '0');
+        showToast(
+          uiLocale === 'vi'
+            ? `Chúc mừng! Bài ${code} đã đạt 100% Cốt lõi và tự động Hoàn thành!`
+            : `Lesson ${code} reached 100% Core and is now Complete!`
+        );
+      }
+    },
+    [recordStudyActivity, showToast, uiLocale]
+  );
+
   const recordLessonSkillProgress = useCallback(
     (lessonNumber: number, patch: LessonSkillPatch) => {
       const key = String(lessonNumber);
-      let achievedMasteryToast: number | null = null;
+      const curr = lessonStatsRef.current[key] ?? createEmptyLessonStat();
+      const knownTotals = lessonCoreTotalsRef.current[lessonNumber];
+      const wasMastered = curr.mastered;
 
-      setLessonStats((prev) => {
-        const curr = prev[key] ?? createEmptyLessonStat();
-        const wasMastered = curr.mastered;
+      const nextDrillAnswers = {
+        ...(curr.drillAnswers ?? {}),
+        ...(patch.drillAnswers ?? {}),
+      };
+      if (patch.solvedChallengeId) {
+        nextDrillAnswers[`__ch_${patch.solvedChallengeId}`] = 1;
+      }
 
-        const nextDrillAnswers = {
-          ...(curr.drillAnswers ?? {}),
-          ...(patch.drillAnswers ?? {}),
-        };
-        if (patch.solvedChallengeId) {
-          nextDrillAnswers[`__ch_${patch.solvedChallengeId}`] = 1;
-        }
+      const nextGrammarAnswers = {
+        ...(curr.grammarAnswers ?? {}),
+        ...(patch.grammarAnswers ?? {}),
+      };
+      const nextListeningAnswers = {
+        ...(curr.listeningAnswers ?? {}),
+        ...(patch.listeningAnswers ?? {}),
+      };
 
-        const nextGrammarAnswers = {
-          ...(curr.grammarAnswers ?? {}),
-          ...(patch.grammarAnswers ?? {}),
-        };
-        const nextListeningAnswers = {
-          ...(curr.listeningAnswers ?? {}),
-          ...(patch.listeningAnswers ?? {}),
-        };
+      const newlySolvedDrillIds: string[] = [];
+      let drillsCorrect = curr.drillsCorrect;
+      let drillsTotal = Math.max(
+        patch.drillsTotal ?? curr.drillsTotal,
+        knownTotals?.drillsTotal ?? 0
+      );
+      if (patch.drillCorrectKeys) {
+        drillsTotal = Math.max(drillsTotal, Object.keys(patch.drillCorrectKeys).length);
+        drillsCorrect = Object.entries(patch.drillCorrectKeys).reduce(
+          (acc, [qId, correctIdx]) => {
+            const ok = nextDrillAnswers[qId] === correctIdx;
+            if (ok) newlySolvedDrillIds.push(qId);
+            return acc + (ok ? 1 : 0);
+          },
+          0
+        );
+      }
 
-        let drillsCorrect = curr.drillsCorrect;
-        let drillsTotal = patch.drillsTotal ?? curr.drillsTotal;
-        if (patch.drillCorrectKeys) {
-          drillsTotal = Math.max(drillsTotal, Object.keys(patch.drillCorrectKeys).length);
-          drillsCorrect = Object.entries(patch.drillCorrectKeys).reduce(
-            (acc, [qId, correctIdx]) =>
-              acc + (nextDrillAnswers[qId] === correctIdx ? 1 : 0),
-            0
-          );
-        }
+      const challengesTotal = Math.max(
+        patch.challengesTotal ?? curr.challengesTotal,
+        knownTotals?.challengesTotal ?? 0
+      );
+      const rawChallengesSolved = patch.coreChallengeIds
+        ? patch.coreChallengeIds.filter((id) => nextDrillAnswers[`__ch_${id}`] === 1).length
+        : Object.entries(nextDrillAnswers).filter(
+            ([k, val]) => k.startsWith('__ch_') && val === 1
+          ).length;
+      const challengesSolved =
+        challengesTotal > 0 ? Math.min(rawChallengesSolved, challengesTotal) : rawChallengesSolved;
 
-        const challengesTotal = patch.challengesTotal ?? curr.challengesTotal;
-        const rawChallengesSolved = patch.coreChallengeIds
-          ? patch.coreChallengeIds.filter((id) => nextDrillAnswers[`__ch_${id}`] === 1).length
-          : Object.entries(nextDrillAnswers).filter(
-              ([k, val]) => k.startsWith('__ch_') && val === 1
-            ).length;
-        const challengesSolved =
-          challengesTotal > 0 ? Math.min(rawChallengesSolved, challengesTotal) : rawChallengesSolved;
+      const newlySolvedGrammarIds: string[] = [];
+      let grammarCorrect = curr.grammarCorrect;
+      let grammarTotal = Math.max(
+        patch.grammarTotal ?? curr.grammarTotal,
+        knownTotals?.grammarTotal ?? 0
+      );
+      if (patch.grammarCorrectKeys) {
+        grammarTotal = Math.max(grammarTotal, Object.keys(patch.grammarCorrectKeys).length);
+        grammarCorrect = Object.entries(patch.grammarCorrectKeys).reduce(
+          (acc, [qId, correctKey]) => {
+            const ok = nextGrammarAnswers[qId] === correctKey;
+            if (ok) newlySolvedGrammarIds.push(qId);
+            return acc + (ok ? 1 : 0);
+          },
+          0
+        );
+      }
 
-        let grammarCorrect = curr.grammarCorrect;
-        let grammarTotal = patch.grammarTotal ?? curr.grammarTotal;
-        if (patch.grammarCorrectKeys) {
-          grammarTotal = Math.max(grammarTotal, Object.keys(patch.grammarCorrectKeys).length);
-          grammarCorrect = Object.entries(patch.grammarCorrectKeys).reduce(
-            (acc, [qId, correctKey]) =>
-              acc + (nextGrammarAnswers[qId] === correctKey ? 1 : 0),
-            0
-          );
-        }
-
-        let listeningCorrect = curr.listeningCorrect;
-        let listeningTotal = patch.listeningTotal ?? curr.listeningTotal;
-        if (patch.listeningCorrectKeys) {
-          listeningTotal = Math.max(
-            listeningTotal,
-            Object.keys(patch.listeningCorrectKeys).length
-          );
-          listeningCorrect = Object.entries(patch.listeningCorrectKeys).reduce(
-            (acc, [segId, correctId]) =>
-              acc + (nextListeningAnswers[segId] === correctId ? 1 : 0),
-            0
-          );
-        }
-
-        const nextReadingAnswers: Record<string, string> = {
-          ...(curr.readingChoice ? { q1: curr.readingChoice } : {}),
-          ...(curr.readingAnswers ?? {}),
-          ...(patch.readingAnswers ?? {}),
-        };
-        if (patch.readingAnswer) {
-          nextReadingAnswers.q1 = patch.readingAnswer.choiceId;
-        }
-
-        let readingChoice = curr.readingChoice;
-        let readingCorrect = curr.readingCorrect;
-        let readingTotal = patch.readingTotal ?? curr.readingTotal;
-        if (patch.readingCorrectKeys) {
-          readingTotal = Math.max(
-            readingTotal,
-            Object.keys(patch.readingCorrectKeys).length
-          );
-          readingCorrect = Object.entries(patch.readingCorrectKeys).reduce(
-            (acc, [qId, correctId]) =>
-              acc + (nextReadingAnswers[qId] === correctId ? 1 : 0),
-            0
-          );
-          if (nextReadingAnswers.q1) {
-            readingChoice = nextReadingAnswers.q1;
-          }
-        } else if (patch.readingAnswer) {
-          readingChoice = patch.readingAnswer.choiceId;
-          readingCorrect = patch.readingAnswer.isCorrect ? 1 : 0;
-          readingTotal = Math.max(1, readingTotal);
-        }
-
-        const nextKanjiPracticedChars = Array.from(
-          new Set([
-            ...(curr.kanjiPracticedChars ?? []),
-            ...(patch.kanjiPracticedChar ? [patch.kanjiPracticedChar] : []),
-          ])
-        ).slice(0, 40);
-
-        const nextSpeakingCompletedIds = Array.from(
-          new Set([
-            ...(curr.speakingCompletedIds ?? []),
-            ...(patch.speakingCompletedId ? [patch.speakingCompletedId] : []),
-          ])
-        ).slice(0, 40);
-
-        const nextWritingCompletedIds = Array.from(
-          new Set([
-            ...(curr.writingCompletedIds ?? []),
-            ...(patch.writingCompletedId ? [patch.writingCompletedId] : []),
-          ])
-        ).slice(0, 20);
-
-        const draftStat: LessonStatRecord = {
-          drillsCorrect,
-          drillsTotal,
-          challengesSolved,
-          challengesTotal,
-          grammarCorrect,
-          grammarTotal,
-          listeningCorrect,
+      const newlySolvedListeningIds: string[] = [];
+      let listeningCorrect = curr.listeningCorrect;
+      let listeningTotal = Math.max(
+        patch.listeningTotal ?? curr.listeningTotal,
+        knownTotals?.listeningTotal ?? 0
+      );
+      if (patch.listeningCorrectKeys) {
+        listeningTotal = Math.max(
           listeningTotal,
-          readingCorrect,
+          Object.keys(patch.listeningCorrectKeys).length
+        );
+        listeningCorrect = Object.entries(patch.listeningCorrectKeys).reduce(
+          (acc, [segId, correctId]) => {
+            const ok = nextListeningAnswers[segId] === correctId;
+            if (ok) newlySolvedListeningIds.push(segId);
+            return acc + (ok ? 1 : 0);
+          },
+          0
+        );
+      }
+
+      const nextReadingAnswers: Record<string, string> = {
+        ...(curr.readingChoice ? { q1: curr.readingChoice } : {}),
+        ...(curr.readingAnswers ?? {}),
+        ...(patch.readingAnswers ?? {}),
+      };
+      if (patch.readingAnswer) {
+        nextReadingAnswers.q1 = patch.readingAnswer.choiceId;
+      }
+
+      const newlySolvedReadingIds: string[] = [];
+      let readingChoice = curr.readingChoice;
+      let readingCorrect = curr.readingCorrect;
+      let readingTotal = Math.max(
+        patch.readingTotal ?? curr.readingTotal,
+        knownTotals?.readingTotal ?? 0
+      );
+      if (patch.readingCorrectKeys) {
+        readingTotal = Math.max(
           readingTotal,
-          overallScore: 0,
-          mastered: false,
-          drillAnswers: nextDrillAnswers,
-          grammarAnswers: nextGrammarAnswers,
-          listeningAnswers: nextListeningAnswers,
-          readingAnswers: nextReadingAnswers,
-          readingChoice,
-          vocabQueuedCount: Math.max(
-            curr.vocabQueuedCount ?? 0,
-            patch.vocabQueuedCount ?? 0
-          ),
-          vocabTotal: Math.max(curr.vocabTotal ?? 0, patch.vocabTotal ?? 0),
-          kanjiPracticedChars: nextKanjiPracticedChars,
-          kanjiTotal: Math.max(curr.kanjiTotal ?? 0, patch.kanjiTotal ?? 0),
-          speakingCompletedIds: nextSpeakingCompletedIds,
-          speakingTotal: Math.max(curr.speakingTotal ?? 0, patch.speakingTotal ?? 0),
-          writingCompletedIds: nextWritingCompletedIds,
-          writingTotal: Math.max(curr.writingTotal ?? 0, patch.writingTotal ?? 0),
-        };
-
-        const breakdown = computeLessonMasteryBreakdown(draftStat);
-        draftStat.overallScore = breakdown.overallScore;
-        draftStat.mastered = breakdown.mastered;
-
-        if (draftStat.mastered && !wasMastered) {
-          achievedMasteryToast = draftStat.overallScore;
+          Object.keys(patch.readingCorrectKeys).length
+        );
+        readingCorrect = Object.entries(patch.readingCorrectKeys).reduce(
+          (acc, [qId, correctId]) => {
+            const ok = nextReadingAnswers[qId] === correctId;
+            if (ok) newlySolvedReadingIds.push(qId);
+            return acc + (ok ? 1 : 0);
+          },
+          0
+        );
+        if (nextReadingAnswers.q1) {
+          readingChoice = nextReadingAnswers.q1;
         }
+      } else if (patch.readingAnswer) {
+        readingChoice = patch.readingAnswer.choiceId;
+        readingCorrect = patch.readingAnswer.isCorrect ? 1 : 0;
+        readingTotal = Math.max(1, readingTotal);
+        if (patch.readingAnswer.isCorrect) {
+          newlySolvedReadingIds.push('q1');
+        }
+      }
 
-        return {
-          ...prev,
-          [key]: draftStat,
-        };
-      });
+      const nextKanjiPracticedChars = Array.from(
+        new Set([
+          ...(curr.kanjiPracticedChars ?? []),
+          ...(patch.kanjiPracticedChar ? [patch.kanjiPracticedChar] : []),
+        ])
+      ).slice(0, 40);
+
+      const nextSpeakingCompletedIds = Array.from(
+        new Set([
+          ...(curr.speakingCompletedIds ?? []),
+          ...(patch.speakingCompletedId ? [patch.speakingCompletedId] : []),
+        ])
+      ).slice(0, 40);
+
+      const nextWritingCompletedIds = Array.from(
+        new Set([
+          ...(curr.writingCompletedIds ?? []),
+          ...(patch.writingCompletedId ? [patch.writingCompletedId] : []),
+        ])
+      ).slice(0, 20);
+
+      const nextDrillCompletedIds = Array.from(
+        new Set([...(curr.drillCompletedIds ?? []), ...newlySolvedDrillIds])
+      ).slice(0, 30);
+      const nextGrammarCompletedIds = Array.from(
+        new Set([...(curr.grammarCompletedIds ?? []), ...newlySolvedGrammarIds])
+      ).slice(0, 20);
+      const nextListeningCompletedIds = Array.from(
+        new Set([...(curr.listeningCompletedIds ?? []), ...newlySolvedListeningIds])
+      ).slice(0, 20);
+      const nextReadingCompletedIds = Array.from(
+        new Set([...(curr.readingCompletedIds ?? []), ...newlySolvedReadingIds])
+      ).slice(0, 20);
+
+      const draftStat: LessonStatRecord = {
+        drillsCorrect,
+        drillsTotal,
+        challengesSolved,
+        challengesTotal,
+        grammarCorrect,
+        grammarTotal,
+        listeningCorrect,
+        listeningTotal,
+        readingCorrect,
+        readingTotal,
+        overallScore: 0,
+        mastered: false,
+        drillAnswers: nextDrillAnswers,
+        grammarAnswers: nextGrammarAnswers,
+        listeningAnswers: nextListeningAnswers,
+        readingAnswers: nextReadingAnswers,
+        readingChoice,
+        vocabQueuedCount: Math.max(
+          curr.vocabQueuedCount ?? 0,
+          patch.vocabQueuedCount ?? 0,
+          (curr.vocabCompletedIds ?? []).length
+        ),
+        vocabTotal: Math.max(
+          curr.vocabTotal ?? 0,
+          patch.vocabTotal ?? 0,
+          knownTotals?.vocabTotal ?? 0
+        ),
+        kanjiPracticedChars: nextKanjiPracticedChars,
+        kanjiTotal: Math.max(
+          curr.kanjiTotal ?? 0,
+          patch.kanjiTotal ?? 0,
+          knownTotals?.kanjiTotal ?? 0
+        ),
+        speakingCompletedIds: nextSpeakingCompletedIds,
+        speakingTotal: Math.max(curr.speakingTotal ?? 0, patch.speakingTotal ?? 0),
+        writingCompletedIds: nextWritingCompletedIds,
+        writingTotal: Math.max(curr.writingTotal ?? 0, patch.writingTotal ?? 0),
+        vocabCompletedIds: curr.vocabCompletedIds ?? [],
+        grammarCompletedIds: nextGrammarCompletedIds,
+        drillCompletedIds: nextDrillCompletedIds,
+        listeningCompletedIds: nextListeningCompletedIds,
+        readingCompletedIds: nextReadingCompletedIds,
+        coreCompletionPct: 0,
+        coreCompleted: false,
+      };
+
+      const breakdown = computeLessonMasteryBreakdown(draftStat);
+      draftStat.overallScore = breakdown.overallScore;
+      draftStat.mastered = breakdown.mastered;
+
+      const core = computeLessonCoreProgress(draftStat, knownTotals);
+      draftStat.coreCompletionPct = core.coreCompletionPct;
+      draftStat.coreCompleted = core.coreCompleted;
+
+      const nextStatsMap = { ...lessonStatsRef.current, [key]: draftStat };
+      lessonStatsRef.current = nextStatsMap;
+      setLessonStats(nextStatsMap);
 
       recordStudyActivity(2);
 
-      if (achievedMasteryToast !== null) {
+      let completedJustNow = false;
+      if (core.coreCompleted && !completedLessonsRef.current.includes(lessonNumber)) {
+        const nextCompleted = [...completedLessonsRef.current, lessonNumber].sort((a, b) => a - b);
+        completedLessonsRef.current = nextCompleted;
+        setCompletedLessons(nextCompleted);
+        recordStudyActivity(10);
+        completedJustNow = true;
+      }
+
+      if (completedJustNow) {
         showToast(
           uiLocale === 'vi'
-            ? `Bài ${String(lessonNumber).padStart(2, '0')} đạt ${achievedMasteryToast}% — Đạt chuẩn Thành thạo (習得済み)!`
-            : `Lesson ${String(lessonNumber).padStart(2, '0')} reached ${achievedMasteryToast}% — Mastered (習得済み)!`
+            ? `Chúc mừng! Bài ${String(lessonNumber).padStart(2, '0')} đạt 100% Cốt lõi và tự động Hoàn thành!`
+            : `Lesson ${String(lessonNumber).padStart(2, '0')} reached 100% Core and is now Complete!`
+        );
+      } else if (draftStat.mastered && !wasMastered) {
+        showToast(
+          uiLocale === 'vi'
+            ? `Bài ${String(lessonNumber).padStart(2, '0')} đạt ${draftStat.overallScore}% — Đạt chuẩn Thành thạo (習得済み)!`
+            : `Lesson ${String(lessonNumber).padStart(2, '0')} reached ${draftStat.overallScore}% — Mastered (習得済み)!`
         );
       }
     },
@@ -3236,6 +3557,9 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         lessonDraft,
         updateLessonDraft,
         lessonStats,
+        lessonCoreTotalsMap,
+        registerLessonCoreTotals,
+        toggleCoreItemCompleted,
         recordLessonSkillProgress,
         weeklyMinutes,
         weeklyWeekKey,

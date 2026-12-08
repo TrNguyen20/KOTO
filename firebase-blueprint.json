@@ -80,7 +80,7 @@
     },
     "UserLearningProgress": {
       "title": "UserLearningProgress",
-      "description": "Per-user KOTO study progress initialized at zero for every new user, including ISO week tracking and 7-pillar + drills lesson mastery stats.",
+      "description": "Per-user KOTO study progress initialized at zero for every new user, including ISO week tracking, item-level 6-pillar Core completion tracking, and 7-pillar lesson mastery stats.",
       "type": "object",
       "properties": {
         "uid": {
@@ -118,7 +118,8 @@
           "type": "object"
         },
         "lessonStats": {
-          "type": "object"
+          "type": "object",
+          "description": "Per-lesson progress map storing skill scores, item-level Core completion ID arrays (vocabCompletedIds, grammarCompletedIds, drillCompletedIds, listeningCompletedIds, readingCompletedIds, kanjiPracticedChars), coreCompletionPct (0-100), and coreCompleted boolean."
         },
         "weeklyMinutes": {
           "type": "array"

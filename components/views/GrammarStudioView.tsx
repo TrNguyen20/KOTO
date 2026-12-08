@@ -7,6 +7,7 @@ import {
   Search,
   Sparkles,
   CheckCircle2,
+  Circle,
   XCircle,
   Send,
   AlertTriangle,
@@ -35,6 +36,7 @@ export function GrammarStudioView() {
     openGrammar,
     speakJapanese,
     lessonStats,
+    toggleCoreItemCompleted,
     recordLessonSkillProgress,
     recordSkillMistake,
     uiLocale,
@@ -80,6 +82,10 @@ export function GrammarStudioView() {
   const minnaPattern = minnaPatterns[safeMinnaIdx] ?? null;
 
   const savedGrammarAnswers = lessonStats[String(activeLessonNumber)]?.grammarAnswers ?? {};
+  const completedGrammarIds = useMemo(
+    () => new Set(lessonStats[String(activeLessonNumber)]?.grammarCompletedIds ?? []),
+    [lessonStats, activeLessonNumber]
+  );
   const effectiveGrammarAnswers = {
     ...savedGrammarAnswers,
     ...selectedAnswers,
@@ -273,51 +279,95 @@ export function GrammarStudioView() {
           ) : minnaPattern ? (
             <>
               <div className="flex flex-wrap gap-2">
-                {minnaPatterns.map((mp, idx) => (
-                  <button
-                    key={mp.id}
-                    type="button"
-                    onClick={() => {
-                      setManualMinnaIdx({
-                        lesson: activeLessonNumber,
-                        selectedId: selectedGrammarId,
-                        idx,
-                      });
-                      setTutorResponse(null);
-                      setTutorError(null);
-                    }}
-                    className={`px-4 py-2 rounded-md border text-xs font-semibold transition-colors cursor-pointer flex items-center gap-2 ${
-                      safeMinnaIdx === idx
-                        ? 'bg-primary text-on-primary border-primary'
-                        : 'bg-surface-container-lowest text-on-surface border-on-surface/10 hover:border-primary/40'
-                    }`}
-                  >
-                    <span className="font-serif text-sm">{mp.shortLabel}</span>
-                    <span className="text-[10px] font-mono opacity-80">
-                      L{String(meta.lessonNumber).padStart(2, '0')}.{idx + 1}
-                    </span>
-                  </button>
-                ))}
+                {minnaPatterns.map((mp, idx) => {
+                  const quizIds = mp.quiz.map((q) => q.id);
+                  const isPatDone =
+                    quizIds.length > 0 && quizIds.every((id) => completedGrammarIds.has(id));
+                  return (
+                    <button
+                      key={mp.id}
+                      type="button"
+                      onClick={() => {
+                        setManualMinnaIdx({
+                          lesson: activeLessonNumber,
+                          selectedId: selectedGrammarId,
+                          idx,
+                        });
+                        setTutorResponse(null);
+                        setTutorError(null);
+                      }}
+                      className={`px-4 py-2 rounded-md border text-xs font-semibold transition-colors cursor-pointer flex items-center gap-2 ${
+                        safeMinnaIdx === idx
+                          ? 'bg-primary text-on-primary border-primary'
+                          : isPatDone
+                            ? 'bg-tertiary-fixed/20 text-tertiary border-tertiary/30 hover:border-primary/40'
+                            : 'bg-surface-container-lowest text-on-surface border-on-surface/10 hover:border-primary/40'
+                      }`}
+                    >
+                      {isPatDone && (
+                        <CheckCircle2
+                          className={`w-3.5 h-3.5 shrink-0 ${
+                            safeMinnaIdx === idx ? 'text-on-primary' : 'text-tertiary'
+                          }`}
+                        />
+                      )}
+                      <span className="font-serif text-sm">{mp.shortLabel}</span>
+                      <span className="text-[10px] font-mono opacity-80">
+                        L{String(meta.lessonNumber).padStart(2, '0')}.{idx + 1}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
 
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
                 <div className="lg:col-span-8 space-y-5">
                   <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-6 space-y-5">
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-primary font-semibold">
-                        <span>
-                          JLPT {meta.jlpt} · {t('BÀI', 'LESSON')} {String(meta.lessonNumber).padStart(2, '0')} ·{' '}
-                          {minnaPattern.patternFormula}
-                        </span>
-                        {minnaPattern.register && (
-                          <span className="px-1.5 py-0.5 rounded-xs bg-tertiary-fixed/70 text-tertiary text-[10px] font-bold">
-                            {minnaPattern.register}
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-primary font-semibold">
+                          <span>
+                            JLPT {meta.jlpt} · {t('BÀI', 'LESSON')} {String(meta.lessonNumber).padStart(2, '0')} ·{' '}
+                            {minnaPattern.patternFormula}
                           </span>
-                        )}
+                          {minnaPattern.register && (
+                            <span className="px-1.5 py-0.5 rounded-xs bg-tertiary-fixed/70 text-tertiary text-[10px] font-bold">
+                              {minnaPattern.register}
+                            </span>
+                          )}
+                        </div>
+                        <h2 className="font-serif text-2xl sm:text-3xl font-bold text-on-surface mt-1">
+                          {minnaPattern.title}
+                        </h2>
                       </div>
-                      <h2 className="font-serif text-2xl sm:text-3xl font-bold text-on-surface mt-1">
-                        {minnaPattern.title}
-                      </h2>
+                      {minnaPattern.quiz.length > 0 && (() => {
+                        const patIds = minnaPattern.quiz.map((q) => q.id);
+                        const isPatDone = patIds.every((id) => completedGrammarIds.has(id));
+                        return (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              toggleCoreItemCompleted(activeLessonNumber, 'grammar', patIds)
+                            }
+                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 ${
+                              isPatDone
+                                ? 'bg-tertiary-fixed/40 border-tertiary/40 text-tertiary'
+                                : 'bg-surface-container-low border-on-surface/15 text-on-surface hover:border-primary/40'
+                            }`}
+                          >
+                            {isPatDone ? (
+                              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                            ) : (
+                              <Circle className="w-3.5 h-3.5 shrink-0" />
+                            )}
+                            <span>
+                              {isPatDone
+                                ? t('Đã xong mẫu này', 'Pattern Done')
+                                : t('Đánh dấu đã hiểu', 'Mark Done')}
+                            </span>
+                          </button>
+                        );
+                      })()}
                     </div>
 
                     <div className="space-y-1.5 text-sm leading-relaxed">

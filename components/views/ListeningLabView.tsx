@@ -8,6 +8,7 @@ import {
   Volume2,
   Mic,
   CheckCircle2,
+  Circle,
   XCircle,
   Eye,
   EyeOff,
@@ -52,6 +53,7 @@ export function ListeningLabView() {
     setShadowingGapMs,
     showToast,
     lessonStats,
+    toggleCoreItemCompleted,
     recordLessonSkillProgress,
     recordSkillMistake,
     uiLocale,
@@ -100,6 +102,10 @@ export function ListeningLabView() {
   }, []);
 
   const savedListeningAnswers = lessonStats[String(activeLessonNumber)]?.listeningAnswers ?? {};
+  const completedListeningIds = useMemo(
+    () => new Set(lessonStats[String(activeLessonNumber)]?.listeningCompletedIds ?? []),
+    [lessonStats, activeLessonNumber]
+  );
   const minnaSegments = pack?.listening ?? [];
   const safeMinnaIdx = Math.min(segmentIdx, Math.max(0, minnaSegments.length - 1));
   const minnaSegment = minnaSegments[safeMinnaIdx] ?? null;
@@ -372,13 +378,18 @@ export function ListeningLabView() {
                               setDictationChecked(null);
                               shadowing.resetTake();
                             }}
-                            className={`px-3 py-1.5 rounded-md text-xs font-mono font-semibold cursor-pointer tabular-nums ${
+                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-mono font-semibold cursor-pointer tabular-nums ${
                               safeMinnaIdx === i
                                 ? 'bg-primary text-on-primary'
-                                : 'bg-surface-container-low text-on-surface-variant hover:bg-surface-container'
+                                : completedListeningIds.has(seg.id)
+                                  ? 'bg-tertiary-fixed/25 text-tertiary border border-tertiary/30'
+                                  : 'bg-surface-container-low text-on-surface-variant hover:bg-surface-container'
                             }`}
                           >
-                            {t(`Đoạn ${i + 1}`, `Clip ${i + 1}`)} · {seg.speaker}
+                            {completedListeningIds.has(seg.id) && (
+                              <CheckCircle2 className="w-3 h-3 shrink-0" />
+                            )}
+                            <span>{t(`Đoạn ${i + 1}`, `Clip ${i + 1}`)} · {seg.speaker}</span>
                           </button>
                         ))
                       : LISTENING_SEGMENTS.map((seg, i) => (
@@ -469,6 +480,34 @@ export function ListeningLabView() {
                                 `Tải sẵn Audio (${audioCacheCounts.cached}/${audioCacheCounts.total})`,
                                 `Preload Audio (${audioCacheCounts.cached}/${audioCacheCounts.total})`
                               )}
+                        </span>
+                      </button>
+                    )}
+                    {source === 'minna' && minnaSegment && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          toggleCoreItemCompleted(
+                            activeLessonNumber,
+                            'listening',
+                            minnaSegment.id
+                          )
+                        }
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xs text-[11px] font-semibold cursor-pointer border whitespace-nowrap ${
+                          completedListeningIds.has(minnaSegment.id)
+                            ? 'bg-tertiary-fixed/40 text-tertiary border-tertiary/40'
+                            : 'bg-surface-container-low text-on-surface border-on-surface/15 hover:border-primary/40'
+                        }`}
+                      >
+                        {completedListeningIds.has(minnaSegment.id) ? (
+                          <CheckCircle2 className="w-3 h-3 shrink-0" />
+                        ) : (
+                          <Circle className="w-3 h-3 shrink-0" />
+                        )}
+                        <span>
+                          {completedListeningIds.has(minnaSegment.id)
+                            ? t('Đã nghe xong', 'Listened')
+                            : t('Đánh dấu đã nghe', 'Mark Done')}
                         </span>
                       </button>
                     )}

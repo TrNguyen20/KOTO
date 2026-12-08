@@ -1,0 +1,61 @@
+id,lesson,tier,status,skillTag,prompt,en,optionsSpec,correctIdx,explanation
+l26-d1,26,core,ready,grammar,すみません、この漢字の読み方が分からない（　）が、教えていただけませんか。,"Excuse me, I don’t know how to read this kanji; could you tell me?",んです||なのです||ますんです||だんです,0,Verbs and い-adjectives attach directly in Plain Form + んです.
+l26-d2,26,core,ready,grammar,今週の土曜日は用事が（　）んです。,"You see, I have errands this Saturday.",ある||あります||あるな||あり,0,Always use Plain Form (ある) before んです.
+l26-d3,26,core,ready,grammar,明日は（　）んですが、来週でもいいですか。,Tomorrow is a bit inconvenient for me; is next week okay?,都合が悪い||都合が悪いな||都合が悪く||都合がわるいです,0,"い-adjectives attach directly (悪い + んです), without な."
+l26-d4,26,core,ready,grammar,先生は今日（　）んです。,It’s because the teacher is free/off today (休み = noun).,休みな||休み||休みだ||休みに,0,Nouns and な-adjectives take な before んです: 休みなんです.
+l26-d5,26,core,ready,grammar,日本人の友達を作りたいんですが、どう（　）いいですか。,I want to make Japanese friends; what should I do?,したら||すればを||するたら||しても,0,Asking for advice uses Vたら いいですか: どうしたらいいですか.
+l26-d6,26,core,ready,grammar,A：新しい靴ですね。　B：ええ、デパートで（　）んです。,"A: New shoes! B: Yes, I bought them at the department store.",買った||買いました||買うな||買って,0,Past plain form (買った) + んです explains a past action.
+l26-d7,26,core,ready,grammar,すみませんが、少し（　）いただけませんか。,"Excuse me, could you please wait a moment?",待って||待つて||待ちて||待った,0,Polite request attaches いただけませんか to Vて-form: 待っていただけませんか.
+l26-d8,26,core,ready,grammar,駅へ行きたいんですが、どのバスに（　）いいですか。,I want to go to the station; which bus should I take?,乗ったら||乗りますたら||乗った||乗るて,0,Seeking instructions with interrogatives uses Vたら いいですか: 乗ったらいいですか.
+l27-d1,27,core,ready,grammar,鈴木さんはピアノ（　）弾けます。,Suzuki-san can play the piano.,が||を||に||で,0,Potential verbs take the particle が for the direct object/skill (not を).
+l27-d2,27,core,ready,grammar,明日のパーティーに（　）か。,Can you come to tomorrow’s party? (来ます → potential),来られます||来ます||来れます||行きられます,0,Group III irregular 来ます (kimasu) conjugates to 来られます (koraremasu).
+l27-d3,27,core,ready,grammar,眼鏡をかけたら、小さい字もよく（　）ようになりました。,"When I put on glasses, small letters became clearly visible.",見える||見られる||見る||聞く,0,Natural visual legibility uses 見える.
+l27-d4,27,core,ready,grammar,駅前に大きい図書館が（　）。,A large library was built / opened in front of the station.,できました||作りました||見えました||飼いました,0,ができました indicates a new facility/road/building has been completed.
+l27-d5,27,core,ready,grammar,ビール（　）飲みますが、ワイン（　）飲みません。,"I drink beer, but I don’t drink wine.",は / は||が / を||を / が||しか / しか,0,Contrastive は marks both contrasted items.
+l27-d6,27,core,ready,grammar,昨日買ったカメラが、まだうまく（　）んです。,I still cannot use the camera I bought yesterday very well.,使えない||使うない||使わない||使えないで,0,Potential negative of 使う is 使えない.
+l27-d7,27,core,ready,grammar,隣りの部屋からピアノの音が（　）。,A piano sound can be heard from the next room.,聞こえます||聞けます||聞きます||聞こえられます,0,Spontaneous perception of sound uses 聞こえます.
+l27-d8,27,core,ready,grammar,時間がありませんから、少し（　）食べられませんでした。,"Because I had no time, I could only eat a little.",しか||だけ||ばかり||ほど,0,"しか pairs with a negative verb (食べられませんでした) to mean ""only""."
+l28-d1,28,core,ready,grammar,いつもラジオを（　）ながら、朝ご飯を作ります。,I always make breakfast while listening to the radio.,聞き||聞く||聞いて||聞いた,0,ながら attaches directly to the ます-stem (聞き).
+l28-d2,28,core,ready,grammar,彼はスポーツもできるし、料理も（　）し、素晴らしいです。,He can do sports and he’s good at cooking too—wonderful.,上手だ||上手な||上手||上手で,0,な-adjectives and nouns insert だ before し: 上手だし.
+l28-d3,28,core,ready,grammar,値段も安いし、形もいいです。（　）、色もきれいですね。,"The price is cheap and the shape is nice. Moreover, the color is pretty too.",それに||それで||しかし||では,0,"それに adds another matching positive/negative point (""moreover"")."
+l28-d4,28,core,ready,grammar,健康のために、毎朝30分ジョギングを（　）。,"For health, I jog 30 minutes every morning (habit).",しています||しておきます||してあります||しました,0,Repeated daily routines use Vて います.
+l28-d5,28,core,ready,grammar,電車を（　）ながら、友達と楽しくおしゃべりしました。,I chatted happily with my friend while waiting for the train.,待ち||待つ||待って||待った,0,待ちます → stem 待ち + ながら = 待ちながら.
+l28-d6,28,core,ready,grammar,兄は毎朝6時に起きて、公園を（　）います。,My older brother wakes up at 6 every morning and runs in the park.,走って||走るて||走りて||走った,0,Habitual actions use Vて います: 走っています.
+l28-d7,28,core,ready,grammar,このレストランは料理が（　）し、店員も親切です。,"This restaurant’s food is delicious, and the staff are kind too.",おいしい||おいしくて||おいしいだ||おいしく,0,い-adjectives keep plain form before し: おいしいし.
+l28-d8,28,core,ready,grammar,雨も降っているし、風も強い（　）、今日は出かけません。,"It is raining and windy too, so I will not go out today.",し||からを||ながら||たり,0,し stacks multiple reasons ending in a conclusion.
+l29-d1,29,core,ready,grammar,あっ、窓が（　）いますよ。風が入って寒いですね。,"Oh, the window is open! Wind is coming in and it’s cold.",開いて||開けて||閉めて||掛けて,0,窓が + intransitive 開いています describes the window’s open state.
+l29-d2,29,core,ready,grammar,会議の時間を（　）しまいました。すみません！,I accidentally got the meeting time wrong. Sorry!,間違えて||間違え||間違う||違って,0,間違えます → Te-form 間違えて + しまいました.
+l29-d3,29,core,ready,grammar,その椅子は（　）いますから、座らないでください。,"That chair is broken, so please don’t sit on it.",壊れて||壊して||割って||消して,0,壊れています describes the broken resultant state of the chair.
+l29-d4,29,core,ready,grammar,なくした時計、どこにありましたか。—机の引き出しの中に（　）よ。,Where was your lost watch? — Found it inside the desk drawer!,ありました||いました||おきました||しまいました,0,Finding a lost inanimate item uses ありました.
+l29-d5,29,core,ready,grammar,宿題はもう全部（　）しまいました。,I have already completely finished all the homework.,やって||やり||やる||やった,0,Vて + しまいました denotes completion.
+l29-d6,29,core,ready,grammar,壁に掛けた時計が（　）います。電池を変えましょう。,The wall clock has stopped. Let’s change the battery.,止まって||止めて||止まりて||止めた,0,Intransitive 止まる describes the clock’s current stopped state: 止まっています.
+l29-d7,29,core,ready,grammar,道が混んでいたので、約束の時間に（　）しまいました。,"The road was crowded, so I unfortunately ended up being late.",遅れて||遅れるて||遅れ||遅れた,0,Regretful completion pairs Vて with しまいました: 遅れてしまいました.
+l29-d8,29,core,ready,grammar,A：すみません、傘がありません。　B：あ、入り口の横に（　）よ。,"A: Excuse me, my umbrella is missing. B: Oh, here it is next to the entrance!",ありました||いました||見つけました||あります,0,Finding a lost object triggers ありました！.
+l30-d1,30,core,ready,grammar,玄関にきれいな花（　）飾ってあります。,Pretty flowers are arranged in the entryway.,が||を||に||で,0,Vて あります always marks the target object with が (not を).
+l30-d2,30,core,ready,grammar,会議の前に、資料をコピーして（　）ました。,"Before the meeting, I photocopied the handouts in advance.",おき||あり||い||しまい,0,Doing something beforehand for a purpose uses Vて おきます.
+l30-d3,30,core,ready,grammar,まだ使いますから、はさみは机の上に（　）おいてください。,"I’ll still use them, so please leave the scissors on the desk.",出して||出て||出||出します,0,"Transitive 出します → 出しておいてください (""leave out"")."
+l30-d4,30,core,ready,grammar,明日の遠足の予定はもう（　）あります。,Tomorrow’s excursion schedule has already been decided.,決めて||決まって||決め||決まり,0,てあります requires a transitive verb: 決めてあります.
+l30-d5,30,core,ready,grammar,もう9時ですが、外は（　）明るいです。,"It’s already 9 o’clock, yet it is still bright outside.",まだ||もう||よく||すぐ,0,まだ indicates a state continuing unchanged.
+l30-d6,30,core,ready,grammar,テーブルの上にきれいな花瓶が（　）あります。,A pretty vase has been placed on the table.,置いて||置きて||置いた||置く,0,Transitive 置く → 置いてあります describes an intentional placement.
+l30-d7,30,core,ready,grammar,ゲストが来る前に、部屋を（　）おきます。,"Before the guests arrive, I will clean up the room in advance.",掃除して||掃除し||掃除した||掃除する,0,Preparation ahead of time uses Vて おきます: 掃除しておきます.
+l30-d8,30,core,ready,grammar,黒板の字はまだ使いますから、（　）おいてください。,"We still need the writing on the board, so please leave it without erasing.",消さないで||消さなくて||消して||消した,0,Vないで おく means deliberately leaving something undone.
+l26-deep-d1,26,deep,ready,grammar,すみません、日本語の履歴書を書きたいんですが、誰に（　）いいですか。,"Excuse me, I want to write a Japanese resume; who should I ask for advice?",相談したら||相談すると||相談して||相談する,0,Asking for advice uses Question-word + Vたら + いいですか.
+l26-deep-d2,26,deep,ready,grammar,昨日とても忙しかった（　）、メールを見ませんでした。,"Because I was very busy yesterday, I didn’t see the email.",なんです||んですが||んですから||んです,3,Past plain い-adjective (忙しかった) attaches directly to んです (no な).
+l26-deep-d3,26,deep,ready,vocab,お忙しいところすみませんが、この書類を（　）いただけませんか。,"I’m sorry while you’re busy, but could you please check this document?",確認する||確認して||確認した||確認し,1,Polite favor request attaches いただけませんか to the て-form (確認して).
+l26-deep-d4,26,deep,ready,grammar,今日は日曜日（　）、銀行は閉まっていますよ。,"You see, today is Sunday, so the bank is closed.",んです||なのです||なんです||だんです,2,Nouns and な-adjectives take な before んです → Sunday = 日曜日なんです.
+l27-deep-d1,27,deep,ready,conjugation,すみません、英語が話せる人はいませんか。私は日本語が（　）んです。,"Excuse me, is anyone here able to speak English? I can’t write kanji well.",書けません||書きません||書かれます||書けます,0,Negative potential of 書きます is 書けません (cannot write).
+l27-deep-d2,27,deep,ready,grammar,天気がよければ、この部屋から海がきれいに（　）。,"If the weather is nice, the ocean is clearly visible from this room.",見られます||見えます||見ます||見させます,1,Spontaneous visual perception without effort uses 見えます.
+l27-deep-d3,27,deep,ready,particles,忙しくて、昼ご飯はサンドイッチ（　）食べられませんでした。,"Because I was busy, I could only eat a sandwich for lunch.",だけ||ほど||しか||ばかり,2,"しか pairs with a negative verb (食べられませんでした) to express limitation (""only"")."
+l27-deep-d4,27,deep,ready,grammar,東京の生活には慣れましたが、漢字（　）まだ難しいです。,"I got used to life in Tokyo, though kanji on the other hand is still hard.",が||は||を||しか,1,Contrastive は highlights the second point in opposition to the first.
+l28-deep-d1,28,deep,ready,conjugation,朝、テレビを（　）ながら、朝ご飯を食べます。,In the morning I eat breakfast while watching TV.,見||見て||見る||見た,0,ながら attaches directly to the ます-stem (見ながら).
+l28-deep-d2,28,deep,ready,grammar,この駅はバスも（　）し、お店も多いし、とても便利です。,"This station has many buses and many shops too, so it’s very convenient.",便利||便利な||便利だ||便利で,2,Nouns and な-adjectives require だ before し (便利だし).
+l28-deep-d3,28,deep,ready,grammar,部屋も狭いし、駅からも遠いです。（　）、引っ越すことにしました。,"The room is small and far from the station too. Therefore, I decided to move.",それに||それで||しかし||または,1,それで introduces a result/decision following reasons; それに adds another reason.
+l28-deep-d4,28,deep,ready,grammar,私は毎朝、公園をジョギング（　）。,I jog in the park every morning as a regular habit.,しました||しています||しますか||しましょう,1,Regular ongoing habits take Vています (ジョギングしています).
+l29-deep-d1,29,deep,ready,grammar,あ、教室の窓が（　）いますよ。閉めましょうか。,"Oh, the classroom window is open! Shall I close it?",開けて||開いて||閉めて||消えて,1,Current resulting state of an unassisted event uses intransitive Vています → 開いています.
+l29-deep-d2,29,deep,ready,grammar,すみません、会議の時間を（　）しまいました。,"I’m sorry, I mistakenly got the meeting time wrong.",間違えて||間違い||間違える||間違ってて,0,Regretful completion uses Vて + しまいました (間違えてしまいました).
+l29-deep-d3,29,deep,ready,vocab,ポケットの小さい穴から鍵が落ちて、まだ（　）んです。,The key fell out of a small hole in my pocket and still hasn’t been found.,見つからない||見つけない||壊れない||消えない,0,"Intransitive 見つかる means ""to be found""."
+l29-deep-d4,29,deep,ready,grammar,お皿を洗っているときに、うっかり一枚（　）しまいました。,"While washing dishes, I accidentally broke one plate.",割れて||割って||折って||折れて,1,"Washing dishes (intentional subject ""I"") takes transitive 割ってしまいました."
+l30-deep-d1,30,deep,ready,grammar,壁に大きな世界地図が（　）あります。,A large world map has been hung on the wall.,掛けて||掛かって||掛けた||掛ける,0,Transitive verb + てあります describes an intentional state (掛けてあります).
+l30-deep-d2,30,deep,ready,grammar,旅行の前に、新幹線の切符を（　）おきましょう。,"Before the trip, let’s buy the bullet train tickets in advance.",買って||買うて||買った||買い,0,Advance preparation uses Vて + おく (買っておきましょう).
+l30-deep-d3,30,deep,ready,particles,テーブルの上にコップ（　）並べてあります。,Glasses are arranged neatly on the table.,を||が||に||で,1,"In N + が + Vてあります, the direct object shifts from を to が."
+l30-deep-d4,30,deep,ready,vocab,はさみを使ったら、また元の引き出しに（　）おいてくださいね。,"When you finish using the scissors, please put them back in the original drawer.",しまって||貼って||植えて||並べて,0,"しまう means ""to put away / store back in its place""."

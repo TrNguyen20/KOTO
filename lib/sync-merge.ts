@@ -8,7 +8,7 @@ import {
   UserProgressPayload,
   WritingSubmissionRecord,
 } from '@/lib/koto-db-types';
-import { computeLessonMasteryBreakdown } from '@/lib/koto-srs';
+import { computeLessonCoreProgress, computeLessonMasteryBreakdown } from '@/lib/koto-srs';
 import { AVAILABLE_LESSONS_COUNT } from '@/lib/minna-index';
 
 const DEVICE_ID_STORAGE_KEY = 'koto_device_id_v1';
@@ -113,6 +113,35 @@ export function mergeLessonStatRecord(
     ])
   ).slice(0, 20);
 
+  const vocabCompletedIds = Array.from(
+    new Set([...(local.vocabCompletedIds ?? []), ...(remote.vocabCompletedIds ?? [])])
+  ).slice(0, 60);
+
+  const grammarCompletedIds = Array.from(
+    new Set([
+      ...(local.grammarCompletedIds ?? []),
+      ...(remote.grammarCompletedIds ?? []),
+    ])
+  ).slice(0, 20);
+
+  const drillCompletedIds = Array.from(
+    new Set([...(local.drillCompletedIds ?? []), ...(remote.drillCompletedIds ?? [])])
+  ).slice(0, 30);
+
+  const listeningCompletedIds = Array.from(
+    new Set([
+      ...(local.listeningCompletedIds ?? []),
+      ...(remote.listeningCompletedIds ?? []),
+    ])
+  ).slice(0, 20);
+
+  const readingCompletedIds = Array.from(
+    new Set([
+      ...(local.readingCompletedIds ?? []),
+      ...(remote.readingCompletedIds ?? []),
+    ])
+  ).slice(0, 20);
+
   const merged: LessonStatRecord = {
     drillsCorrect: Math.max(local.drillsCorrect, remote.drillsCorrect),
     drillsTotal: Math.max(local.drillsTotal, remote.drillsTotal),
@@ -139,11 +168,21 @@ export function mergeLessonStatRecord(
     speakingTotal: Math.max(local.speakingTotal ?? 0, remote.speakingTotal ?? 0),
     writingCompletedIds,
     writingTotal: Math.max(local.writingTotal ?? 0, remote.writingTotal ?? 0),
+    vocabCompletedIds,
+    grammarCompletedIds,
+    drillCompletedIds,
+    listeningCompletedIds,
+    readingCompletedIds,
+    coreCompletionPct: 0,
+    coreCompleted: false,
   };
 
   const breakdown = computeLessonMasteryBreakdown(merged);
   merged.overallScore = breakdown.overallScore;
   merged.mastered = breakdown.mastered;
+  const coreProgress = computeLessonCoreProgress(merged);
+  merged.coreCompletionPct = coreProgress.coreCompletionPct;
+  merged.coreCompleted = coreProgress.coreCompleted;
   return merged;
 }
 

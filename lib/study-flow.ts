@@ -7,8 +7,14 @@ import {
   WritingSubmissionRecord,
 } from '@/lib/koto-db-types';
 import { UiLocale } from '@/lib/koto-i18n';
-import { computeLessonMasteryBreakdown, createEmptyLessonStat } from '@/lib/koto-srs';
+import {
+  computeLessonCoreProgress,
+  createEmptyLessonStat,
+  LessonCoreTotals,
+} from '@/lib/koto-srs';
 import { AVAILABLE_LESSONS_COUNT, getLessonMeta } from '@/lib/minna-index';
+import { getCoreReadingQuestions } from '@/lib/minna/reading-questions';
+import { MinnaLessonPack } from '@/lib/minna-types';
 import { getLessonWritingPrompts } from '@/lib/minna-writing-prompts';
 
 export type LessonStageId = 'input' | 'practice' | 'output';
@@ -152,7 +158,24 @@ export interface Lesson7PillarSummary {
   doneCount: number;
   totalModules: number;
   overall7Pct: number;
+  coreCompletionPct: number;
+  coreCompleted: boolean;
+  core6DoneCount: number;
+  coreTotalDone: number;
+  coreTotalItems: number;
   stageDoneCounts: Record<LessonStageId, { done: number; total: number }>;
+}
+
+export function extractLessonCoreTotals(pack: MinnaLessonPack): LessonCoreTotals {
+  return {
+    vocabTotal: pack.vocab.filter((v) => (v.tier ?? 'core') === 'core').length,
+    kanjiTotal: pack.kanji.filter((k) => (k.tier ?? 'core') === 'core').length,
+    grammarTotal: pack.grammar.reduce((acc, g) => acc + Math.max(1, g.quiz.length), 0),
+    drillsTotal: pack.exercises.drills.filter((d) => (d.tier ?? 'core') === 'core').length,
+    challengesTotal: pack.exercises.challenges.filter((c) => (c.tier ?? 'core') === 'core').length,
+    listeningTotal: pack.listening.length,
+    readingTotal: getCoreReadingQuestions(pack).length,
+  };
 }
 
 export function resolveLesson7PillarSummary(params: {
@@ -160,84 +183,69 @@ export function resolveLesson7PillarSummary(params: {
   stat?: LessonStatRecord;
   srsCards: SrsCardRecord[];
   writingSubmissions: WritingSubmissionRecord[];
+  fallbackTotals?: Partial<LessonCoreTotals>;
 }): Lesson7PillarSummary {
-  const { lessonNumber, srsCards, writingSubmissions } = params;
+  const { lessonNumber, srsCards, writingSubmissions, fallbackTotals } = params;
   const stat = params.stat ?? createEmptyLessonStat();
-  const breakdown = computeLessonMasteryBreakdown(stat);
 
-  // 1. Vocabulary: SRS cards queued for this lesson OR recorded vocabQueuedCount
+  // Merge SRS lesson vocab/kanji awareness cleanly into Core calculation
   const srsLessonVocabCount = srsCards.filter(
     (c) => c.lesson === lessonNumber && c.kind === 'vocab'
   ).length;
-  const vocabDoneCount = Math.max(srsLessonVocabCount, stat.vocabQueuedCount ?? 0);
-  const vocabTotal = stat.vocabTotal ?? 0;
-  const vocabPct =
-    vocabTotal > 0
-      ? Math.min(100, Math.round((vocabDoneCount / vocabTotal) * 100))
-      : vocabDoneCount > 0
-        ? 100
-        : 0;
-  const vocabState: ModuleProgressState =
-    vocabDoneCount === 0 ? 'todo' : vocabPct >= 70 || vocabTotal === 0 ? 'done' : 'in-progress';
-
-  // 2. Kanji: practiced characters or SRS kanji cards for this lesson
   const srsLessonKanjiChars = srsCards
     .filter((c) => c.lesson === lessonNumber && c.kind === 'kanji')
     .map((c) => c.front);
-  const kanjiDoneSet = new Set([
-    ...(stat.kanjiPracticedChars ?? []),
-    ...srsLessonKanjiChars,
-  ]);
-  const kanjiDoneCount = kanjiDoneSet.size;
-  const kanjiTotal = stat.kanjiTotal ?? 0;
-  const kanjiPct =
-    kanjiTotal > 0
-      ? Math.min(100, Math.round((kanjiDoneCount / kanjiTotal) * 100))
-      : kanjiDoneCount > 0
-        ? 100
-        : 0;
-  const kanjiState: ModuleProgressState =
-    kanjiDoneCount === 0 ? 'todo' : kanjiPct >= 70 || kanjiTotal === 0 ? 'done' : 'in-progress';
+  const mergedKanjiChars = Array.from(
+    new Set([...(stat.kanjiPracticedChars ?? []), ...srsLessonKanjiChars])
+  );
+  const augmentedStat: LessonStatRecord = {
+    ...stat,
+    vocabQueuedCount: Math.max(stat.vocabQueuedCount ?? 0, srsLessonVocabCount),
+    kanjiPracticedChars: mergedKanjiChars,
+  };
 
-  // 3. Grammar
+  const core = computeLessonCoreProgress(augmentedStat, fallbackTotals);
+
+  const vocabState: ModuleProgressState =
+    core.vocab.done === 0 ? 'todo' : core.vocab.completed ? 'done' : 'in-progress';
+  const kanjiState: ModuleProgressState =
+    core.kanji.done === 0 ? 'todo' : core.kanji.completed ? 'done' : 'in-progress';
+
   const grammarAnswered = Object.keys(stat.grammarAnswers ?? {}).length;
   const grammarState: ModuleProgressState =
-    stat.grammarTotal === 0 && grammarAnswered === 0
+    core.grammar.done === 0 && grammarAnswered === 0
       ? 'todo'
-      : breakdown.grammarPct >= 70
+      : core.grammar.completed
         ? 'done'
         : 'in-progress';
 
-  // 4. Drills & Sentence Assembly
   const drillsAnswered = Object.keys(stat.drillAnswers ?? {}).length;
   const drillsState: ModuleProgressState =
-    stat.drillsTotal + stat.challengesTotal === 0 && drillsAnswered === 0
+    core.drills.done === 0 && drillsAnswered === 0
       ? 'todo'
-      : breakdown.drillsPct >= 70
+      : core.drills.completed
         ? 'done'
         : 'in-progress';
 
-  // 5. Listening
   const listeningAnswered = Object.keys(stat.listeningAnswers ?? {}).length;
   const listeningState: ModuleProgressState =
-    stat.listeningTotal === 0 && listeningAnswered === 0
+    core.listening.done === 0 && listeningAnswered === 0
       ? 'todo'
-      : breakdown.listeningPct >= 70
+      : core.listening.completed
         ? 'done'
         : 'in-progress';
 
-  // 6. Reading
   const readingAnswered =
     Object.keys(stat.readingAnswers ?? {}).length +
     (stat.readingChoice && !stat.readingAnswers?.q1 ? 1 : 0);
   const readingState: ModuleProgressState =
-    stat.readingTotal === 0 && readingAnswered === 0
+    core.reading.done === 0 && readingAnswered === 0
       ? 'todo'
-      : breakdown.readingPct >= 70
+      : core.reading.completed
         ? 'done'
         : 'in-progress';
 
-  // 7. Speaking (Kaiwa)
+  // 7. Speaking (Kaiwa — optional output enrichment)
   const speakingDoneCount = (stat.speakingCompletedIds ?? []).length;
   const speakingTotal = stat.speakingTotal ?? 0;
   const speakingPct =
@@ -253,7 +261,7 @@ export function resolveLesson7PillarSummary(params: {
         ? 'done'
         : 'in-progress';
 
-  // 8. Writing (Sakubun)
+  // 8. Writing (Sakubun — optional output enrichment)
   const writingSubPromptIds = writingSubmissions
     .filter((w) => w.lessonNumber === lessonNumber)
     .map((w) => w.promptId);
@@ -265,7 +273,8 @@ export function resolveLesson7PillarSummary(params: {
   const promptCount = getLessonWritingPrompts(lessonNumber).length;
   const writingTotal =
     stat.writingTotal && stat.writingTotal > 0 ? stat.writingTotal : promptCount;
-  const writingPct = Math.min(100, Math.round((writingDoneCount / writingTotal) * 100));
+  const writingPct =
+    writingTotal > 0 ? Math.min(100, Math.round((writingDoneCount / writingTotal) * 100)) : 0;
   const writingState: ModuleProgressState =
     writingDoneCount === 0 ? 'todo' : writingDoneCount >= 1 ? 'done' : 'in-progress';
 
@@ -274,61 +283,73 @@ export function resolveLesson7PillarSummary(params: {
       route: 'vocabulary-lab',
       stage: 'input',
       state: vocabState,
-      pct: vocabPct,
+      pct: core.vocab.pct,
       detailLabel:
-        vocabTotal > 0
-          ? `${vocabDoneCount}/${vocabTotal}`
-          : vocabDoneCount > 0
-            ? `${vocabDoneCount}`
+        core.vocab.total > 0
+          ? `${core.vocab.done}/${core.vocab.total}`
+          : core.vocab.done > 0
+            ? `${core.vocab.done}`
             : '—',
     },
     'kanji-studio': {
       route: 'kanji-studio',
       stage: 'input',
       state: kanjiState,
-      pct: kanjiPct,
+      pct: core.kanji.pct,
       detailLabel:
-        kanjiTotal > 0
-          ? `${kanjiDoneCount}/${kanjiTotal}`
-          : kanjiDoneCount > 0
-            ? `${kanjiDoneCount}`
+        core.kanji.total > 0
+          ? `${core.kanji.done}/${core.kanji.total}`
+          : core.kanji.done > 0
+            ? `${core.kanji.done}`
             : '—',
     },
     'grammar-studio': {
       route: 'grammar-studio',
       stage: 'practice',
       state: grammarState,
-      pct: breakdown.grammarPct,
+      pct: core.grammar.pct,
       detailLabel:
-        stat.grammarTotal > 0 || grammarAnswered > 0 ? `${breakdown.grammarPct}%` : '—',
+        core.grammar.total > 0
+          ? `${core.grammar.done}/${core.grammar.total}`
+          : grammarAnswered > 0
+            ? `${core.grammar.pct}%`
+            : '—',
     },
     lesson: {
       route: 'lesson',
       stage: 'practice',
       state: drillsState,
-      pct: breakdown.drillsPct,
+      pct: core.drills.pct,
       detailLabel:
-        stat.drillsTotal + stat.challengesTotal > 0 || drillsAnswered > 0
-          ? `${breakdown.drillsPct}%`
-          : '—',
+        core.drills.total > 0
+          ? `${core.drills.done}/${core.drills.total}`
+          : drillsAnswered > 0
+            ? `${core.drills.pct}%`
+            : '—',
     },
     'listening-and-shadowing': {
       route: 'listening-and-shadowing',
       stage: 'practice',
       state: listeningState,
-      pct: breakdown.listeningPct,
+      pct: core.listening.pct,
       detailLabel:
-        stat.listeningTotal > 0 || listeningAnswered > 0
-          ? `${breakdown.listeningPct}%`
-          : '—',
+        core.listening.total > 0
+          ? `${core.listening.done}/${core.listening.total}`
+          : listeningAnswered > 0
+            ? `${core.listening.pct}%`
+            : '—',
     },
     'reading-and-library': {
       route: 'reading-and-library',
       stage: 'practice',
       state: readingState,
-      pct: breakdown.readingPct,
+      pct: core.reading.pct,
       detailLabel:
-        stat.readingTotal > 0 || readingAnswered > 0 ? `${breakdown.readingPct}%` : '—',
+        core.reading.total > 0
+          ? `${core.reading.done}/${core.reading.total}`
+          : readingAnswered > 0
+            ? `${core.reading.pct}%`
+            : '—',
     },
     'speaking-and-dialogue': {
       route: 'speaking-and-dialogue',
@@ -378,6 +399,11 @@ export function resolveLesson7PillarSummary(params: {
     doneCount,
     totalModules: allValues.length,
     overall7Pct,
+    coreCompletionPct: core.coreCompletionPct,
+    coreCompleted: core.coreCompleted,
+    core6DoneCount: core.completedPillars,
+    coreTotalDone: core.totalCoreDone,
+    coreTotalItems: core.totalCoreItems,
     stageDoneCounts,
   };
 }

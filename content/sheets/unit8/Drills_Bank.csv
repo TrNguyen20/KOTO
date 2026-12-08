@@ -1,0 +1,61 @@
+id,lesson,tier,status,skillTag,prompt,en,optionsSpec,correctIdx,explanation
+l36-d1,36,core,ready,grammar,電車に（　）ように、10分早く家を出ました。,I left home 10 minutes early so I wouldn’t miss the train.,遅れない||遅れる||遅れよう||遅れません,0,Preventive purpose uses Vない + ように.
+l36-d2,36,core,ready,grammar,毎日練習したので、速く（　）ようになりました。,"Because I practiced daily, I became able to swim fast.",泳げる||泳ぐ||泳ぎ||泳ごう,0,Acquiring a skill uses Potential Verb (泳げる) + ようになりました.
+l36-d3,36,core,ready,grammar,健康のために、毎日階段を（　）ようにしています。,"For my health, I try to use the stairs every day.",使う||使った||使おう||使います,0,Conscious ongoing habits use plain Dictionary Form (使う) + ようにしています.
+l36-d4,36,core,ready,grammar,家族に写真がすぐ（　）ように、メールで送りました。,I sent the photos by email so they would reach my family right away.,届く||届いた||届け||届こう,0,Non-volitional verb 届く in plain present tense precedes ように.
+l36-d5,36,core,ready,grammar,最近、漢字の数がずいぶん（　）ようになりましたね。,"Lately, the number of Kanji you know has really increased, hasn’t it?",増えた||増える||増やす||減らない,1,"With ようになりました, the verb before ように stays in plain non-past (増える)."
+l36-d6,36,core,ready,grammar,風邪を（　）ように、毎日うがいと手洗いをしています。,"So as not to catch a cold, I gargle and wash my hands every day.",ひかない||ひく||ひきない||ひかなかった,0,Preventive purpose uses Vない + ように: ひかないように.
+l36-d7,36,core,ready,grammar,5歳の娘がやっと自分の名前を（　）ようになりました。,My 5-year-old daughter finally became able to write her own name.,書ける||書く||書こう||書いて,0,New capability uses Potential Verb (書ける) + ようになりました.
+l36-d8,36,core,ready,grammar,健康のために、あまり塩辛い物を（　）ようにしています。,"For my health, I try not to eat overly salty foods.",食べない||食べられない||食べません||食べて,0,Intentional avoidance takes plain Vない + ようにしています.
+l37-d1,37,core,ready,grammar,朝の電車で、知らない人に足を（　）。,"On the morning train, a stranger stepped on my foot.",踏まれました||踏みました||踏められました||踏まされました,0,踏む (Group I -mu) → 踏まれる (passive).
+l37-d2,37,core,ready,grammar,友達に結婚式のパーティーに（　）ました。,I was invited to a wedding party by a friend.,招待され||招待し||招待せられ||招待させ,0,Group III 〜する becomes 〜される in passive voice.
+l37-d3,37,core,ready,grammar,この古い橋は100年前に有名な技師（　）造られました。,This old bridge was constructed 100 years ago by a famous engineer.,によって||から||を||へ,0,"Use によって for historical creators, inventors, or designers."
+l37-d4,37,core,ready,grammar,ワインは甘いぶどう（　）作られます。,Wine is made from sweet grapes.,から||で||に||を,0,"Grapes ferment and transform into wine, so use から."
+l37-d5,37,core,ready,grammar,私は兄にパソコンを（　）しまって困っています。,My older brother broke my computer and I’m in trouble.,壊されて||壊して||壊れて||壊せられて,0,"壊す (Group I -su) → 壊される (passive), paired with てしまって."
+l37-d6,37,core,ready,grammar,帰り道で急に雨に（　）、びしょぬれになりました。,On the way home I got caught in a sudden rain and got soaked.,降られて||降って||降らせて||降られてる,0,Adversity passive of 降る (Group I) is 降られる → 降られて.
+l37-d7,37,core,ready,grammar,日本の味噌やしょうゆは大豆（　）作られます。,Japanese miso and soy sauce are made from soybeans.,から||で||によって||を,0,"Soybeans transform fundamentally into miso/soy sauce, so use から."
+l37-d8,37,core,ready,grammar,田中さんはみんなに信頼されているので、部長に（　）ました。,"Because Tanaka is trusted by everyone, he was chosen as department manager.",選ばれ||選び||選べられ||選ばされ,0,選ぶ (Group I -bu) → 選ばれる (passive).
+l38-d1,38,core,ready,grammar,鈴木さんは自転車で通勤する（　）速いです。,Suzuki is fast at commuting by bicycle.,のが||のを||のは||のに,0,"Adjectives of speed/skill (速い, 上手) take のが."
+l38-d2,38,core,ready,grammar,田中さんが来月結婚する（　）知っていましたか。,Did you know that Tanaka is getting married next month?,のを||のが||のは||に,0,知っています takes an object marked with を → のを.
+l38-d3,38,core,ready,grammar,日本語で日記を書く（　）とても難しいですが、楽しいです。,"Writing a diary in Japanese is very difficult, but fun.",のは||のが||のを||ことは,0,Evaluating an action as a sentence topic uses Vる + のは.
+l38-d4,38,core,ready,grammar,部屋を片付ける（　）手伝ってもらえませんか。,Could you help me tidy up the room?,のを||のが||のは||こと,0,手伝う takes the nominalized action marked with のを.
+l38-d5,38,core,ready,grammar,このお寺が建てられた（　）江戸時代です。,It was in the Edo period that this temple was built.,のは||のが||のを||で,0,Cleft focus sentences wrap the background clause with のは.
+l38-d6,38,core,ready,grammar,朝早く起きて鳥の声を聞く（　）好きです。,I like waking up early in the morning and listening to the birds.,のが||のを||のは||に,0,好き takes のが to mark the liked nominalized action.
+l38-d7,38,core,ready,grammar,メールに添付ファイルを付ける（　）忘れて送ってしまいました。,I forgot to attach the file to the email and sent it anyway.,のを||のが||のは||ことを,0,"忘れる (""forgot to do"") takes Vる + のを."
+l38-d8,38,core,ready,grammar,日本の文化で一番面白い（　）お祭りだと思います。,I think the most interesting thing about Japanese culture is its festivals.,のは||のが||のを||ことは,0,Focusing a predicate with cleft emphasis uses のは.
+l39-d1,39,core,ready,grammar,地震（　）ビルが揺れました。,The building shook because of the earthquake.,で||に||を||から,0,"Use N + で for disasters, accidents, or illness causing a state."
+l39-d2,39,core,ready,grammar,家族に会え（　）、とても寂しいです。,"I can’t meet my family, so I’m very lonely.",なくて||ないで||なかった||ない,0,Negative emotional cause uses Vなくて (not Vないで!).
+l39-d3,39,core,ready,grammar,明日は試験（　）、今晩はテレビを見ません。,"Because there is an exam tomorrow, I won’t watch TV tonight.",なので||ので||で||だからて,0,Nouns in non-past affirmative take な before ので → 試験なので.
+l39-d4,39,core,ready,grammar,使い方が（　）、ぜんぜん分かりません。,"The instructions are complicated, so I don’t understand at all.",複雑で||複雑くて||複雑なて||複雑なのでて,0,Na-adjective Te-form for cause is Stem + で → 複雑で.
+l39-d5,39,core,ready,grammar,駅へ（　）途中で、古い友達に会いました。,"On the way to the station, I met an old friend.",行く||行った||行って||行こう,0,Dictionary Form (行く) precedes 途中で.
+l39-d6,39,core,ready,grammar,財布をなくして（　）のですが、どこかで拾われませんでしたか。,I lost my wallet and am troubled—has it been found anywhere?,困っている||困る||困ったて||困って,0,Explain a current predicament politely with Vている + んです.
+l39-d7,39,core,ready,grammar,ここはとても（　）ので、ゆっくり本が読めます。,"Because it is very quiet here, you can read books leisurely.",静かな||静か||静かだ||静かで,0,Na-adjectives attach な before ので: 静かなので.
+l39-d8,39,core,ready,grammar,仕事が（　）、毎日とても忙しいです。,I have so much work that every day is very busy.,多くて||多いで||多いて||多て,0,い-adjective Te-form for cause replaces い with くて: 多くて.
+l40-d1,40,core,ready,grammar,田中さんがパーティーに（　）まだ分かりません。,I don’t know yet whether Tanaka is coming to the party.,来るかどうか||来ますかどうか||来るだかどうか||来るのかを,0,Plain Dictionary Form (来る) precedes かどうか.
+l40-d2,40,core,ready,grammar,あの人が（　）、名前を忘れてしまいました。,I forgot who that person is.,誰か||誰だか||誰ですか||誰のか,0,Drop だ after nouns before か → 誰か.
+l40-d3,40,core,ready,grammar,この箱の（　）を量ってから、郵便局へ持っていきます。,I’ll weigh this box before taking it to the post office.,重さ||重い||重いの||重く,0,Drop い and add さ to turn 重い into the noun 重さ (weight).
+l40-d4,40,core,ready,grammar,サイズが合うかどうか、一度着て（　）いいですか。,May I try putting it on once to see if it fits?,みても||みでも||みるも||みたも,0,Vてみる + てもいいですか → 着てみてもいいですか.
+l40-d5,40,core,ready,grammar,間違いが（　）、もう一度確かめてください。,Please check once more whether there are any mistakes.,ないかどうか||ありませんかどうか||ないだかどうか||なしどうか,0,Plain negative (ない) attaches directly to かどうか.
+l40-d6,40,core,ready,grammar,忘年会に何人ぐらい（　）数えてみてください。,Please try counting roughly how many people will come to the year-end party.,来るか||来ますか||来るだか||来るとか,0,Embedded question with question word takes Plain Form + か: 何人ぐらい来るか.
+l40-d7,40,core,ready,grammar,このプールは（　）が2メートルもあるので、気をつけてください。,"This pool has a depth of 2 meters, so please be careful.",深さ||深い||深く||深いの,0,Convert い-adjective 深い into a measurement noun by replacing い with さ → 深さ.
+l40-d8,40,core,ready,grammar,おいしい（　）、ひと口食べてみてください。,Please try eating a bite to see whether it’s delicious.,かどうか||か||だかどうか||なら,0,Embed a Yes/No check directly after an い-adjective with かどうか.
+l36-deep-d1,36,deep,ready,grammar,風邪を引かない（　）、外出から帰ったらすぐ手を洗います。,"So that I don’t catch a cold, I wash my hands right after coming home.",ように||ために||ことに||ものに,0,Preventing a non-volitional state (風邪を引かない) takes ないように (purpose).
+l36-deep-d2,36,deep,ready,grammar,野菜をたくさん食べる（　）しています。,I make a conscious effort to eat lots of vegetables.,ことに||ように||ために||そうに,1,Conscious ongoing effort toward a habit uses Vる + ようにしています.
+l36-deep-d3,36,deep,ready,grammar,一年練習を続けて、やっと速く泳げる（　）。,"After practicing for a year, I finally became able to swim fast.",ようにしました||ことにしました||ようになりました||ことになりました,2,Gradual acquisition of ability uses potential verb + ようになりました.
+l36-deep-d4,36,deep,ready,vocab,医者に「塩分を少し（　）ようにしてください」と言われました。,"The doctor told me, ""Please try to cut back on salt a bit.""",増やす||上達する||持続する||控える,3,"控える means to refrain from or cut down on something (salt, sweets, alcohol)."
+l37-deep-d1,37,deep,ready,conjugation,小さいころ、よく兄におもちゃを（　）泣きました。,"When I was little, my older brother often broke my toys and I cried.",壊して||壊されて||壊れて||壊させて,1,"Adversative passive of 壊す (""have one’s toy broken by someone"") is 壊される → 壊されて."
+l37-deep-d2,37,deep,ready,particles,この小説は夏目漱石（　）書かれました。,This novel was written by Natsume Soseki.,に||から||によって||で,2,Famous works created/written/invented take Agent + によって + Passive.
+l37-deep-d3,37,deep,ready,particles,日本酒はお米（　）造られています。,Japanese sake is brewed from rice.,で||に||を||から,3,"When raw material changes form chemically (fermentation, brewing), use から."
+l37-deep-d4,37,deep,ready,grammar,来月、市の体育館で国際大会が（　）予定です。,"Next month, an international tournament is scheduled to be held at the city gym.",開催される||開催する||開催させる||開催できる,0,"Tournament is the subject (が), so passive 開催される (""be held"") is required."
+l38-deep-d1,38,deep,ready,grammar,鈴木さんが今日引っ越す（　）知っていますか。,Do you know that Suzuki is moving today?,のは||のが||のを||ことに,2,Verbs like 知っています・忘れました take the nominalized clause as object: のを.
+l38-deep-d2,38,deep,ready,grammar,朝早く起きて散歩する（　）とても気持ちがいいです。,Waking up early in the morning and walking feels very refreshing.,のを||ので||のが||のは,3,"When a nominalized action is the topic evaluated by an adjective, use のは."
+l38-deep-d3,38,deep,ready,grammar,小さい子どもが暗い部屋に一人でいる（　）かわいそうです。,A small child being alone in a dark room is pitiful.,のは||のが||のを||ことは,0,Nominalized clause as topic (Plain + のは) followed by かわいそうです.
+l38-deep-d4,38,deep,ready,vocab,古い歌を聞いて、子ども時代のことを（　）思い出しました。,"Hearing the old song, I nostalgically remembered my childhood.",正しく||懐かしく||珍しく||新しく,1,懐かしい (nostalgic) modifies 思い出す as 懐かしく.
+l39-deep-d1,39,deep,ready,grammar,台風（　）、今日の飛行機は全部欠航になりました。,"Because of the typhoon, all of today’s flights were canceled.",から||に||て||で,3,Nouns denoting natural phenomena/accidents mark cause directly with particle で.
+l39-deep-d2,39,deep,ready,grammar,ここはとても静か（　）、勉強しやすいです。,"Since it is very quiet here, it is easy to study.",なので||ので||だので||て,0,Na-adjectives (静か) and Nouns require な before ので → 静かなので.
+l39-deep-d3,39,deep,ready,grammar,テストに合格した（　）、とても嬉しかったです。,"When I heard I passed the test, I was very happy.",ので聞いて||のを聞いて||ために聞いて||のに聞いて,1,Nominalized clause (合格したの) + を聞いて forms the て-form cause of emotion.
+l39-deep-d4,39,deep,ready,vocab,約束した時間になっても相手が来ないので、少し（　）。,"Because the other person didn’t arrive even at the meeting time, I got a bit irritated.",安心しました||ほっとしました||いらいらしました||満足しました,2,いらいらする means getting impatient or irritated while waiting.
+l40-deep-d1,40,deep,ready,grammar,間違いがない（　）、もう一度メールを読み直してください。,Please reread the email once more to check whether there are any mistakes.,かどうか||か||のか||だかどうか,0,"Yes/No embedded question uses Plain + かどうか (""whether or not"")."
+l40-deep-d2,40,deep,ready,grammar,この漢字を何と（　）分かりません。,I don’t know how this kanji is read.,読むかどうか||読むか||読みますか||読むのかを,1,Questions with an interrogative word (何と・いつ・誰) embed with plain + か (no どうか).
+l40-deep-d3,40,deep,ready,vocab,この箱の（　）を量ってから、郵便局へ持っていきます。,"I’ll weigh how heavy this box is first, then take it to the post office.",重くて||重い||重さ||重く,2,Noun of degree formed from い-adjective stem + さ → 重さ (weight).
+l40-deep-d4,40,deep,ready,grammar,一度も乗ったことがないので、新幹線に（　）たいです。,"Since I’ve never ridden it once, I want to try riding the Shinkansen.",乗って||乗るみ||乗ってみる||乗ってみ,3,Want to try doing = Vて + みたいです → 乗ってみたい.
