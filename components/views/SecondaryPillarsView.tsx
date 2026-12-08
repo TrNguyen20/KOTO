@@ -53,7 +53,11 @@ import {
 } from '@/lib/audio-cache';
 import { postSenseiApi } from '@/lib/sensei-client';
 import { PWAInstallCard } from '@/components/PwaManager';
-import { getReadingQuestions } from '@/lib/minna/reading-questions';
+import {
+  getCoreReadingQuestions,
+  getLessonReadings,
+  getReadingQuestions,
+} from '@/lib/minna/reading-questions';
 import { MinnaReadingQuestion } from '@/lib/minna-types';
 import { BOOTSTRAP_ADMIN_EMAIL } from '@/lib/koto-db-types';
 
@@ -1231,11 +1235,24 @@ export function ReadingLibraryView() {
   const [selectedByLesson, setSelectedByLesson] = useState<
     Record<number, Record<string, string>>
   >({});
+  const [selectedPassageIdxByLesson, setSelectedPassageIdxByLesson] = useState<
+    Record<number, number>
+  >({});
   const [classicAnswers, setClassicAnswers] = useState<Record<string, string>>({});
 
   const passage = READING_PASSAGES[0];
+  const lessonPassages = useMemo(() => (pack ? getLessonReadings(pack) : []), [pack]);
+  const rawPassageIdx = selectedPassageIdxByLesson[activeLessonNumber] ?? 0;
+  const activePassageIdx =
+    rawPassageIdx >= 0 && rawPassageIdx < lessonPassages.length ? rawPassageIdx : 0;
+  const activePassage = lessonPassages[activePassageIdx] ?? pack?.reading ?? null;
+
   const readingQuestions = useMemo(
-    () => (pack ? getReadingQuestions(pack.reading) : []),
+    () => (activePassage ? getReadingQuestions(activePassage) : []),
+    [activePassage]
+  );
+  const coreReadingQuestions = useMemo(
+    () => (pack ? getCoreReadingQuestions(pack) : []),
     [pack]
   );
 
@@ -1361,7 +1378,7 @@ export function ReadingLibraryView() {
                 {t(`Mở Bài ${AVAILABLE_LESSONS_COUNT} (Tổng kết N1)`, `Open Lesson ${AVAILABLE_LESSONS_COUNT} (N1 Capstone)`)}
               </button>
             </div>
-          ) : loading || !pack ? (
+          ) : loading || !pack || !activePassage ? (
             <div className="bg-surface-container-lowest rounded-lg border border-on-surface/12 p-10 flex items-center justify-center gap-3 text-sm text-outline">
               <Loader2 className="w-5 h-5 animate-spin text-primary" />
               <span>
@@ -1373,33 +1390,75 @@ export function ReadingLibraryView() {
             </div>
           ) : (
             <div className="space-y-5">
+              {lessonPassages.length > 1 && (
+                <div className="flex flex-wrap items-center justify-between gap-3 bg-surface-container-lowest rounded-lg border border-on-surface/10 p-3">
+                  <div className="text-xs font-mono text-outline">
+                    {t(
+                      `Bài ${String(meta.lessonNumber).padStart(2, '0')} · ${lessonPassages.length} bài đọc`,
+                      `Lesson ${String(meta.lessonNumber).padStart(2, '0')} · ${lessonPassages.length} Passages`
+                    )}
+                  </div>
+                  <div
+                    role="group"
+                    aria-label={t('Chọn bài đọc', 'Select reading passage')}
+                    className="inline-flex flex-wrap items-center gap-1 p-1 rounded-md bg-surface-container border border-on-surface/10"
+                  >
+                    {lessonPassages.map((p, idx) => {
+                      const isDeepPassage = (p.tier ?? (idx === 0 ? 'core' : 'deep')) === 'deep';
+                      return (
+                        <button
+                          key={`${meta.lessonNumber}-p-${idx}`}
+                          type="button"
+                          onClick={() =>
+                            setSelectedPassageIdxByLesson((prev) => ({
+                              ...prev,
+                              [activeLessonNumber]: idx,
+                            }))
+                          }
+                          className={`px-3 py-1.5 rounded-sm text-xs font-semibold transition-colors cursor-pointer border whitespace-nowrap shrink-0 tabular-nums ${
+                            activePassageIdx === idx
+                              ? 'bg-surface-container-lowest text-primary border-on-surface/15'
+                              : 'text-on-surface-variant hover:text-on-surface border-transparent'
+                          }`}
+                        >
+                          {isDeepPassage
+                            ? t(`Bài đọc ${idx + 1} · Luyện sâu (Deep)`, `Passage ${idx + 1} · Deep`)
+                            : t(`Bài đọc ${idx + 1} · Cốt lõi`, `Passage ${idx + 1} · Core`)}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               <div className="bg-surface-container-lowest rounded-lg border border-on-surface/12 p-6 sm:p-8 space-y-5">
                 <div className="flex flex-wrap items-start justify-between gap-3 border-b border-outline-variant/15 pb-4">
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
                       <BookOpen className="w-4 h-4 text-primary shrink-0" />
                       <h2 className="font-serif text-xl font-bold text-on-surface">
-                        {pack.reading.title}
+                        {activePassage.title}
                       </h2>
                     </div>
                     <p className="text-xs text-on-surface-variant">
                       {isVi
-                        ? `${pack.reading.titleVi} · ${pack.reading.titleEn}`
-                        : `${pack.reading.titleEn} · ${pack.reading.titleVi}`}
+                        ? `${activePassage.titleVi} · ${activePassage.titleEn}`
+                        : `${activePassage.titleEn} · ${activePassage.titleVi}`}
                     </p>
                   </div>
 
                   <div className="flex items-center gap-2">
-                    <span className="text-xs font-mono px-2 py-1 rounded-sm bg-tertiary-fixed text-tertiary font-bold">
+                    <span className="text-xs font-mono text-tertiary font-bold">
                       {meta.jlpt} · L{String(meta.lessonNumber).padStart(2, '0')}
+                      {activePassage.tier === 'deep' ? ` · ${t('Luyện sâu', 'Deep')}` : ''}
                     </span>
                     <button
                       type="button"
                       onClick={() =>
                         speakJapanese(
-                          pack.reading.sentences.map((s) => s.plain).join(' '),
+                          activePassage.sentences.map((s) => s.plain).join(' '),
                           0.95,
-                          pack.reading.audioUrl
+                          activePassage.audioUrl
                         )
                       }
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-primary-fixed/60 text-primary text-xs font-semibold hover:bg-primary-fixed cursor-pointer whitespace-nowrap"
@@ -1411,13 +1470,13 @@ export function ReadingLibraryView() {
                 </div>
 
                 <div className="space-y-3.5">
-                  {pack.reading.sentences.map((s, i) => (
+                  {activePassage.sentences.map((s, i) => (
                     <div
                       key={i}
                       className="p-4 rounded-md bg-surface-container-low border border-outline-variant/15 flex items-start justify-between gap-4"
                     >
                       <div className="space-y-1.5 min-w-0">
-                        <div className="font-serif text-xl leading-loose text-on-surface">
+                        <div className="font-serif text-xl leading-[2.2em] text-on-surface">
                           <RubyText segments={s.segments} />
                         </div>
                         {showTranslations && (
@@ -1551,12 +1610,16 @@ export function ReadingLibraryView() {
                                       [activeLessonNumber]: nextLessonAnswers,
                                     }));
                                     const readingCorrectKeys = Object.fromEntries(
-                                      readingQuestions.map((rq) => [rq.id, rq.correctId])
+                                      (coreReadingQuestions.length > 0
+                                        ? coreReadingQuestions
+                                        : readingQuestions
+                                      ).map((rq) => [rq.id, rq.correctId])
                                     );
                                     recordLessonSkillProgress(activeLessonNumber, {
                                       readingAnswers: nextLessonAnswers,
                                       readingCorrectKeys,
-                                      readingTotal: readingQuestions.length,
+                                      readingTotal:
+                                        coreReadingQuestions.length || readingQuestions.length,
                                     });
                                     if (opt.id !== q.correctId) {
                                       const correctOpt = q.options.find(

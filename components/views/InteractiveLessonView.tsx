@@ -47,6 +47,7 @@ export function InteractiveLessonView() {
   const { meta, pack, loading } = useMinnaLesson(activeLessonNumber);
 
   const [lessonMode, setLessonMode] = useState<'studio' | 'dojo'>('studio');
+  const [tierFilter, setTierFilter] = useState<'core' | 'deep' | 'all'>('core');
   const [challengeIdx, setChallengeIdx] = useState(0);
   const [checkState, setCheckState] = useState<'idle' | 'correct' | 'incorrect'>('idle');
   const [shadowSpeed, setShadowSpeed] = useState<number>(1.0);
@@ -59,7 +60,37 @@ export function InteractiveLessonView() {
   };
   const mastery = computeLessonMasteryBreakdown(savedStat);
 
-  const challenges = pack?.exercises.challenges ?? LESSON_CHALLENGES;
+  const allChallenges = pack?.exercises.challenges ?? LESSON_CHALLENGES;
+  const allDrills = pack?.exercises.drills ?? [];
+  const coreChallenges = allChallenges.filter((c) => (c.tier ?? 'core') === 'core');
+  const deepChallenges = allChallenges.filter((c) => c.tier === 'deep');
+  const coreDrills = allDrills.filter((d) => (d.tier ?? 'core') === 'core');
+  const deepDrills = allDrills.filter((d) => d.tier === 'deep');
+  const hasDeepExercises = deepChallenges.length > 0 || deepDrills.length > 0;
+  const effectiveTier = hasDeepExercises ? tierFilter : 'core';
+
+  const challenges =
+    !hasDeepExercises || effectiveTier === 'all'
+      ? allChallenges
+      : effectiveTier === 'deep'
+        ? deepChallenges.length > 0
+          ? deepChallenges
+          : allChallenges
+        : coreChallenges.length > 0
+          ? coreChallenges
+          : allChallenges;
+
+  const visibleDrills =
+    !hasDeepExercises || effectiveTier === 'all'
+      ? allDrills
+      : effectiveTier === 'deep'
+        ? deepDrills.length > 0
+          ? deepDrills
+          : allDrills
+        : coreDrills.length > 0
+          ? coreDrills
+          : allDrills;
+
   const safeIdx = Math.min(challengeIdx, Math.max(0, challenges.length - 1));
   const challenge = challenges[safeIdx] ?? LESSON_CHALLENGES[0];
 
@@ -119,8 +150,9 @@ export function InteractiveLessonView() {
     speakJapanese(challenge.fullJapanese, shadowSpeed);
     recordLessonSkillProgress(activeLessonNumber, {
       solvedChallengeId: challenge.id,
-      challengesTotal: challenges.length,
-      drillsTotal: pack?.exercises.drills.length ?? 0,
+      coreChallengeIds: (coreChallenges.length > 0 ? coreChallenges : allChallenges).map((c) => c.id),
+      challengesTotal: coreChallenges.length || allChallenges.length,
+      drillsTotal: coreDrills.length || allDrills.length,
     });
     showToast(t('Đã lắp ghép chuẩn cú pháp và phát âm mẫu.', 'Syntactic alignment verified and synthesized.'));
   };
@@ -139,8 +171,9 @@ export function InteractiveLessonView() {
       speakJapanese(challenge.fullJapanese, shadowSpeed);
       recordLessonSkillProgress(activeLessonNumber, {
         solvedChallengeId: challenge.id,
-        challengesTotal: challenges.length,
-        drillsTotal: pack?.exercises.drills.length ?? 0,
+        coreChallengeIds: (coreChallenges.length > 0 ? coreChallenges : allChallenges).map((c) => c.id),
+        challengesTotal: coreChallenges.length || allChallenges.length,
+        drillsTotal: coreDrills.length || allDrills.length,
       });
       showToast(t('Ghép câu chính xác tuyệt đối! +25 XP', 'Exact syntactic assembly! +25 XP'));
     } else {
@@ -323,15 +356,15 @@ export function InteractiveLessonView() {
             <ConjugationDrillLab defaultLessonNumber={activeLessonNumber} compactHeader />
           ) : (
             <>
-          {/* Challenge Selector */}
+          {/* Challenge Selector & Tier Toggle */}
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {challenges.map((ch, i) => (
                 <button
                   key={ch.id}
                   type="button"
                   onClick={() => switchChallenge(i)}
-                  className={`px-3.5 py-1.5 rounded-md text-xs font-semibold border transition-colors cursor-pointer ${
+                  className={`px-3.5 py-1.5 rounded-md text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
                     safeIdx === i
                       ? 'bg-secondary text-on-secondary border-secondary'
                       : 'bg-surface-container-low text-on-surface-variant border-on-surface/10 hover:bg-surface-container'
@@ -340,9 +373,42 @@ export function InteractiveLessonView() {
                   {ch.code}
                 </button>
               ))}
+              {hasDeepExercises && (
+                <div
+                  role="group"
+                  aria-label={t('Chọn cấp độ thử thách', 'Select challenge tier')}
+                  className="inline-flex items-center gap-1 p-1 rounded-md bg-surface-container border border-on-surface/10"
+                >
+                  {(
+                    [
+                      { id: 'core' as const, label: t(`Cốt lõi (${coreChallenges.length})`, `Core (${coreChallenges.length})`) },
+                      { id: 'deep' as const, label: t(`Luyện sâu (${deepChallenges.length})`, `Deep (${deepChallenges.length})`) },
+                      { id: 'all' as const, label: t(`Tất cả (${allChallenges.length})`, `All (${allChallenges.length})`) },
+                    ]
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        setTierFilter(opt.id);
+                        setChallengeIdx(0);
+                        setCheckState('idle');
+                      }}
+                      className={`px-2.5 py-1 rounded-sm text-xs font-semibold transition-colors cursor-pointer border whitespace-nowrap shrink-0 tabular-nums ${
+                        effectiveTier === opt.id
+                          ? 'bg-surface-container-lowest text-primary border-on-surface/15'
+                          : 'text-on-surface-variant hover:text-on-surface border-transparent'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
             <span className="text-xs font-mono text-outline">
               {t('Bối cảnh:', 'Venue:')} {challenge.venue}
+              {challenge.tier === 'deep' ? ` · ${t('Luyện sâu', 'Deep')}` : ''}
             </span>
           </div>
 
@@ -579,22 +645,57 @@ export function InteractiveLessonView() {
               </div>
 
               {/* Lesson Practice Drills */}
-              {pack && pack.exercises.drills.length > 0 && (
+              {pack && visibleDrills.length > 0 && (
                 <div className="bg-surface-container-lowest rounded-lg border border-on-surface/12 p-6 space-y-4">
-                  <div>
-                    <span className="text-[10px] font-mono uppercase tracking-widest text-secondary font-bold">
-                      {t(`Kiểm tra Bài ${meta.lessonNumber}`, `Lesson ${meta.lessonNumber} Checkpoint`)} · 練習問題
-                    </span>
-                    <h3 className="font-serif text-lg font-bold text-on-surface mt-0.5">
-                      {t(
-                        `Bài tập trắc nghiệm Ngữ pháp & Trợ từ (${pack.exercises.drills.length})`,
-                        `Quick Grammar & Particle Drills (${pack.exercises.drills.length})`
-                      )}
-                    </h3>
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <span className="text-[10px] font-mono uppercase tracking-widest text-secondary font-bold">
+                        {t(`Kiểm tra Bài ${meta.lessonNumber}`, `Lesson ${meta.lessonNumber} Checkpoint`)} · 練習問題
+                      </span>
+                      <h3 className="font-serif text-lg font-bold text-on-surface mt-0.5 tabular-nums">
+                        {t(
+                          `Bài tập trắc nghiệm Ngữ pháp & Trợ từ (${visibleDrills.length})`,
+                          `Quick Grammar & Particle Drills (${visibleDrills.length})`
+                        )}
+                      </h3>
+                    </div>
+
+                    {hasDeepExercises && (
+                      <div
+                        role="group"
+                        aria-label={t('Chọn cấp độ luyện tập', 'Select exercise tier')}
+                        className="inline-flex items-center gap-1 p-1 rounded-md bg-surface-container border border-on-surface/10"
+                      >
+                        {(
+                          [
+                            { id: 'core' as const, label: t(`Cốt lõi (${coreDrills.length})`, `Core (${coreDrills.length})`) },
+                            { id: 'deep' as const, label: t(`Luyện sâu (${deepDrills.length})`, `Deep (${deepDrills.length})`) },
+                            { id: 'all' as const, label: t(`Tất cả (${allDrills.length})`, `All (${allDrills.length})`) },
+                          ]
+                        ).map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => {
+                              setTierFilter(opt.id);
+                              setChallengeIdx(0);
+                              setCheckState('idle');
+                            }}
+                            className={`px-2.5 py-1.5 rounded-sm text-xs font-semibold transition-colors cursor-pointer border whitespace-nowrap shrink-0 tabular-nums ${
+                              effectiveTier === opt.id
+                                ? 'bg-surface-container-lowest text-primary border-on-surface/15'
+                                : 'text-on-surface-variant hover:text-on-surface border-transparent'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
 
                   <div className="space-y-4">
-                    {pack.exercises.drills.map((q, qi) => {
+                    {visibleDrills.map((q, qi) => {
                       const picked = effectiveDrillAnswers[q.id];
                       const answered = typeof picked === 'number';
                       const isRight = picked === q.correctIdx;
@@ -604,8 +705,10 @@ export function InteractiveLessonView() {
                           key={q.id}
                           className="p-4 rounded-md bg-surface-container-low border border-on-surface/10 space-y-3"
                         >
-                          <div className="text-xs font-mono text-outline">
-                            {t(`Câu ${qi + 1} / ${pack.exercises.drills.length}`, `Drill ${qi + 1} of ${pack.exercises.drills.length}`)}
+                          <div className="text-xs font-mono text-outline tabular-nums">
+                            {t(`Câu ${qi + 1} / ${visibleDrills.length}`, `Drill ${qi + 1} of ${visibleDrills.length}`)}
+                            {q.tier === 'deep' ? ` · ${t('Luyện sâu', 'Deep')}` : ''}
+                            {q.skillTag ? ` · ${q.skillTag}` : ''}
                           </div>
                           <div className="font-serif text-base font-bold text-on-surface">
                             {q.prompt}
@@ -621,14 +724,21 @@ export function InteractiveLessonView() {
                                   onClick={() => {
                                     setDrillAnswers((prev) => ({ ...prev, [q.id]: oi }));
                                     const drillCorrectKeys: Record<string, number> = {};
-                                    for (const item of pack.exercises.drills) {
+                                    const coreDrillList =
+                                      coreDrills.length > 0 ? coreDrills : allDrills;
+                                    for (const item of coreDrillList) {
                                       drillCorrectKeys[item.id] = item.correctIdx;
                                     }
                                     recordLessonSkillProgress(activeLessonNumber, {
                                       drillAnswers: { [q.id]: oi },
                                       drillCorrectKeys,
-                                      drillsTotal: pack.exercises.drills.length,
-                                      challengesTotal: challenges.length,
+                                      drillsTotal: coreDrillList.length,
+                                      coreChallengeIds: (coreChallenges.length > 0
+                                        ? coreChallenges
+                                        : allChallenges
+                                      ).map((c) => c.id),
+                                      challengesTotal:
+                                        coreChallenges.length || allChallenges.length,
                                     });
                                     if (oi !== q.correctIdx) {
                                       recordSkillMistake({

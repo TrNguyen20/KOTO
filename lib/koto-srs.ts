@@ -172,18 +172,18 @@ export function computeLessonMasteryBreakdown(stat: LessonStatRecord): {
 } {
   const drillsNum = stat.drillsCorrect + stat.challengesSolved;
   const drillsDen = stat.drillsTotal + stat.challengesTotal;
-  const drillsPct = drillsDen > 0 ? Math.round((drillsNum / drillsDen) * 100) : 0;
+  const drillsPct = drillsDen > 0 ? Math.min(100, Math.round((drillsNum / drillsDen) * 100)) : 0;
 
   const grammarPct =
-    stat.grammarTotal > 0 ? Math.round((stat.grammarCorrect / stat.grammarTotal) * 100) : 0;
+    stat.grammarTotal > 0 ? Math.min(100, Math.round((stat.grammarCorrect / stat.grammarTotal) * 100)) : 0;
 
   const listeningPct =
     stat.listeningTotal > 0
-      ? Math.round((stat.listeningCorrect / stat.listeningTotal) * 100)
+      ? Math.min(100, Math.round((stat.listeningCorrect / stat.listeningTotal) * 100))
       : 0;
 
   const readingPct =
-    stat.readingTotal > 0 ? Math.round((stat.readingCorrect / stat.readingTotal) * 100) : 0;
+    stat.readingTotal > 0 ? Math.min(100, Math.round((stat.readingCorrect / stat.readingTotal) * 100)) : 0;
 
   const overallScore = Math.round((drillsPct + grammarPct + listeningPct + readingPct) / 4);
   return {

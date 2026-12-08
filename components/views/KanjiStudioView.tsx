@@ -59,14 +59,34 @@ export function KanjiStudioView() {
     char: string;
   } | null>(null);
 
+  const [tierChoice, setTierChoice] = useState<'core' | 'deep' | 'all'>('core');
+  const [tierOverrideForChar, setTierOverrideForChar] = useState<string | null>(null);
+
   const minnaKanjiList = pack?.kanji ?? [];
-  const hasDeepLinkedMinnaKanji = minnaKanjiList.some(
-    (k) => k.char === selectedKanjiChar
-  );
+  const coreKanjiList = minnaKanjiList.filter((k) => (k.tier ?? 'core') === 'core');
+  const deepKanjiList = minnaKanjiList.filter((k) => k.tier === 'deep');
+  const hasDeepKanji = deepKanjiList.length > 0;
+
+  const deepLinkedKanji = minnaKanjiList.find((k) => k.char === selectedKanjiChar) ?? null;
+  const hasDeepLinkedMinnaKanji = Boolean(deepLinkedKanji);
   const activeTab: KanjiTab =
     hasDeepLinkedMinnaKanji && overriddenTabForChar !== selectedKanjiChar
       ? 'minna'
       : userTab;
+
+  const activeTier: 'core' | 'deep' | 'all' =
+    !hasDeepKanji
+      ? 'core'
+      : deepLinkedKanji?.tier === 'deep' && tierOverrideForChar !== selectedKanjiChar
+        ? 'deep'
+        : tierChoice;
+
+  const tierScopedKanjiList = !hasDeepKanji || activeTier === 'all'
+    ? minnaKanjiList
+    : activeTier === 'deep'
+      ? deepKanjiList
+      : coreKanjiList;
+
   const selectedMinnaChar =
     manualMinnaSelection &&
     manualMinnaSelection.lesson === activeLessonNumber &&
@@ -77,8 +97,8 @@ export function KanjiStudioView() {
         : '';
 
   const activeMinnaKanji =
-    minnaKanjiList.find((k) => k.char === selectedMinnaChar) ??
-    minnaKanjiList[0] ??
+    tierScopedKanjiList.find((k) => k.char === selectedMinnaChar) ??
+    tierScopedKanjiList[0] ??
     null;
 
   const practicedLessonKanji =
@@ -87,7 +107,7 @@ export function KanjiStudioView() {
   const markKanjiPracticed = (charToMark: string) => {
     recordLessonSkillProgress(activeLessonNumber, {
       kanjiPracticedChar: charToMark,
-      kanjiTotal: minnaKanjiList.length,
+      kanjiTotal: coreKanjiList.length || minnaKanjiList.length,
     });
   };
 
@@ -171,14 +191,47 @@ export function KanjiStudioView() {
               {/* Left 4 Cols: Lesson Kanji List */}
               <div className="lg:col-span-4 space-y-4">
                 <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-4 space-y-3">
-                  <div className="text-[10px] font-mono uppercase tracking-widest text-outline">
-                    {t(
-                      `Kanji Bài ${String(meta.lessonNumber).padStart(2, '0')} (${minnaKanjiList.length})`,
-                      `Lesson ${String(meta.lessonNumber).padStart(2, '0')} Kanji (${minnaKanjiList.length})`
-                    )}
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="text-[10px] font-mono uppercase tracking-widest text-outline tabular-nums">
+                      {t(
+                        `Kanji Bài ${String(meta.lessonNumber).padStart(2, '0')} (${tierScopedKanjiList.length})`,
+                        `Lesson ${String(meta.lessonNumber).padStart(2, '0')} Kanji (${tierScopedKanjiList.length})`
+                      )}
+                    </div>
                   </div>
+                  {hasDeepKanji && (
+                    <div
+                      role="group"
+                      aria-label={t('Chế độ Kanji', 'Kanji tier filter')}
+                      className="grid grid-cols-3 gap-1 p-1 rounded-md bg-surface-container border border-on-surface/10"
+                    >
+                      {(
+                        [
+                          { id: 'core' as const, label: t(`Cốt lõi (${coreKanjiList.length})`, `Core (${coreKanjiList.length})`) },
+                          { id: 'deep' as const, label: t(`Sâu (${deepKanjiList.length})`, `Deep (${deepKanjiList.length})`) },
+                          { id: 'all' as const, label: t(`Tất cả (${minnaKanjiList.length})`, `All (${minnaKanjiList.length})`) },
+                        ]
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => {
+                            setTierChoice(opt.id);
+                            setTierOverrideForChar(selectedKanjiChar);
+                          }}
+                          className={`px-2 py-1.5 rounded-sm text-[11px] font-semibold transition-colors cursor-pointer border whitespace-nowrap shrink-0 tabular-nums ${
+                            activeTier === opt.id
+                              ? 'bg-surface-container-lowest text-primary border-on-surface/15'
+                              : 'text-on-surface-variant hover:text-on-surface border-transparent'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                   <div className="space-y-2">
-                    {minnaKanjiList.map((k) => {
+                    {tierScopedKanjiList.map((k) => {
                       const selected = k.char === activeMinnaKanji.char;
                       const isPracticed = practicedLessonKanji.includes(k.char);
                       return (
@@ -215,8 +268,9 @@ export function KanjiStudioView() {
                             <div className="text-[11px] text-on-surface-variant truncate">
                               {isVi ? k.meaning : k.meaningVi}
                             </div>
-                            <div className="text-[10px] font-mono text-outline mt-0.5">
+                            <div className="text-[10px] font-mono text-outline mt-0.5 tabular-nums">
                               {k.strokes} {t('nét', 'strokes')} · {k.jlpt}
+                              {k.tier === 'deep' ? ` · ${t('Sâu', 'Deep')}` : ''}
                             </div>
                           </div>
                         </button>

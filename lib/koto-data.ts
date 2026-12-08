@@ -216,6 +216,7 @@ export interface LessonChallenge {
   literalTranslation: string;
   fullJapanese: string;
   pitchMoras: string[];
+  tier?: 'core' | 'deep';
 }
 
 export interface MockQuestionDetail {

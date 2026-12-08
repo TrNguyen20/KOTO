@@ -1,4 +1,4 @@
-import { MinnaReadingPassage, MinnaReadingQuestion } from '@/lib/minna-types';
+import { MinnaLessonPack, MinnaReadingPassage, MinnaReadingQuestion } from '@/lib/minna-types';
 
 const EXTRA_READING_QUESTIONS: Record<number, MinnaReadingQuestion[]> = {
   1: [
@@ -3184,14 +3184,47 @@ const EXTRA_READING_QUESTIONS: Record<number, MinnaReadingQuestion[]> = {
   ],
 };
 
+import { MinnaLessonPack, MinnaReadingPassage, MinnaReadingQuestion } from '@/lib/minna-types';
+
 export function getReadingQuestions(reading: MinnaReadingPassage): MinnaReadingQuestion[] {
   const baseQuestion: MinnaReadingQuestion = {
     id: 'q1',
     prompt: reading.question.prompt,
+    promptVi: reading.question.promptVi,
     options: reading.question.options,
     correctId: reading.question.correctId,
     explanation: reading.question.explanation,
+    explanationVi: reading.question.explanationVi,
+    tier: reading.question.tier ?? reading.tier,
+    questionType: reading.question.questionType,
   };
   const extra = reading.questions ?? EXTRA_READING_QUESTIONS[reading.lesson] ?? [];
+  if (
+    reading.questions &&
+    reading.questions.length > 0 &&
+    reading.questions.some((q) => q.id === 'q1' || q.id.startsWith('p2_'))
+  ) {
+    return reading.questions;
+  }
   return [baseQuestion, ...extra];
+}
+
+export function getLessonReadings(pack: MinnaLessonPack): MinnaReadingPassage[] {
+  return [pack.reading, ...(pack.extraReadings ?? [])].filter(
+    (r): r is MinnaReadingPassage => Boolean(r && Array.isArray(r.sentences) && r.sentences.length > 0)
+  );
+}
+
+export function getCoreReadingQuestions(pack: MinnaLessonPack): MinnaReadingQuestion[] {
+  const passages = getLessonReadings(pack);
+  const out: MinnaReadingQuestion[] = [];
+  for (const passage of passages) {
+    if ((passage.tier ?? 'core') !== 'core') continue;
+    for (const q of getReadingQuestions(passage)) {
+      if ((q.tier ?? 'core') === 'core') {
+        out.push(q);
+      }
+    }
+  }
+  return out;
 }

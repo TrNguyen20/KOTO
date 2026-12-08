@@ -4,7 +4,7 @@ import {
   getLessonMeta,
   isLessonAvailable,
 } from '@/lib/minna-index';
-import { getReadingQuestions } from '@/lib/minna/reading-questions';
+import { getLessonReadings, getReadingQuestions } from '@/lib/minna/reading-questions';
 import {
   applyOverridesToLessonPack,
   getActiveCurriculumOverrides,
@@ -89,99 +89,84 @@ export async function loadAllN5Lessons(): Promise<MinnaLessonPack[]> {
 
 export async function buildN5SearchIndex(): Promise<N5SearchEntry[]> {
   if (cachedSearchIndex) return cachedSearchIndex;
-  const packs = await loadAllN5Lessons();
-  const entries: N5SearchEntry[] = [];
+  const mod = await import('@/lib/minna/search-index.json');
+  const baseEntries = (mod.default ?? mod) as N5SearchEntry[];
+  const overrides = getActiveCurriculumOverrides();
 
-  for (const pack of packs) {
-    const lessonCode = `L${String(pack.lessonNumber).padStart(2, '0')}`;
-    const jlptLevel = getLessonMeta(pack.lessonNumber).jlpt;
+  if (!overrides || overrides.customVocab.length === 0) {
+    cachedSearchIndex = baseEntries;
+    return baseEntries;
+  }
 
-    for (const v of pack.vocab) {
-      entries.push({
-        key: `vocab-${v.id}`,
-        sourceId: v.id,
+  const entries = [...baseEntries];
+  const indexByKey = new Map<string, number>();
+  entries.forEach((entry, idx) => {
+    indexByKey.set(entry.key, idx);
+  });
+
+  for (const ov of overrides.customVocab) {
+    const key = `vocab-${ov.id}`;
+    const lessonCode = `L${String(ov.lesson).padStart(2, '0')}`;
+    const jlptLevel = getLessonMeta(ov.lesson).jlpt;
+    const existingIdx = indexByKey.get(key);
+    if (existingIdx !== undefined) {
+      const prev = entries[existingIdx];
+      const title = ov.word || prev.title;
+      const reading = ov.reading || prev.reading;
+      const romaji = ov.romaji || prev.romaji;
+      const meaningEn = ov.meaningEn || prev.meaningEn;
+      const meaningVi = ov.meaningVi || prev.meaningVi;
+      const pos = ov.pos || 'Noun';
+      const pitchType = ov.pitchType || 'Heiban [0]';
+      entries[existingIdx] = {
+        ...prev,
+        title,
+        reading,
+        romaji,
+        meaningEn,
+        meaningVi,
+        meta: `${jlptLevel} ${lessonCode} · ${pos} · ${pitchType}`,
+        searchBlob: [
+          title,
+          reading,
+          romaji,
+          meaningEn,
+          meaningVi,
+          lessonCode,
+          jlptLevel,
+          `bài ${ov.lesson}`,
+        ]
+          .join(' ')
+          .toLowerCase(),
+      };
+    } else {
+      const newEntry: N5SearchEntry = {
+        key,
+        sourceId: ov.id,
         kind: 'vocab',
-        lesson: pack.lessonNumber,
+        lesson: ov.lesson,
         jlpt: jlptLevel,
-        title: v.word,
-        reading: v.reading,
-        romaji: v.romaji,
-        meaningEn: v.meaningEn,
-        meaningVi: v.meaningVi,
-        meta: `${jlptLevel} ${lessonCode} · ${v.pos} · ${v.pitchType}`,
+        title: ov.word,
+        reading: ov.reading,
+        romaji: ov.romaji,
+        meaningEn: ov.meaningEn,
+        meaningVi: ov.meaningVi,
+        meta: `${jlptLevel} ${lessonCode} · ${ov.pos || 'Noun'} · ${ov.pitchType || 'Heiban [0]'}`,
         searchBlob: [
-          v.word,
-          v.reading,
-          v.romaji,
-          v.meaningEn,
-          v.meaningVi,
+          ov.word,
+          ov.reading,
+          ov.romaji,
+          ov.meaningEn,
+          ov.meaningVi,
           lessonCode,
           jlptLevel,
-          `bài ${pack.lessonNumber}`,
+          `bài ${ov.lesson}`,
         ]
           .join(' ')
           .toLowerCase(),
-      });
-    }
-
-    for (const k of pack.kanji) {
-      const compoundTerms = k.compounds
-        .map((c) => `${c.word} ${c.reading} ${c.meaning} ${c.meaningVi}`)
-        .join(' ');
-      entries.push({
-        key: `kanji-${pack.lessonNumber}-${k.char}`,
-        sourceId: k.char,
-        kind: 'kanji',
-        lesson: pack.lessonNumber,
-        jlpt: jlptLevel,
-        title: k.char,
-        reading: `${k.onyomi} · ${k.kunyomi}`,
-        romaji: '',
-        meaningEn: k.meaning,
-        meaningVi: k.meaningVi,
-        meta: `${jlptLevel} ${lessonCode} · ${k.strokes} strokes · ${k.radical}`,
-        searchBlob: [
-          k.char,
-          k.onyomi,
-          k.kunyomi,
-          k.meaning,
-          k.meaningVi,
-          k.mnemonic,
-          compoundTerms,
-          lessonCode,
-          jlptLevel,
-        ]
-          .join(' ')
-          .toLowerCase(),
-      });
-    }
-
-    for (const g of pack.grammar) {
-      entries.push({
-        key: `grammar-${g.id}`,
-        sourceId: g.id,
-        kind: 'grammar',
-        lesson: pack.lessonNumber,
-        jlpt: jlptLevel,
-        title: g.shortLabel,
-        reading: g.patternFormula,
-        romaji: '',
-        meaningEn: g.summaryEn,
-        meaningVi: g.summaryVi,
-        meta: `${jlptLevel} ${lessonCode} · ${g.title}`,
-        searchBlob: [
-          g.title,
-          g.shortLabel,
-          g.patternFormula,
-          g.summaryEn,
-          g.summaryVi,
-          lessonCode,
-          jlptLevel,
-          `bài ${pack.lessonNumber}`,
-        ]
-          .join(' ')
-          .toLowerCase(),
-      });
+      };
+      indexByKey.set(key, entries.length);
+      entries.push(newEntry);
     }
   }
 
@@ -404,15 +389,24 @@ export async function generateN5ExamQuestions(options: {
       }
     }
 
-    if (pack.reading && pack.reading.sentences.length > 0) {
-      const rQuestions = getReadingQuestions(pack.reading);
-      const passageLines = pack.reading.sentences.map((s) => ({
+    const lessonReadings = getLessonReadings(pack);
+    lessonReadings.forEach((passage, pIdx) => {
+      if (!passage.sentences || passage.sentences.length === 0) return;
+      const rQuestions = getReadingQuestions(passage);
+      const passageLines = passage.sentences.map((s) => ({
         plain: s.plain,
         romaji: s.romaji,
         vi: s.vi,
         en: s.en,
       }));
-      const passageId = `passage_L${pack.lessonNumber}`;
+      const passageId =
+        pIdx === 0
+          ? `passage_L${pack.lessonNumber}`
+          : `passage_L${pack.lessonNumber}_p${pIdx + 1}`;
+      const idPrefix =
+        pIdx === 0
+          ? `read_L${pack.lessonNumber}`
+          : `read_L${pack.lessonNumber}_p${pIdx + 1}`;
       const group: DynamicExamQuestion[] = [];
       for (const rq of rQuestions) {
         const correctIdx = Math.max(
@@ -420,7 +414,7 @@ export async function generateN5ExamQuestions(options: {
           rq.options.findIndex((o) => o.id === rq.correctId)
         );
         const item: DynamicExamQuestion = {
-          id: `read_L${pack.lessonNumber}_${rq.id}`,
+          id: `${idPrefix}_${rq.id}`,
           lesson: pack.lessonNumber,
           kind: 'reading',
           sectionLabel: `${lessonCode} · 読解 (Dokkai Reading)`,
@@ -433,8 +427,8 @@ export async function generateN5ExamQuestions(options: {
           explanation: rq.explanation,
           explanationVi: rq.explanationVi || rq.explanation,
           passageId,
-          passageTitle: `${pack.reading.title} (${pack.reading.titleEn})`,
-          passageTitleVi: `${pack.reading.title} (${pack.reading.titleVi})`,
+          passageTitle: `${passage.title} (${passage.titleEn})`,
+          passageTitleVi: `${passage.title} (${passage.titleVi})`,
           passageLines,
         };
         pool.push(item);
@@ -443,7 +437,7 @@ export async function generateN5ExamQuestions(options: {
       if (group.length > 0) {
         readingPassagesPool.push(group);
       }
-    }
+    });
 
     for (const seg of pack.listening ?? []) {
       const correctIdx = Math.max(

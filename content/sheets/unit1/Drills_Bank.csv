@@ -1,0 +1,76 @@
+id,lesson,tier,status,skillTag,prompt,en,optionsSpec,correctIdx,explanation
+l01-d1,1,core,ready,grammar,ミラーさんは会社員（　）。,Mr. Miller is not a company employee.,です||じゃありません||ですか||もです,1,Use じゃありません to negate a nominal sentence politely.
+l01-d2,1,core,ready,grammar,リーさんはエンジニアです。ワットさん（　）エンジニアです。,Mr. Lee is an engineer. Mr. Watt is also an engineer.,は||の||も||か,2,"も means ""also"" and replaces は."
+l01-d3,1,core,ready,grammar,あの方（　）どなたですか。,Who is that person (polite)?,は||の||を||で,0,"は marks the topic ""that person""."
+l01-d4,1,core,ready,grammar,サントスさんはブラジルエア（　）社員です。,Mr. Santos is an employee of Brazil Air.,は||も||の||から,2,の connects a company name to 社員 (employee).
+l01-d5,1,core,ready,grammar,失礼ですが、お（　）ですか。—二十三歳です。,"Excuse me, how old are you? — I am 23.",なまえ||いくつ||だれ||どなた,1,おいくつですか politely asks someone’s age.
+l01-d6,1,core,ready,grammar,はじめまして。ベトナム（　）来ました。,Nice to meet you. I came from Vietnam.,の||は||から||も,2,から marks the place/country you came from.
+l01-d7,1,core,ready,grammar,私は山本（　）。よろしくお願いします。,I am Yamamoto. Pleased to meet you.,さんです||です||ですか||じゃありません,1,Never attach さん to your own name.
+l01-d8,1,core,ready,grammar,テレーザちゃんは（　）ですか。—九歳です。,How old is Teresa? — She is nine.,何歳||どなた||お名前||誰,0,Use 何歳 (なんさい) to ask a child’s age.
+l01-d9,1,core,ready,grammar,山田さんは医者ですか。—いいえ、医者（　）。銀行員です。,"Is Yamada a doctor? — No, not a doctor. A bank clerk.",です||じゃありません||もです||ですか,1,"After いいえ, negate with じゃありません."
+l01-d10,1,core,ready,grammar,カルロスさんはアメリカ人ですか。—はい、（　）。,"Is Carlos American? — Yes, he is.",そうです||ちがいます||どなたです||じゃありません,0,"はい、そうです means ""Yes, that is right."""
+l02-d1,2,core,ready,grammar,（　）手帳はあなたのですか。,Is that pocket planner yours?,それ||その||あれ||これ,1,Only その can modify the noun 手帳 directly.
+l02-d2,2,core,ready,grammar,これは「い」ですか、「り」ですか。—（　）。,"Is this ""i"" or ""ri""? — It is ""ri"".",はい、「り」です||「り」です||いいえ、そうです||そうじゃありません,1,Answer alternative questions directly without はい or いいえ.
+l02-d3,2,core,ready,grammar,それは何の雑誌ですか。—（　）の雑誌です。,What magazine is that? — A car magazine.,車||これ||だれ||そう,0,"車の雑誌 means ""a magazine about cars""."
+l02-d4,2,core,ready,grammar,（　）は私の名刺です。どうぞ。,This is my business card. Here you are.,この||これ||その||あの,1,"Before は (no noun after), use standalone これ."
+l02-d5,2,core,ready,grammar,そのかばんはサントスさんのですか。—いいえ、（　）。私のです。,"Is that bag Santos’s? — No, it isn’t. It’s mine.",そうです||違います||はい||私です,1,いいえ、違います denies ownership politely.
+l02-d6,2,core,ready,grammar,あのかさは誰（　）ですか。—先生の傘です。,Whose umbrella is that over there? — It’s the teacher’s.,は||の||も||を,1,"誰の asks ""whose""."
+l02-d7,2,core,ready,grammar,これはミラーさんの本ですか。—はい、（　）。,"Is this Miller’s book? — Yes, it is.",そうです||違います||これです||ミラーです,0,はい、そうです confirms a yes/no noun question.
+l02-d8,2,core,ready,grammar,（　）カメラは山田さんのですか。,Is that camera over there Yamada’s?,あれ||あの||それ||これ,1,"カメラ is a noun immediately following, so use あの."
+l02-d9,2,core,ready,grammar,そのコンピューターは日本の（　）ですか。,Is that computer Japanese-made?,の||は||か||も,0,日本の omits the repeated noun コンピューター.
+l02-d10,2,core,ready,grammar,これは（　）の本ですか。—日本語の本です。,What kind of book is this? — A Japanese book.,何||誰||いつ||おいくつ,0,何の + Noun asks about the topic/content of the item.
+l03-d1,3,core,ready,grammar,すみません、エレベーターは（　）ですか。,"Excuse me, where is the elevator?",だれ||どこ||いくら||なん,1,"どこ asks ""where""."
+l03-d2,3,core,ready,grammar,それは（　）のワインですか。—フランスのです。,Where is that wine from? — France.,どこ||だれ||いつ||いくら,0,どこの asks the country/maker of a product.
+l03-d3,3,core,ready,grammar,カメラ売場は（　）ですか。—四階です。,Which floor is the camera section? — 4th floor.,何歳||何階||何円||何時,1,"何階 (なんがい) asks ""which floor""."
+l03-d4,3,core,ready,grammar,ミラーさんの会社は（　）ですか。—IMCです。,Which company does Mr. Miller work for? — IMC.,どちら||だれ||いくら||なん,0,Use どちら (or どこ) when asking for the name of someone’s company or school.
+l03-d5,3,core,ready,grammar,この靴は（　）ですか。—八千五百円です。,"How much are these shoes? — 8,500 yen.",どこ||いくら||何階||どちら,1,いくら asks the price.
+l03-d6,3,core,ready,grammar,食堂は一階ですか。—いいえ、（　）一階です。,"Is the dining hall on the 1st floor? — No, basement 1.",地下||階段||受付||部屋,0,地下一階 (ちかいっかい) means basement level 1.
+l03-d7,3,core,ready,grammar,「300円」の正しい読み方はどれですか。,Which is the correct reading for 300 yen?,さんひゃくえん||さんびゃくえん||さんぴゃくえん||みっひゃくえん,1,300 is irregular rendaku: さんびゃく.
+l03-d8,3,core,ready,grammar,「600円」の正しい読み方はどれですか。,Which is the correct reading for 600 yen?,ろくひゃくえん||ろっびゃくえん||ろっぴゃくえん||ろくびゃくえん,2,600 becomes ろっぴゃく (and 800 becomes はっぴゃく).
+l03-d9,3,core,ready,grammar,すみません、そのカメラを（　）。—はい、どうぞ。,"Excuse me, please show me that camera. — Here you go.",見せてください||ください||いくらですか||どちらですか,0,"見せてください means ""please show me""."
+l03-d10,3,core,ready,grammar,じゃ、この時計（　）ください。,"Well then, I’ll take this watch please.",は||の||を||も,2,Use particle を before ください.
+l04-d1,4,core,ready,grammar,おとといの晩、勉強（　）。,I did not study the night before yesterday.,しません||しませんでした||します||しました,1,Past negative is 〜ませんでした.
+l04-d2,4,core,ready,grammar,毎晩十一時（　）寝ます。,Every night I go to bed at 11:00.,に||が||を||で,0,Specific clock time takes に before the verb.
+l04-d3,4,core,ready,grammar,銀行の休みは土曜日（　）日曜日です。,The bank is closed on Saturdays and Sundays.,から||まで||と||に,2,"と joins two nouns (""and"")."
+l04-d4,4,core,ready,grammar,今（　）ですか。—午後三時二十分です。,What time is it now? — It is 3:20 PM.,何曜日||何時||何番||何歳,1,今何時ですか asks the current time.
+l04-d5,4,core,ready,grammar,きょうは（　）ですか。—水曜日です。,What day of the week is today? — Wednesday.,何曜日||何時||何分||何階,0,何曜日 (なんようび) asks the day of the week.
+l04-d6,4,core,ready,grammar,けさ（　）六時に起きましたか。—はい、起きました。,"Did you wake up at 6:00 this morning? — Yes, I did.",に||は||（何も入れない / nothing）||で,2,Relative time words like けさ (this morning) never take particle に.
+l04-d7,4,core,ready,grammar,郵便局は九時から午後五時（　）です。,The post office is open from 9:00 to 5:00 PM.,に||まで||から||と,1,"Pair から with まで (""from ... until ..."")."
+l04-d8,4,core,ready,grammar,「4時10分」の正しい読み方はどれですか。,Which is the correct reading for 4:10?,よんじじゅうふん||よじじゅっぷん||しじじゅうぷん||よじじゅうふん,1,4 o’clock is よじ and 10 minutes is じゅっぷん.
+l04-d9,4,core,ready,grammar,「7時30分」の正しい読み方はどれですか。,Which is the correct reading for 7:30?,ななじはん||しちじはん||ななじさんぷん||しちじさんふん,1,7 o’clock is しちじ (and half past is はん).
+l04-d10,4,core,ready,grammar,電話番号は（　）ですか。—341-2597です。,What is your telephone number? — 341-2597.,何番||何時||何階||いくら,0,"何番 (なんばん) asks for a phone, room, or seat number."
+l05-d1,5,core,ready,grammar,駅まで（　）行きます。,I walk to the station.,歩いてで||歩いて||歩いで||歩きと,1,Never add particle で after 歩いて (on foot).
+l05-d2,5,core,ready,grammar,（　）日本へ来ましたか。—去年の九月に来ました。,When did you come to Japan? — Last September.,いつに||いつ||どこ||だれ,1,Never attach particle に to いつ.
+l05-d3,5,core,ready,grammar,きのう、どこ（　）行きませんでした。,Yesterday I didn’t go anywhere.,へは||へも||を||で,1,"どこへも + negative verb means ""not anywhere""."
+l05-d4,5,core,ready,grammar,家族（　）沖縄へ行きます。,I am going to Okinawa with my family.,で||へ||と||に,2,Use と to mark the companion you go with.
+l05-d5,5,core,ready,grammar,先週、一人（　）スーパーへ行きました。,Last week I went to the supermarket alone.,で||と||へ||に,0,"The fixed expression for ""alone"" is 一人で (never 一人と)."
+l05-d6,5,core,ready,grammar,飛行機（　）ベトナムへ帰ります。,I will return to Vietnam by airplane.,へ||と||で||を,2,Use で to mark means of transportation.
+l05-d7,5,core,ready,grammar,「4月1日」の正しい読み方はどれですか。,Which is the correct reading for April 1st?,よんがついちにち||しがつついたち||よんがつついたち||しがついちにち,1,April is しがつ and the 1st of the month is ついたち.
+l05-d8,5,core,ready,grammar,「8月8日」の正しい読み方はどれですか。,Which is the correct reading for August 8th?,はちがつはちにち||はちがつようか||はっがつようか||はちがつやっか,1,August is はちがつ and the 8th day is ようか.
+l05-d9,5,core,ready,grammar,来月、マリアさんは日本へ（　）。,"Next month, Maria is coming to Japan.",来ます||来ました||来ません||帰りました,0,来月 (next month) pairs with non-past 来ます.
+l05-d10,5,core,ready,grammar,A: この電車は京都へ行きますか。 B: いいえ、次の急行です（　）。,"A: Does this train go to Kyoto? B: No, it’s the next express train.",か||ね||よ||も,2,Use sentence-final よ when giving new helpful information.
+l01-d11,1,deep,ready,copula,ミラーさんは日本人（　）。アメリカ人です。,Mr. Miller is not Japanese. He is American.,です||じゃありません||ですか||でした,1,Use じゃありません to negate a statement about nationality.
+l01-d12,1,deep,ready,particle,田中さんは桜大学（　）先生です。,Mr. Tanaka is a teacher at Sakura University.,は||も||の||から,2,の links the institution (桜大学) to the role (先生).
+l01-d13,1,deep,ready,register,こちら（　）パワー電気の社長です。,This is the president of Power Electric (polite).,は||の||に||を,0,こちら is the polite way to introduce someone; follow with topic marker は.
+l01-d14,1,deep,ready,counter,妹は今年（　）です。,"My younger sister is 20 years old this year.",にじゅうさい||はたち||にじゅっさい||はたさい,1,"20 years old has the special reading はたち, never にじゅうさい."
+l01-d15,1,deep,ready,pronoun,あの方（　）どなたですか。—IMCの社長です。,Who is that honorable person? — The president of IMC.,は||が||を||で,0,は marks あの方 as the topic of the question.
+l02-d11,2,deep,ready,demonstrative,（　）はベトナム語の教科書です。,This over here is a Vietnamese textbook.,この||これ||その||あの,1,Before は with no noun immediately following, use standalone pronoun これ.
+l02-d12,2,deep,ready,demonstrative,（　）黒い財布は誰のですか。,Whose black wallet is that (near the listener)?,それ||これ||その||あれ,2,Before the noun phrase 黒い財布, use modifier その (never それ).
+l02-d13,2,deep,ready,particle,これは私（　）名刺です。どうぞ。,This is my business card. Here you go.,は||の||も||が,1,の indicates possession ("my business card").
+l02-d14,2,deep,ready,dialogue,それはシャープペンシルですか、鉛筆ですか。—（　）。,"Is that a mechanical pencil or a regular pencil? — A mechanical pencil.",はい、そうです||シャープペンシルです||いいえ、鉛筆です||はい、シャープペンシルです,1,"Never answer A-or-B questions with はい or いいえ; state the chosen noun directly."
+l02-d15,2,deep,ready,vocabulary,A: これ、ほんの気持ちです。 B: （　）。,"A: Here is a small token for you. B: Thank you very much.",ちがいます||どうもありがとうございます||おいくつですか||しつれいします,1,Acknowledge a polite gift with どうもありがとうございます.
+l03-d11,3,deep,ready,register,お国は（　）ですか。—タイです。,Where is your home country (very polite)? — Thailand.,だれ||どちら||いくら||なんがい,1,どちら is the polite counterpart of どこ for countries, schools, and companies.
+l03-d12,3,deep,ready,counter,「800円」の正しい読み方はどれですか。,Which is the correct reading for 800 yen?,はちひゃくえん||はっぴゃくえん||はっびゃくえん||やっぴゃくえん,1,800 uses geminate っ + p-sound: はっぴゃくえん.
+l03-d13,3,deep,ready,counter,「3階」の正しい読み方はどれですか。,Which is the correct reading for 3rd floor?,さんかい||さんがい||みっかい||さっかい,1,3rd floor uses voiced がい: さんがい (while 何階 is なんがい).
+l03-d14,3,deep,ready,vocabulary,自動販売機は階段（　）隣です。,The vending machine is next to the stairs.,は||の||に||を,1,Connect two location nouns with の: 階段の隣 (next to the stairs).
+l03-d15,3,deep,ready,dialogue,A: このコートはいくらですか。 B: （　）です。,"A: How much is this coat? B: It is 15,000 yen.",一万五千円||三階||イタリアの||地下一階,0,いくら asks for price in yen (円).
+l04-d11,4,deep,ready,time-particle,日本語の授業は九時（　）始まります。,Japanese class starts at 9:00.,で||に||を||が,1,Specific clock time (九時) takes particle に with action verbs.
+l04-d12,4,deep,ready,time-particle,きのう（　）図書館で勉強しました。,Yesterday I studied at the library.,に||は||（何も入れない / nothing）||まで,2,Relative day words like きのう never take particle に (は for topic is possible, but no に).
+l04-d13,4,deep,ready,verb-tense,きのうの晩、テレビを（　）か。—いいえ、見ませんでした。,"Did you watch TV last night? — No, I didn’t.",見ます||見ました||見ません||見ませんでした,1,Use past affirmative 〜ました when asking about yesterday evening.
+l04-d14,4,deep,ready,reading-rule,「9時45分」の正しい読み方はどれですか。,Which is the correct reading for 9:45?,きゅうじよんじゅうごふん||くじよんじゅうごふん||きゅうじよんじゅっぷん||くじしじゅうごふん,1,9 o’clock is always くじ (not きゅうじ).
+l04-d15,4,deep,ready,time-particle,市役所は月曜日（　）金曜日までです。,City Hall is open from Monday through Friday.,から||まで||に||と,0,Pair から (starting day) with まで (ending day).
+l05-d11,5,deep,ready,transport,毎朝、地下鉄（　）会社へ行きます。,Every morning I go to the company by subway.,へ||に||で||を,2,Use で after vehicles/transport (地下鉄で) to express means of travel.
+l05-d12,5,deep,ready,time-particle,お正月（　）家族と国へ帰ります。,I will return to my home country with my family at New Year’s.,で||に||を||は,1,Named holidays or dates (お正月, 五月三日) take に.
+l05-d13,5,deep,ready,reading-rule,「5月5日」の正しい読み方はどれですか。,Which is the correct reading for May 5th?,ごがつごにち||ごがついつか||ごがつむいか||ごがつよっか,1,The 5th day of the month has the special reading いつか.
+l05-d14,5,deep,ready,reading-rule,「9月20日」の正しい読み方はどれですか。,Which is the correct reading for September 20th?,くがつにじゅうにち||きゅうがつはつか||くがつはつか||くがつふつか,2,September is くがつ and the 20th day is はつか.
+l05-d15,5,deep,ready,verb-tense,おととい、友達と京都へ（　）。,"The day before yesterday, I went to Kyoto with my friend.",行きます||行きました||行きません||行けません,1,おととい (the day before yesterday) requires past tense 行きました.

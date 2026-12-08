@@ -126,6 +126,7 @@ export interface LessonSkillPatch {
   drillCorrectKeys?: Record<string, number>;
   drillsTotal?: number;
   solvedChallengeId?: string;
+  coreChallengeIds?: string[];
   challengesTotal?: number;
   grammarAnswers?: Record<string, string>;
   grammarCorrectKeys?: Record<string, string>;
@@ -291,7 +292,11 @@ interface KotoContextValue {
       kind?: SrsCardKind;
     }[]
   ) => number;
-  queueLessonVocabToSrs: (lessonNumber: number, vocabItems: MinnaVocabEntry[]) => void;
+  queueLessonVocabToSrs: (
+    lessonNumber: number,
+    vocabItems: MinnaVocabEntry[],
+    coreTotal?: number
+  ) => void;
   recordSkillMistake: (input: {
     key: string;
     front: string;
@@ -2458,12 +2463,13 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
   );
 
   const queueLessonVocabToSrs = useCallback(
-    (lessonNumber: number, vocabItems: MinnaVocabEntry[]) => {
+    (lessonNumber: number, vocabItems: MinnaVocabEntry[], coreTotal?: number) => {
       const uid = firebaseUser?.uid || '';
       const now = Date.now();
       const current = srsCardsRef.current;
       const existingIds = new Set(current.map((c) => c.id));
       const existingFronts = new Set(current.map((c) => c.front));
+      const targetTotal = Math.max(1, coreTotal ?? vocabItems.length);
 
       const additions: SrsCardRecord[] = [];
       for (const v of vocabItems) {
@@ -2495,15 +2501,21 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         setLessonStats((prev) => {
           const key = String(lessonNumber);
           const curr = prev[key] ?? createEmptyLessonStat();
-          if ((curr.vocabTotal ?? 0) >= vocabItems.length && (curr.vocabQueuedCount ?? 0) >= vocabItems.length) {
+          if (
+            (curr.vocabTotal ?? 0) >= targetTotal &&
+            (curr.vocabQueuedCount ?? 0) >= Math.min(vocabItems.length, targetTotal)
+          ) {
             return prev;
           }
           return {
             ...prev,
             [key]: {
               ...curr,
-              vocabQueuedCount: Math.max(curr.vocabQueuedCount ?? 0, vocabItems.length),
-              vocabTotal: Math.max(curr.vocabTotal ?? 0, vocabItems.length),
+              vocabQueuedCount: Math.min(
+                targetTotal,
+                Math.max(curr.vocabQueuedCount ?? 0, vocabItems.length)
+              ),
+              vocabTotal: Math.max(curr.vocabTotal ?? 0, targetTotal),
             },
           };
         });
@@ -2524,8 +2536,11 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
           ...prev,
           [key]: {
             ...curr,
-            vocabQueuedCount: Math.max(curr.vocabQueuedCount ?? 0, vocabItems.length),
-            vocabTotal: Math.max(curr.vocabTotal ?? 0, vocabItems.length),
+            vocabQueuedCount: Math.min(
+              targetTotal,
+              Math.max(curr.vocabQueuedCount ?? 0, vocabItems.length)
+            ),
+            vocabTotal: Math.max(curr.vocabTotal ?? 0, targetTotal),
           },
         };
       });
@@ -2649,10 +2664,14 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
           );
         }
 
-        const challengesSolved = Object.entries(nextDrillAnswers).filter(
-          ([k, val]) => k.startsWith('__ch_') && val === 1
-        ).length;
         const challengesTotal = patch.challengesTotal ?? curr.challengesTotal;
+        const rawChallengesSolved = patch.coreChallengeIds
+          ? patch.coreChallengeIds.filter((id) => nextDrillAnswers[`__ch_${id}`] === 1).length
+          : Object.entries(nextDrillAnswers).filter(
+              ([k, val]) => k.startsWith('__ch_') && val === 1
+            ).length;
+        const challengesSolved =
+          challengesTotal > 0 ? Math.min(rawChallengesSolved, challengesTotal) : rawChallengesSolved;
 
         let grammarCorrect = curr.grammarCorrect;
         let grammarTotal = patch.grammarTotal ?? curr.grammarTotal;

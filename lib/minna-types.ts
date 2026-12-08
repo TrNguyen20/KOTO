@@ -1,6 +1,7 @@
 import { JlptLevel, LessonChallenge, RubySegment } from '@/lib/koto-data';
 
 export type MinnaLessonStatus = 'available' | 'coming-soon';
+export type ContentTier = 'core' | 'deep';
 
 export interface MinnaUnitMeta {
   unitNumber: number;
@@ -37,6 +38,7 @@ export interface MinnaVocabEntry {
   pitchMarker: string;
   register?: string;
   nuanceNote?: string;
+  tier?: ContentTier;
   audioUrl?: string;
   example: {
     segments: RubySegment[];
@@ -114,6 +116,7 @@ export interface MinnaKanjiEntry {
     meaningVi: string;
   }[];
   mnemonic: string;
+  tier?: ContentTier;
 }
 
 export interface MinnaListeningToken {
@@ -146,11 +149,14 @@ export interface MinnaListeningSegment {
 export interface MinnaReadingQuestion {
   id: string;
   prompt: string;
+  promptJp?: string;
   promptVi?: string;
   options: { id: string; label: string }[];
   correctId: string;
   explanation: string;
   explanationVi?: string;
+  tier?: ContentTier;
+  questionType?: string;
 }
 
 export interface MinnaReadingPassage {
@@ -158,6 +164,8 @@ export interface MinnaReadingPassage {
   title: string;
   titleEn: string;
   titleVi: string;
+  tier?: ContentTier;
+  textType?: string;
   audioUrl?: string;
   sentences: {
     segments: RubySegment[];
@@ -168,9 +176,13 @@ export interface MinnaReadingPassage {
   }[];
   question: {
     prompt: string;
+    promptVi?: string;
     options: { id: string; label: string }[];
     correctId: string;
     explanation: string;
+    explanationVi?: string;
+    tier?: ContentTier;
+    questionType?: string;
   };
   questions?: MinnaReadingQuestion[];
 }
@@ -182,6 +194,8 @@ export interface MinnaDrillQuestion {
   options: string[];
   correctIdx: number;
   explanation: string;
+  tier?: ContentTier;
+  skillTag?: string;
 }
 
 export interface MinnaLessonPack {
@@ -191,6 +205,7 @@ export interface MinnaLessonPack {
   kanji: MinnaKanjiEntry[];
   listening: MinnaListeningSegment[];
   reading: MinnaReadingPassage;
+  extraReadings?: MinnaReadingPassage[];
   exercises: {
     challenges: LessonChallenge[];
     drills: MinnaDrillQuestion[];

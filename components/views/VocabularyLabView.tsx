@@ -63,13 +63,32 @@ export function VocabularyLabView() {
   const [mode, setMode] = useState<VocabMode>('inspector');
   const [audioQuizAnswer, setAudioQuizAnswer] = useState<string | null>(null);
 
-  const hasDeepLinkedMinnaVocab = Boolean(
-    pack?.vocab.some((v) => v.id === selectedVocabId)
-  );
+  const [tierChoice, setTierChoice] = useState<'core' | 'deep' | 'all'>('core');
+  const [tierOverrideContextId, setTierOverrideContextId] = useState<string | null>(null);
+
+  const deepLinkedItem = pack?.vocab.find((v) => v.id === selectedVocabId) ?? null;
+  const hasDeepLinkedMinnaVocab = Boolean(deepLinkedItem);
   const scope: VocabScope =
     hasDeepLinkedMinnaVocab && overriddenCoreForId !== selectedVocabId
       ? 'minna'
       : userScope;
+
+  const coreMinnaVocab = useMemo(
+    () => (pack?.vocab ?? []).filter((v) => (v.tier ?? 'core') === 'core'),
+    [pack]
+  );
+  const deepMinnaVocab = useMemo(
+    () => (pack?.vocab ?? []).filter((v) => v.tier === 'deep'),
+    [pack]
+  );
+  const hasDeepTier = deepMinnaVocab.length > 0;
+
+  const activeTier: 'core' | 'deep' | 'all' =
+    !hasDeepTier
+      ? 'core'
+      : deepLinkedItem?.tier === 'deep' && tierOverrideContextId !== selectedVocabId
+        ? 'deep'
+        : tierChoice;
 
   const selectedMinnaVocabId =
     manualMinnaVocab &&
@@ -80,11 +99,17 @@ export function VocabularyLabView() {
         ? selectedVocabId
         : '';
 
-  const filteredMinnaVocab = useMemo(() => {
+  const tierScopedMinnaVocab = useMemo(() => {
     const list = pack?.vocab ?? [];
+    if (!hasDeepTier || activeTier === 'all') return list;
+    if (activeTier === 'deep') return list.filter((v) => v.tier === 'deep');
+    return list.filter((v) => (v.tier ?? 'core') === 'core');
+  }, [pack, hasDeepTier, activeTier]);
+
+  const filteredMinnaVocab = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return list;
-    return list.filter(
+    if (!q) return tierScopedMinnaVocab;
+    return tierScopedMinnaVocab.filter(
       (v) =>
         v.word.toLowerCase().includes(q) ||
         v.reading.toLowerCase().includes(q) ||
@@ -92,7 +117,7 @@ export function VocabularyLabView() {
         v.meaningEn.toLowerCase().includes(q) ||
         v.meaningVi.toLowerCase().includes(q)
     );
-  }, [pack, search]);
+  }, [tierScopedMinnaVocab, search]);
 
   const activeMinnaWord =
     filteredMinnaVocab.find((v) => v.id === selectedMinnaVocabId) ??
@@ -202,34 +227,102 @@ export function VocabularyLabView() {
         <div className="space-y-5">
           <LessonSwitcherBar showSkillLinks showCompleteToggle={false} />
 
-          {/* Search & Bulk Queue Bar */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-surface-container-lowest p-3.5 rounded-lg border border-on-surface/10">
-            <div className="relative w-full sm:w-80">
-              <Search className="w-3.5 h-3.5 text-outline absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder={t(
-                  `Lọc từ Bài ${meta.lessonNumber}, tiếng Việt hoặc tiếng Anh...`,
-                  `Filter Lesson ${meta.lessonNumber} words, EN or VI...`
-                )}
-                className="w-full pl-8 pr-3 py-1.5 rounded-md bg-surface-container-low border border-on-surface/10 text-xs outline-none focus:border-primary"
-              />
+          {/* Search, Tier Switcher & Bulk Queue Bar */}
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-surface-container-lowest p-3.5 rounded-lg border border-on-surface/10">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-3 flex-1 min-w-0">
+              <div className="relative w-full sm:w-72 shrink-0">
+                <Search className="w-3.5 h-3.5 text-outline absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder={t(
+                    `Lọc từ Bài ${meta.lessonNumber}, tiếng Việt hoặc tiếng Anh...`,
+                    `Filter Lesson ${meta.lessonNumber} words, EN or VI...`
+                  )}
+                  className="w-full pl-8 pr-3 py-1.5 rounded-md bg-surface-container-low border border-on-surface/10 text-xs outline-none focus:border-primary"
+                />
+              </div>
+
+              {hasDeepTier && pack && (
+                <div
+                  role="group"
+                  aria-label={t('Chế độ nội dung từ vựng', 'Vocabulary tier filter')}
+                  className="inline-flex items-center gap-1 p-1 rounded-md bg-surface-container border border-on-surface/10 self-start sm:self-auto"
+                >
+                  {(
+                    [
+                      {
+                        id: 'core' as const,
+                        label: t(
+                          `Cốt lõi (${coreMinnaVocab.length})`,
+                          `Core (${coreMinnaVocab.length})`
+                        ),
+                      },
+                      {
+                        id: 'deep' as const,
+                        label: t(
+                          `Luyện sâu (${deepMinnaVocab.length})`,
+                          `Deep (${deepMinnaVocab.length})`
+                        ),
+                      },
+                      {
+                        id: 'all' as const,
+                        label: t(
+                          `Tất cả (${pack.vocab.length})`,
+                          `All (${pack.vocab.length})`
+                        ),
+                      },
+                    ]
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        setTierChoice(opt.id);
+                        setTierOverrideContextId(selectedVocabId);
+                      }}
+                      className={`px-2.5 py-1.5 rounded-sm text-xs font-semibold transition-colors cursor-pointer border whitespace-nowrap shrink-0 tabular-nums ${
+                        activeTier === opt.id
+                          ? 'bg-surface-container-lowest text-primary border-on-surface/15'
+                          : 'text-on-surface-variant hover:text-on-surface border-transparent'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
             {pack && (
               <button
                 type="button"
-                onClick={() => queueLessonVocabToSrs(meta.lessonNumber, pack.vocab)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container cursor-pointer whitespace-nowrap"
+                onClick={() =>
+                  queueLessonVocabToSrs(
+                    meta.lessonNumber,
+                    tierScopedMinnaVocab,
+                    coreMinnaVocab.length || pack.vocab.length
+                  )
+                }
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container cursor-pointer whitespace-nowrap shrink-0 self-start lg:self-auto"
               >
                 <Layers className="w-3.5 h-3.5" />
-                <span>
-                  {t(
-                    `Nạp từ vựng Bài ${meta.lessonNumber} vào SRS (${pack.vocab.length})`,
-                    `Queue Lesson ${meta.lessonNumber} Vocab to SRS (${pack.vocab.length})`
-                  )}
+                <span className="tabular-nums">
+                  {activeTier === 'deep'
+                    ? t(
+                        `Nạp Deep Bài ${meta.lessonNumber} vào SRS (${tierScopedMinnaVocab.length})`,
+                        `Queue Deep L${meta.lessonNumber} to SRS (${tierScopedMinnaVocab.length})`
+                      )
+                    : activeTier === 'all'
+                      ? t(
+                          `Nạp tất cả Bài ${meta.lessonNumber} vào SRS (${tierScopedMinnaVocab.length})`,
+                          `Queue All L${meta.lessonNumber} to SRS (${tierScopedMinnaVocab.length})`
+                        )
+                      : t(
+                          `Nạp từ Cốt lõi Bài ${meta.lessonNumber} vào SRS (${tierScopedMinnaVocab.length})`,
+                          `Queue Core L${meta.lessonNumber} to SRS (${tierScopedMinnaVocab.length})`
+                        )}
                 </span>
               </button>
             )}
@@ -296,7 +389,10 @@ export function VocabularyLabView() {
                           <span className="font-serif text-base font-bold text-on-surface">
                             {v.word}
                           </span>
-                          <span className="text-[10px] font-mono text-outline">{v.pos}</span>
+                          <span className="text-[10px] font-mono text-outline whitespace-nowrap">
+                            {v.pos}
+                            {v.tier === 'deep' ? ` · ${t('Sâu', 'Deep')}` : ''}
+                          </span>
                         </div>
                         <div className="text-xs text-outline mt-0.5">
                           {v.reading} · {v.romaji}
@@ -317,14 +413,26 @@ export function VocabularyLabView() {
                     <div className="flex flex-wrap items-start justify-between gap-4">
                       <div>
                         <div className="flex items-center gap-2 text-xs font-mono text-outline mb-2">
-                          <span className="px-2 py-0.5 rounded-xs bg-secondary-fixed text-secondary font-bold">
+                          <span className="font-bold text-secondary">
                             {meta.jlpt} · L{String(meta.lessonNumber).padStart(2, '0')}
                           </span>
+                          <span aria-hidden="true">·</span>
                           <span>{activeMinnaWord.pos}</span>
+                          {activeMinnaWord.tier === 'deep' && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="text-primary font-semibold">
+                                {t('Mở rộng (Deep)', 'Deep Practice')}
+                              </span>
+                            </>
+                          )}
                           {activeMinnaWord.register && (
-                            <span className="px-1.5 py-0.5 rounded-xs bg-tertiary-fixed/70 text-tertiary font-semibold">
-                              {activeMinnaWord.register}
-                            </span>
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="text-tertiary font-semibold">
+                                {activeMinnaWord.register}
+                              </span>
+                            </>
                           )}
                         </div>
                         <div className="flex flex-wrap items-baseline gap-3">

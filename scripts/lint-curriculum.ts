@@ -23,7 +23,7 @@ import { N2_UNIT_19_LESSONS } from '../lib/minna/n2-unit19';
 import { N1_UNIT_20_LESSONS } from '../lib/minna/n1-unit20';
 import { N1_UNIT_21_LESSONS } from '../lib/minna/n1-unit21';
 import { N1_UNIT_22_LESSONS } from '../lib/minna/n1-unit22';
-import { getReadingQuestions } from '../lib/minna/reading-questions';
+import { getLessonReadings, getReadingQuestions } from '../lib/minna/reading-questions';
 import { getLessonWritingPrompts } from '../lib/minna-writing-prompts';
 import { MinnaLessonPack } from '../lib/minna-types';
 
@@ -214,23 +214,26 @@ function runContentLint() {
       }
     }
 
-    // Reading
-    if (!pack.reading || !pack.reading.sentences?.length) {
+    // Reading (primary + extraReadings)
+    const passages = getLessonReadings(pack);
+    if (passages.length === 0) {
       errors.push(`${tag}: Missing reading passage or sentences`);
     } else {
-      for (const s of pack.reading.sentences) {
-        if (!s.plain.trim() || !s.en.trim() || !s.vi.trim() || !s.segments?.length) {
-          errors.push(`${tag}: Incomplete reading sentence in passage`);
-        }
-      }
-      const rQuestions = getReadingQuestions(pack.reading);
       const rqIds = new Set<string>();
-      for (const rq of rQuestions) {
-        totalReadingQ++;
-        if (rqIds.has(rq.id)) errors.push(`${tag}: Duplicate reading question id "${rq.id}"`);
-        rqIds.add(rq.id);
-        if (!rq.options.some((o) => o.id === rq.correctId)) {
-          errors.push(`${tag}: Reading question "${rq.id}" correctId "${rq.correctId}" not in options`);
+      for (const passage of passages) {
+        for (const s of passage.sentences) {
+          if (!s.plain.trim() || !s.en.trim() || !s.vi.trim() || !s.segments?.length) {
+            errors.push(`${tag}: Incomplete reading sentence in passage "${passage.title}"`);
+          }
+        }
+        const rQuestions = getReadingQuestions(passage);
+        for (const rq of rQuestions) {
+          totalReadingQ++;
+          if (rqIds.has(rq.id)) errors.push(`${tag}: Duplicate reading question id "${rq.id}"`);
+          rqIds.add(rq.id);
+          if (!rq.options.some((o) => o.id === rq.correctId)) {
+            errors.push(`${tag}: Reading question "${rq.id}" correctId "${rq.correctId}" not in options`);
+          }
         }
       }
     }
@@ -281,6 +284,21 @@ function runContentLint() {
         if (!wp.title.trim() || !wp.instructionEn.trim() || !wp.instructionVi.trim() || !wp.sampleStarter.trim()) {
           errors.push(`${tag}: Incomplete writing prompt "${wp.id}"`);
         }
+      }
+    }
+
+    // Unit 1 x1.5 expansion pilot invariants (L01–L05)
+    if (lessonNum >= 1 && lessonNum <= 5) {
+      if (pack.vocab.length < 45) errors.push(`${tag}: Unit 1 x1.5 expects >=45 vocab, found ${pack.vocab.length}`);
+      if (pack.kanji.length < 9) errors.push(`${tag}: Unit 1 x1.5 expects >=9 kanji, found ${pack.kanji.length}`);
+      if (passages.length < 2) errors.push(`${tag}: Unit 1 x1.5 expects >=2 reading passages, found ${passages.length}`);
+      const lessonReadingQs = passages.reduce((sum, p) => sum + getReadingQuestions(p).length, 0);
+      if (lessonReadingQs < 6) errors.push(`${tag}: Unit 1 x1.5 expects >=6 reading Qs, found ${lessonReadingQs}`);
+      if (pack.exercises.challenges.length < 5) {
+        errors.push(`${tag}: Unit 1 x1.5 expects >=5 challenges, found ${pack.exercises.challenges.length}`);
+      }
+      if (pack.exercises.drills.length < 15) {
+        errors.push(`${tag}: Unit 1 x1.5 expects >=15 drills, found ${pack.exercises.drills.length}`);
       }
     }
   }
