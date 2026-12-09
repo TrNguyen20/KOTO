@@ -25,7 +25,6 @@ import {
   Settings,
   Menu,
   X,
-  ChevronDown,
   ArrowRight,
   Check,
   Languages,
@@ -39,8 +38,13 @@ import { useKoto } from '@/context/KotoContext';
 import { AiKeyModal } from '@/components/AiKeyModal';
 import { PlacementDiagnosticModal } from '@/components/PlacementDiagnosticModal';
 import { OfflineIndicator } from '@/components/PwaManager';
-import { JlptLevel, KotoRoute } from '@/lib/koto-data';
-import { NAV_SECTION_LABELS, ROUTE_LABELS } from '@/lib/koto-i18n';
+import { KotoRoute } from '@/lib/koto-data';
+import {
+  localizePos,
+  NAV_SECTION_LABELS,
+  ROUTE_LABELS,
+  tx,
+} from '@/lib/koto-i18n';
 import {
   buildN5SearchIndex,
   filterN5SearchIndex,
@@ -88,7 +92,6 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
     route,
     setRoute,
     activeJlpt,
-    setActiveJlpt,
     activeLessonNumber,
     completedLessons,
     lessonStats,
@@ -128,7 +131,6 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
   };
 
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const [jlptMenuOpen, setJlptMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchKind, setSearchKind] = useState<'all' | 'vocab' | 'kanji' | 'grammar'>('all');
   const [n5Index, setN5Index] = useState<N5SearchEntry[] | null>(null);
@@ -227,17 +229,6 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
           : activeJlpt === 'N4'
             ? n4Pct
             : n5Pct;
-
-  const jlptLevels = useMemo(
-    () => [
-      { level: 'N5' as JlptLevel, label: 'JLPT N5', desc: `${uiLocale === 'vi' ? 'Cơ bản' : 'Foundation'} · ${n5Pct}%` },
-      { level: 'N4' as JlptLevel, label: 'JLPT N4', desc: `${uiLocale === 'vi' ? 'Sơ trung' : 'Elementary'} · ${n4Pct}%` },
-      { level: 'N3' as JlptLevel, label: 'JLPT N3', desc: `${uiLocale === 'vi' ? 'Trung cấp' : 'Intermediate'} · ${n3Pct}%` },
-      { level: 'N2' as JlptLevel, label: 'JLPT N2', desc: `${uiLocale === 'vi' ? 'Trung cao' : 'Advanced'} · ${n2Pct}%` },
-      { level: 'N1' as JlptLevel, label: 'JLPT N1', desc: `${uiLocale === 'vi' ? 'Thượng cấp' : 'Mastery'} · ${n1Pct}%` },
-    ],
-    [n5Pct, n4Pct, n3Pct, n2Pct, n1Pct, uiLocale]
-  );
 
   const completedMinutes = useMemo(() => {
     const todayIdx = (new Date().getDay() + 6) % 7;
@@ -502,47 +493,6 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
             <span className="text-primary font-serif font-bold">({breadcrumb.jp})</span>
           </div>
 
-          {/* JLPT Level Switcher */}
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => setJlptMenuOpen((v) => !v)}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-surface-container-lowest border border-on-surface/15 text-xs font-semibold text-on-surface hover:border-primary/50 transition-colors cursor-pointer"
-            >
-              <span className="w-1.5 h-1.5 rounded-xs bg-primary" />
-              <span>JLPT {activeJlpt}</span>
-              <ChevronDown className="w-3.5 h-3.5 text-outline" />
-            </button>
-            {jlptMenuOpen && (
-              <>
-                <div
-                  className="fixed inset-0 z-10"
-                  onClick={() => setJlptMenuOpen(false)}
-                />
-                <div className="absolute left-0 mt-1.5 w-52 bg-surface-container-lowest rounded-md border border-on-surface/15 shadow-sm py-1.5 z-20">
-                  {jlptLevels.map((item) => (
-                    <button
-                      key={item.level}
-                      type="button"
-                      onClick={() => {
-                        setActiveJlpt(item.level);
-                        setJlptMenuOpen(false);
-                      }}
-                      className={`w-full px-3.5 py-2 text-left text-xs flex items-center justify-between hover:bg-surface-container-low cursor-pointer ${
-                        activeJlpt === item.level
-                          ? 'text-primary font-semibold bg-primary-fixed/25'
-                          : 'text-on-surface'
-                      }`}
-                    >
-                      <span>{item.label}</span>
-                      <span className="text-[11px] text-outline">{item.desc}</span>
-                    </button>
-                  ))}
-                </div>
-              </>
-            )}
-          </div>
-
           {/* Search Bar Trigger (⌘K) */}
           <button
             type="button"
@@ -552,7 +502,7 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
             <span className="flex items-center gap-2 truncate">
               <Search className="w-3.5 h-3.5 shrink-0" />
               <span className="truncate">
-                {t('Tìm Kanji, Ngữ pháp, Từ vựng...', 'Search Kanji, Grammar, Vocab...')}
+                {tx(uiLocale, 'searchPlaceholderHeader')}
               </span>
             </span>
             <kbd className="font-mono text-[10px] px-1.5 py-0.5 rounded-xs bg-surface-container-lowest border border-on-surface/15 text-on-surface-variant shrink-0">
@@ -566,13 +516,13 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
           {!isOnline && (
             <div
               className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-secondary-fixed/50 border border-secondary/30 text-[11px] font-mono font-semibold text-secondary"
-              title={t('Đang ngoại tuyến — tiến độ đã lưu cục bộ', 'Browser is offline — local progress saved in storage')}
+              title={tx(uiLocale, 'offlineTitle')}
             >
               <WifiOff className="w-3.5 h-3.5" />
               <span className="hidden md:inline">
-                {t('Đã lưu Offline (オフライン保存済)', 'Offline Saved (オフライン保存済)')}
+                {tx(uiLocale, 'offlineSavedDesktop')}
               </span>
-              <span className="md:hidden">Offline</span>
+              <span className="md:hidden">{tx(uiLocale, 'offlineMobile')}</span>
             </div>
           )}
 
@@ -668,19 +618,16 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
                   ? 'bg-secondary-fixed/45 border-secondary/35 text-secondary font-semibold'
                   : 'bg-surface-container-lowest border-on-surface/15 text-outline'
             }`}
-            title={t(
-              'Chuyển chế độ Furigana: Luôn hiện → Smart → Ẩn (chạm để xem)',
-              'Cycle Furigana mode: Always → Smart → Off (tap to peek)'
-            )}
+            title={tx(uiLocale, 'furiganaTitle')}
           >
             <Languages className="w-3.5 h-3.5 shrink-0" />
             <span className="font-serif">振仮名</span>
             <span className="text-[10px] font-mono uppercase">
               {furiganaMode === 'always'
-                ? t('Bật', 'ON')
+                ? tx(uiLocale, 'furiganaOn')
                 : furiganaMode === 'smart'
-                  ? 'Smart'
-                  : t('Ẩn', 'OFF')}
+                  ? tx(uiLocale, 'furiganaSmart')
+                  : tx(uiLocale, 'furiganaOff')}
             </span>
           </button>
 
@@ -869,12 +816,17 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
                             )}
                           </div>
                           <div className="text-xs text-on-surface-variant truncate">
-                            {uiLocale === 'vi'
-                              ? `${entry.meaningVi} · ${entry.meaningEn}`
-                              : `${entry.meaningEn} · ${entry.meaningVi}`}
+                            {uiLocale === 'vi' ? entry.meaningVi : entry.meaningEn}
                           </div>
                           <div className="text-[10px] font-mono text-outline mt-0.5">
-                            {entry.meta}
+                            {entry.meta
+                              .split(' · ')
+                              .map((part, idx) =>
+                                idx === 1 && entry.kind === 'vocab'
+                                  ? localizePos(part, uiLocale)
+                                  : part
+                              )
+                              .join(' · ')}
                           </div>
                         </div>
                       </button>

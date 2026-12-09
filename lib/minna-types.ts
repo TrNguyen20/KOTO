@@ -11,6 +11,7 @@ export interface MinnaUnitMeta {
   titleVi: string;
   lessonRange: [number, number];
   description: string;
+  descriptionVi?: string;
 }
 
 export interface MinnaLessonMeta {
@@ -21,6 +22,7 @@ export interface MinnaLessonMeta {
   titleEn: string;
   titleVi: string;
   topicTag: string;
+  topicTagVi?: string;
   grammarSummary: string[];
   status: MinnaLessonStatus;
 }
@@ -37,7 +39,9 @@ export interface MinnaVocabEntry {
   pitchType: string;
   pitchMarker: string;
   register?: string;
+  registerVi?: string;
   nuanceNote?: string;
+  nuanceNoteVi?: string;
   tier?: ContentTier;
   audioUrl?: string;
   example: {
@@ -57,23 +61,33 @@ export interface MinnaGrammarEntry {
   summaryEn: string;
   summaryVi: string;
   register?: string;
+  registerVi?: string;
   ruleAlpha: {
     tag: string;
+    tagVi?: string;
     jpLabel: string;
     lhs: string;
+    lhsVi?: string;
     particle: string;
     rhs: string;
+    rhsVi?: string;
     examples: string;
+    examplesVi?: string;
   };
   ruleBeta: {
     tag: string;
+    tagVi?: string;
     jpLabel: string;
     lhs: string;
+    lhsVi?: string;
     particle: string;
     rhs: string;
+    rhsVi?: string;
     examples: string;
+    examplesVi?: string;
   };
   mnemonic: string;
+  mnemonicVi?: string;
   examples: {
     segments: RubySegment[];
     plainText: string;
@@ -86,15 +100,18 @@ export interface MinnaGrammarEntry {
     wrong: string;
     right: string;
     note: string;
+    noteVi?: string;
   };
   quiz: {
     id: string;
     promptBefore: string;
     promptAfter: string;
     en: string;
+    vi?: string;
     correctKey: string;
-    options: { key: string; label: string; sub: string }[];
+    options: { key: string; label: string; sub: string; subVi?: string }[];
     explanation: string;
+    explanationVi?: string;
   }[];
 }
 
@@ -106,6 +123,7 @@ export interface MinnaKanjiEntry {
   meaningVi: string;
   strokes: number;
   radical: string;
+  radicalVi?: string;
   onyomi: string;
   kunyomi: string;
   compounds: {
@@ -116,6 +134,7 @@ export interface MinnaKanjiEntry {
     meaningVi: string;
   }[];
   mnemonic: string;
+  mnemonicVi?: string;
   tier?: ContentTier;
 }
 
@@ -124,6 +143,7 @@ export interface MinnaListeningToken {
   reading: string;
   pos: string;
   gloss: string;
+  glossVi?: string;
   particle?: boolean;
 }
 
@@ -131,6 +151,7 @@ export interface MinnaListeningSegment {
   id: string;
   lesson: number;
   title: string;
+  titleVi?: string;
   speaker: string;
   plain: string;
   romaji: string;
@@ -140,7 +161,8 @@ export interface MinnaListeningSegment {
   tokens: MinnaListeningToken[];
   comprehension: {
     question: string;
-    options: { id: string; label: string }[];
+    questionVi?: string;
+    options: { id: string; label: string; labelVi?: string }[];
     correctId: string;
   };
   pitchMoras: string[];
@@ -151,7 +173,7 @@ export interface MinnaReadingQuestion {
   prompt: string;
   promptJp?: string;
   promptVi?: string;
-  options: { id: string; label: string }[];
+  options: { id: string; label: string; labelVi?: string }[];
   correctId: string;
   explanation: string;
   explanationVi?: string;
@@ -177,7 +199,7 @@ export interface MinnaReadingPassage {
   question: {
     prompt: string;
     promptVi?: string;
-    options: { id: string; label: string }[];
+    options: { id: string; label: string; labelVi?: string }[];
     correctId: string;
     explanation: string;
     explanationVi?: string;
@@ -191,11 +213,15 @@ export interface MinnaDrillQuestion {
   id: string;
   prompt: string;
   en: string;
+  vi?: string;
   options: string[];
+  optionsVi?: string[];
   correctIdx: number;
   explanation: string;
+  explanationVi?: string;
   tier?: ContentTier;
   skillTag?: string;
+  skillTagVi?: string;
 }
 
 export interface MinnaLessonPack {

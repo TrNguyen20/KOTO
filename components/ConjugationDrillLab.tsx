@@ -423,7 +423,7 @@ export function ConjugationDrillLab({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="text-[10px] font-mono uppercase tracking-[0.14em] text-primary font-bold">
-              {t('活用道場 · Dojo Chia Thể & Trợ Từ N5–N4', '活用道場 · N5–N4 Conjugation & Particle Dojo')}
+              {t('活用道場 · Dojo Chia Thể & Trợ Từ N5–N1', '活用道場 · N5–N1 Conjugation & Particle Dojo')}
             </div>
             {!compactHeader && (
               <h2 className="font-serif text-xl font-bold text-on-surface mt-0.5">
@@ -637,7 +637,7 @@ export function ConjugationDrillLab({
             <div className="flex items-center justify-between border-b border-outline-variant/15 pb-3">
               <div className="text-xs font-mono text-secondary font-bold">
                 {activeParticle.jlpt} · L{String(activeParticle.lesson).padStart(2, '0')} ·{' '}
-                {activeParticle.patternTag}
+                {isVi ? activeParticle.patternTag : activeParticle.patternTagEn}
               </div>
               <span className="text-xs font-mono text-outline tabular-nums">
                 {safeParticleIdx + 1} / {filteredParticles.length}
@@ -734,7 +734,9 @@ export function ConjugationDrillLab({
                   <div className="font-mono text-[10px] text-primary font-bold">
                     {item.jlpt} · L{String(item.lesson).padStart(2, '0')}
                   </div>
-                  <div className="mt-0.5 truncate">{item.patternTag}</div>
+                  <div className="mt-0.5 truncate">
+                    {isVi ? item.patternTag : item.patternTagEn}
+                  </div>
                 </button>
               ))}
             </div>

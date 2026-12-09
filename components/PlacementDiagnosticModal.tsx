@@ -37,23 +37,25 @@ export function PlacementDiagnosticModal() {
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [finished, setFinished] = useState(false);
 
-  const loading = placementModalOpen && questions.length === 0;
+  const [questionsLocale, setQuestionsLocale] = useState<'vi' | 'en' | null>(null);
+  const loading = placementModalOpen && (questions.length === 0 || questionsLocale !== uiLocale);
 
   useEffect(() => {
-    if (!placementModalOpen || questions.length > 0) return;
+    if (!placementModalOpen) return;
+    if (questions.length > 0 && questionsLocale === uiLocale) return;
 
     let cancelled = false;
-    void generateAdaptivePlacementQuestions().then((qs) => {
+    void generateAdaptivePlacementQuestions(uiLocale).then((qs) => {
       if (!cancelled) {
         setQuestions(qs);
-        setActiveIdx(0);
+        setQuestionsLocale(uiLocale);
       }
     });
 
     return () => {
       cancelled = true;
     };
-  }, [placementModalOpen, questions.length]);
+  }, [placementModalOpen, questions.length, questionsLocale, uiLocale]);
 
   useEffect(() => {
     if (!placementModalOpen) return;

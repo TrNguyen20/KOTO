@@ -74,7 +74,7 @@ export function OfflineIndicator() {
               <WifiOff className="w-4 h-4 text-secondary shrink-0 mt-0.5" />
               <div className="space-y-0.5">
                 <div className="font-semibold text-on-surface">
-                  {t('Chế độ Học Offline đang bật', 'Offline Study Mode Active')}
+                  {t('Chế độ Học Ngoại tuyến đang bật', 'Offline Study Mode Active')}
                 </div>
                 <div className="text-[11px] font-mono text-outline tabular-nums">
                   {t(
@@ -162,7 +162,7 @@ export function PWAInstallCard() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-sm font-bold text-on-surface">
           <Smartphone className="w-4 h-4 text-primary" />
-          <span>{t('Ứng dụng PWA & Kho học Offline', 'PWA Install & Offline Study Pack')}</span>
+          <span>{t('Ứng dụng PWA & Kho học Ngoại tuyến', 'PWA Install & Offline Study Pack')}</span>
         </div>
         <span
           className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-xs uppercase ${
@@ -232,7 +232,7 @@ export function PWAInstallCard() {
         <div className="p-4 rounded-md bg-surface-container-low space-y-2.5">
           <div className="flex items-center justify-between text-xs">
             <span className="font-semibold text-on-surface">
-              {t(`Kho ${AVAILABLE_LESSONS_COUNT} bài Minna (N5+N4)`, `${AVAILABLE_LESSONS_COUNT} Lessons Cache`)}
+              {t(`Kho ${AVAILABLE_LESSONS_COUNT} bài (N5–N1)`, `${AVAILABLE_LESSONS_COUNT} Lessons Cache (N5–N1)`)}
             </span>
             <span className="font-mono font-bold text-primary tabular-nums">
               {offlineCachedCount} / {AVAILABLE_LESSONS_COUNT}
@@ -258,7 +258,7 @@ export function PWAInstallCard() {
               <HardDriveDownload className="w-3.5 h-3.5 text-secondary" />
             )}
             <span>
-              {t(`Lưu lại đủ ${AVAILABLE_LESSONS_COUNT} bài Offline`, `Cache All ${AVAILABLE_LESSONS_COUNT} Lessons`)}
+              {t(`Lưu lại đủ ${AVAILABLE_LESSONS_COUNT} bài Ngoại tuyến`, `Cache All ${AVAILABLE_LESSONS_COUNT} Lessons`)}
             </span>
           </button>
         </div>

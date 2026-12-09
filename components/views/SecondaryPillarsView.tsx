@@ -60,6 +60,8 @@ import {
   getReadingQuestions,
 } from '@/lib/minna/reading-questions';
 import { MinnaReadingQuestion } from '@/lib/minna-types';
+import { localizeAccountRole, localizeAccountStatus } from '@/lib/koto-i18n';
+import { stripOptionEnglishGloss } from '@/lib/minna/jlpt-standards';
 import { BOOTSTRAP_ADMIN_EMAIL } from '@/lib/koto-db-types';
 
 /* ============================================================================
@@ -323,7 +325,7 @@ export function ReviewCenterView() {
           <span className="tabular-nums">
             JLPT {card.jlpt}
             {card.lesson > 0 ? ` · L${String(card.lesson).padStart(2, '0')}` : ''} ·{' '}
-            {t('Lượt', 'Reps')} {card.reps} · {t('Chu kỳ', 'Int')} {card.intervalDays}d ·{' '}
+            {t('Lượt', 'Reps')} {card.reps} · {t('Chu kỳ', 'Int')} {card.intervalDays}{t('n', 'd')} ·{' '}
             {t('Độ dễ', 'Ease')} {card.easeFactor.toFixed(2)}
             {card.lapses > 0 ? ` · ${t('Quên', 'Lapses')} ${card.lapses}` : ''}
           </span>
@@ -516,7 +518,7 @@ export function SpeakingDialogueView() {
     if (!pack) return [];
     const fromListening = pack.listening.map((seg) => ({
       id: seg.id,
-      title: seg.title,
+      title: isVi && seg.titleVi ? seg.titleVi : seg.title,
       speaker: seg.speaker,
       jp: seg.plain,
       romaji: seg.romaji,
@@ -798,9 +800,7 @@ export function SpeakingDialogueView() {
                   {activePrompt.romaji}
                 </div>
                 <div className="text-xs text-on-surface-variant">
-                  {isVi
-                    ? `${activePrompt.vi} · ${activePrompt.en}`
-                    : `${activePrompt.en} · ${activePrompt.vi}`}
+                  {isVi ? activePrompt.vi : activePrompt.en}
                 </div>
               </div>
             ) : (
@@ -812,9 +812,7 @@ export function SpeakingDialogueView() {
                   {activePrompt.romaji}
                 </div>
                 <div className="text-sm text-on-surface-variant">
-                  {isVi
-                    ? `${activePrompt.vi} · ${activePrompt.en}`
-                    : `${activePrompt.en} · ${activePrompt.vi}`}
+                  {isVi ? activePrompt.vi : activePrompt.en}
                 </div>
               </div>
             )}
@@ -1342,8 +1340,8 @@ export function ReadingLibraryView() {
             className="px-3 py-1.5 rounded-md bg-surface-container-lowest border border-outline-variant/30 text-xs font-semibold cursor-pointer whitespace-nowrap"
           >
             {showTranslations
-              ? t('Ẩn bản dịch', 'Hide VI · EN')
-              : t('Hiện bản dịch', 'Show VI · EN')}
+              ? t('Ẩn bản dịch', 'Hide Translation')
+              : t('Hiện bản dịch', 'Show Translation')}
           </button>
         </div>
       </div>
@@ -1366,9 +1364,6 @@ export function ReadingLibraryView() {
                 <h2 className="font-serif text-2xl font-bold text-on-surface">
                   {meta.titleJp} — {isVi ? meta.titleVi : meta.titleEn}
                 </h2>
-                <p className="text-sm text-on-surface-variant mt-1">
-                  {isVi ? meta.titleEn : meta.titleVi}
-                </p>
               </div>
               <p className="text-xs text-outline leading-relaxed">
                 {t(
@@ -1428,7 +1423,7 @@ export function ReadingLibraryView() {
                           }`}
                         >
                           {isDeepPassage
-                            ? t(`Bài đọc ${idx + 1} · Luyện sâu (Deep)`, `Passage ${idx + 1} · Deep`)
+                            ? t(`Bài đọc ${idx + 1} · Luyện sâu`, `Passage ${idx + 1} · Deep`)
                             : t(`Bài đọc ${idx + 1} · Cốt lõi`, `Passage ${idx + 1} · Core`)}
                         </button>
                       );
@@ -1447,9 +1442,7 @@ export function ReadingLibraryView() {
                       </h2>
                     </div>
                     <p className="text-xs text-on-surface-variant">
-                      {isVi
-                        ? `${activePassage.titleVi} · ${activePassage.titleEn}`
-                        : `${activePassage.titleEn} · ${activePassage.titleVi}`}
+                      {isVi ? activePassage.titleVi : activePassage.titleEn}
                     </p>
                   </div>
 
@@ -1490,17 +1483,9 @@ export function ReadingLibraryView() {
                             <p className="text-[11px] font-mono text-outline romaji-sub">
                               {s.romaji}
                             </p>
-                            {isVi ? (
-                              <>
-                                <p className="text-xs text-on-surface font-medium">{s.vi}</p>
-                                <p className="text-xs text-on-surface-variant">{s.en}</p>
-                              </>
-                            ) : (
-                              <>
-                                <p className="text-xs text-on-surface font-medium">{s.en}</p>
-                                <p className="text-xs text-on-surface-variant">{s.vi}</p>
-                              </>
-                            )}
+                            <p className="text-xs text-on-surface font-medium">
+                              {isVi ? s.vi : s.en}
+                            </p>
                           </div>
                         )}
                       </div>
@@ -1613,9 +1598,6 @@ export function ReadingLibraryView() {
                             <p className="text-sm font-semibold text-on-surface leading-snug">
                               {promptText}
                             </p>
-                            {isVi && q.promptVi && (
-                              <p className="text-[11px] text-outline">{q.prompt}</p>
-                            )}
                           </div>
 
                           <div className="space-y-2">
@@ -1658,29 +1640,32 @@ export function ReadingLibraryView() {
                                       readingTotal:
                                         coreReadingQuestions.length || readingQuestions.length,
                                     });
-                                    if (opt.id !== q.correctId) {
-                                      const correctOpt = q.options.find(
-                                        (o) => o.id === q.correctId
-                                      );
-                                      recordSkillMistake({
-                                        key: `reading-L${activeLessonNumber}-${q.id}`,
-                                        front: q.promptJp ?? q.prompt,
-                                        reading: correctOpt?.label ?? '',
-                                        meaning: q.prompt,
-                                        lesson: activeLessonNumber,
-                                        jlpt: meta.jlpt,
-                                        kind: 'vocab',
-                                        context:
-                                          isVi && q.explanationVi
-                                            ? q.explanationVi
-                                            : q.explanation,
-                                      });
-                                    }
-                                  }}
-                                  className={`w-full p-2.5 sm:p-3 rounded-md border text-left text-xs transition-colors cursor-pointer ${cls}`}
-                                >
-                                  {opt.label}
-                                </button>
+                                      if (opt.id !== q.correctId) {
+                                        const correctOpt = q.options.find(
+                                          (o) => o.id === q.correctId
+                                        );
+                                        const correctReading = isVi
+                                          ? correctOpt?.labelVi ??
+                                            stripOptionEnglishGloss(correctOpt?.label ?? '')
+                                          : correctOpt?.label ?? '';
+                                        recordSkillMistake({
+                                          key: `reading-L${activeLessonNumber}-${q.id}`,
+                                          front: q.promptJp ?? promptText,
+                                          reading: correctReading,
+                                          meaning: promptText,
+                                          lesson: activeLessonNumber,
+                                          jlpt: meta.jlpt,
+                                          kind: 'vocab',
+                                          context: explanationText,
+                                        });
+                                      }
+                                    }}
+                                    className={`w-full p-2.5 sm:p-3 rounded-md border text-left text-xs transition-colors cursor-pointer ${cls}`}
+                                  >
+                                    {isVi
+                                      ? opt.labelVi ?? stripOptionEnglishGloss(opt.label)
+                                      : opt.label}
+                                  </button>
                               );
                             })}
                           </div>
@@ -1832,11 +1817,16 @@ export function ReadingLibraryView() {
                                   const correctOpt = q.options.find(
                                     (o) => o.id === q.correctId
                                   );
+                                  const classicPrompt = isVi && q.promptVi ? q.promptVi : q.prompt;
+                                  const classicReading = isVi
+                                    ? correctOpt?.labelVi ??
+                                      stripOptionEnglishGloss(correctOpt?.label ?? '')
+                                    : correctOpt?.label ?? '';
                                   recordSkillMistake({
                                     key: `reading-classic-${q.id}`,
-                                    front: q.prompt,
-                                    reading: correctOpt?.label ?? '',
-                                    meaning: isVi && q.promptVi ? q.promptVi : q.prompt,
+                                    front: classicPrompt,
+                                    reading: classicReading,
+                                    meaning: classicPrompt,
                                     lesson: 1,
                                     jlpt: 'N5',
                                     kind: 'vocab',
@@ -1849,7 +1839,9 @@ export function ReadingLibraryView() {
                               }}
                               className={`w-full p-2.5 rounded-md border text-left text-xs transition-colors cursor-pointer ${cls}`}
                             >
-                              {opt.label}
+                              {isVi
+                                ? opt.labelVi ?? stripOptionEnglishGloss(opt.label)
+                                : opt.label}
                             </button>
                           );
                         })}
@@ -2052,7 +2044,8 @@ export function WritingCompositionView() {
         saveWritingSubmission({
           lessonNumber: activePrompt.lesson,
           promptId: activePrompt.id,
-          promptTitle: activePrompt.title,
+          promptTitle:
+            isVi && activePrompt.titleVi ? activePrompt.titleVi : activePrompt.title,
           submissionText: cleanDraft,
           correctedJapanese: data.correctedJapanese ?? '',
           romaji: data.romaji ?? '',
@@ -2126,7 +2119,7 @@ export function WritingCompositionView() {
                 )}
               </div>
               <div className="font-serif text-base font-bold text-on-surface mt-1">
-                {p.title}
+                {isVi && p.titleVi ? p.titleVi : p.title}
               </div>
               <div className="text-xs font-mono text-secondary mt-1.5">
                 {t('Bắt buộc dùng:', 'Required:')} {p.targetGrammar.join(' · ')}
@@ -2144,27 +2137,17 @@ export function WritingCompositionView() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 text-sm font-bold text-primary">
               <PenTool className="w-4 h-4" />
-              <span>{activePrompt.title}</span>
+              <span>
+                {isVi && activePrompt.titleVi ? activePrompt.titleVi : activePrompt.title}
+              </span>
             </span>
             <span className="text-[10px] font-mono text-outline uppercase">
               {t('Mẫu câu yêu cầu:', 'Target Patterns:')} {activePrompt.targetGrammar.join(' / ')}
             </span>
           </div>
-          {isVi ? (
-            <>
-              <p className="text-sm font-medium text-on-surface leading-relaxed">
-                {activePrompt.instructionVi}
-              </p>
-              <p className="text-xs text-on-surface-variant">{activePrompt.instructionEn}</p>
-            </>
-          ) : (
-            <>
-              <p className="text-sm text-on-surface leading-relaxed">
-                {activePrompt.instructionEn}
-              </p>
-              <p className="text-xs text-on-surface-variant">{activePrompt.instructionVi}</p>
-            </>
-          )}
+          <p className="text-sm font-medium text-on-surface leading-relaxed">
+            {isVi ? activePrompt.instructionVi : activePrompt.instructionEn}
+          </p>
         </div>
 
         {/* Clickable Lesson Vocab Bank */}
@@ -2235,7 +2218,8 @@ export function WritingCompositionView() {
                   saveWritingSubmission({
                     lessonNumber: activePrompt.lesson,
                     promptId: activePrompt.id,
-                    promptTitle: activePrompt.title,
+                    promptTitle:
+                      isVi && activePrompt.titleVi ? activePrompt.titleVi : activePrompt.title,
                     submissionText: draft.trim(),
                     correctedJapanese: activePrompt.sampleStarter,
                     romaji: '',
@@ -2270,7 +2254,7 @@ export function WritingCompositionView() {
               <div className="p-4 rounded-md bg-surface-container-low border border-outline-variant/20 space-y-2.5 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-bold text-secondary">
-                    {t('Kiểm tra nhanh cấu trúc (Offline)', 'Quick Structure Check (Offline)')}
+                    {t('Kiểm tra nhanh cấu trúc (Ngoại tuyến)', 'Quick Structure Check (Offline)')}
                   </span>
                   <span className="font-mono font-bold text-on-surface tabular-nums">
                     {t('Ước lượng khớp mẫu:', 'Pattern Match:')} {localSelfCheck.score}%
@@ -2353,7 +2337,7 @@ export function WritingCompositionView() {
                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded-sm bg-surface-container-lowest border border-error/40 text-on-surface font-semibold hover:border-primary shrink-0 cursor-pointer disabled:opacity-50"
               >
                 <RefreshCw className="w-3 h-3" />
-                <span>{t('Thử lại', 'Retry (再試行)')}</span>
+                <span>{t('Thử lại', 'Retry')}</span>
               </button>
             </div>
             <div className="p-3 rounded-sm bg-surface-container-lowest border border-on-surface/10 text-on-surface space-y-1">
@@ -2902,7 +2886,8 @@ export function SettingsView() {
               {t('Vai trò & Trạng thái', 'Role & Access')}
             </div>
             <div className="font-mono font-semibold text-primary mt-0.5 uppercase">
-              {userAccount?.role || 'student'} · {userAccount?.status || 'active'}
+              {localizeAccountRole(userAccount?.role, uiLocale)} ·{' '}
+              {localizeAccountStatus(userAccount?.status, uiLocale)}
             </div>
           </div>
           <div>
@@ -2989,7 +2974,7 @@ export function SettingsView() {
           ) : (
             <span className="inline-flex items-center gap-1 text-[10px] font-mono font-bold px-2 py-0.5 rounded-xs bg-surface-container-high text-outline border border-on-surface/10 uppercase">
               <Lock className="w-3 h-3" />
-              <span>{t('Chưa kích hoạt (Xám)', 'Inactive')}</span>
+              <span>{t('Chưa kích hoạt', 'Inactive')}</span>
             </span>
           )}
         </div>
@@ -3389,7 +3374,7 @@ export function SettingsView() {
               {availableJaVoices.map((jv) => (
                 <option key={jv.voiceURI} value={jv.voiceURI}>
                   {jv.name} ({jv.lang}
-                  {jv.localService ? ' · Offline' : ''})
+                  {jv.localService ? t(' · Ngoại tuyến', ' · Offline') : ''}
                 </option>
               ))}
             </select>

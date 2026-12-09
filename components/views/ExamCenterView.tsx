@@ -35,6 +35,7 @@ import {
   JLPT_STANDARDS,
   JlptSectionSpec,
   resolveScopeJlptLevel,
+  stripOptionEnglishGloss,
   summarizeExamAttemptsByLevel,
 } from '@/lib/minna/jlpt-standards';
 import { computeLessonMasteryBreakdown } from '@/lib/koto-srs';
@@ -372,15 +373,17 @@ export function ExamCenterView() {
           topicStats[secKey].correct += 1;
         } else {
           missedQuestionIds.push(q.id);
+          const optEn = q.options[q.correctIdx] ?? '';
+          const optVi = q.optionsVi?.[q.correctIdx] ?? stripOptionEnglishGloss(optEn);
           recordSkillMistake({
             key: `exam-${q.id}`,
             front: q.audioText || q.prompt,
-            reading: q.options[q.correctIdx] ?? '',
-            meaning: q.promptEn,
+            reading: isVi ? optVi : optEn,
+            meaning: isVi ? q.promptVi || q.promptEn : q.promptEn,
             lesson: q.lesson,
             jlpt: getLessonJlptLevel(q.lesson),
             kind: q.kind === 'grammar' ? 'grammar' : 'vocab',
-            context: q.explanationVi || q.explanation,
+            context: isVi ? q.explanationVi || q.explanation : q.explanation,
             silent: true,
           });
         }
@@ -633,18 +636,22 @@ export function ExamCenterView() {
   const handleBulkExportToSrs = useCallback(() => {
     if (missedOrFlaggedQuestions.length === 0) return;
     addSrsCardsBatch(
-      missedOrFlaggedQuestions.map((q) => ({
-        sourceId: q.id,
-        front: q.audioText || q.prompt,
-        reading: q.options[q.correctIdx] ?? '',
-        meaning: q.promptEn,
-        jlpt: getLessonJlptLevel(q.lesson),
-        context: q.explanationVi || q.explanation,
-        lesson: q.lesson,
-        kind: q.kind === 'grammar' ? 'grammar' : 'vocab',
-      }))
+      missedOrFlaggedQuestions.map((q) => {
+        const optEn = q.options[q.correctIdx] ?? '';
+        const optVi = q.optionsVi?.[q.correctIdx] ?? stripOptionEnglishGloss(optEn);
+        return {
+          sourceId: q.id,
+          front: q.audioText || q.prompt,
+          reading: isVi ? optVi : optEn,
+          meaning: isVi ? q.promptVi || q.promptEn : q.promptEn,
+          jlpt: getLessonJlptLevel(q.lesson),
+          context: isVi ? q.explanationVi || q.explanation : q.explanation,
+          lesson: q.lesson,
+          kind: q.kind === 'grammar' ? 'grammar' : 'vocab',
+        };
+      })
     );
-  }, [missedOrFlaggedQuestions, addSrsCardsBatch]);
+  }, [missedOrFlaggedQuestions, addSrsCardsBatch, isVi]);
 
   // Level-scoped lesson mastery calculations for KPI & Telemetry
   const levelLessonBounds =
@@ -861,10 +868,14 @@ export function ExamCenterView() {
 
   const displayedOptions = useMemo(() => {
     if (!activeQuestion) return [];
-    return isStrictMockActive
-      ? activeQuestion.optionsClean
-      : activeQuestion.options;
-  }, [activeQuestion, isStrictMockActive]);
+    if (isStrictMockActive) {
+      return activeQuestion.optionsClean;
+    }
+    if (isVi && activeQuestion.optionsVi && activeQuestion.optionsVi.length > 0) {
+      return activeQuestion.optionsVi;
+    }
+    return activeQuestion.options;
+  }, [activeQuestion, isStrictMockActive, isVi]);
 
   const handleSelectCategory = (cat: ScopeCategory) => {
     if (examRunning) return;
@@ -1880,11 +1891,17 @@ export function ExamCenterView() {
                               ? isVi
                                 ? currentSection.spec.labelVi
                                 : currentSection.spec.labelEn
-                              : activeQuestion.sectionLabel}
+                              : isVi && activeQuestion.sectionLabelVi
+                                ? activeQuestion.sectionLabelVi
+                                : activeQuestion.sectionLabel}
                           </span>
                         </>
                       ) : (
-                        <span>{activeQuestion.sectionLabel}</span>
+                        <span>
+                          {isVi && activeQuestion.sectionLabelVi
+                            ? activeQuestion.sectionLabelVi
+                            : activeQuestion.sectionLabel}
+                        </span>
                       )}
                     </div>
                     <h2 className="font-serif text-xl font-bold text-on-surface mt-0.5 tabular-nums">
@@ -2226,18 +2243,22 @@ export function ExamCenterView() {
                     <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
-                        onClick={() =>
+                        onClick={() => {
+                          const ansOpt = activeQuestion.options[activeQuestion.correctIdx] ?? '';
+                          const ansOptVi = activeQuestion.optionsVi?.[activeQuestion.correctIdx] ?? stripOptionEnglishGloss(ansOpt);
                           addSrsCard({
                             sourceId: activeQuestion.id,
                             front: activeQuestion.audioText || activeQuestion.prompt,
-                            reading: activeQuestion.options[activeQuestion.correctIdx] ?? '',
-                            meaning: activeQuestion.promptEn,
+                            reading: isVi ? ansOptVi : ansOpt,
+                            meaning: isVi ? activeQuestion.promptVi || activeQuestion.promptEn : activeQuestion.promptEn,
                             jlpt: getLessonJlptLevel(activeQuestion.lesson),
-                            context: activeQuestion.explanation,
+                            context: isVi
+                              ? activeQuestion.explanationVi || activeQuestion.explanation
+                              : activeQuestion.explanation,
                             lesson: activeQuestion.lesson,
                             kind: activeQuestion.kind === 'grammar' ? 'grammar' : 'vocab',
-                          })
-                        }
+                          });
+                        }}
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-primary text-on-primary text-xs font-semibold cursor-pointer"
                       >
                         <Layers className="w-3.5 h-3.5" />

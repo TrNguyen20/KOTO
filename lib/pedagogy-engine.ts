@@ -1,4 +1,4 @@
-import { JlptLevel, KotoRoute, UiLocale } from '@/lib/koto-data';
+import { JlptLevel, KotoRoute } from '@/lib/koto-data';
 import {
   ExamAttemptRecord,
   FuriganaMode,
@@ -9,6 +9,8 @@ import {
 import { computeLessonMasteryBreakdown } from '@/lib/koto-srs';
 import { AVAILABLE_LESSONS_COUNT, getLessonMeta } from '@/lib/minna-index';
 import { loadAllN5Lessons } from '@/lib/minna/n5-engine';
+import { UiLocale } from '@/lib/koto-i18n';
+import { stripOptionEnglishGloss } from '@/lib/minna/jlpt-standards';
 
 export function normalizeFuriganaMode(
   mode: unknown,
@@ -351,8 +353,11 @@ export interface PlacementScoreResult {
   suggestedFuriganaMode: FuriganaMode;
 }
 
-export async function generateAdaptivePlacementQuestions(): Promise<PlacementQuestion[]> {
+export async function generateAdaptivePlacementQuestions(
+  uiLocale: UiLocale = 'vi'
+): Promise<PlacementQuestion[]> {
   const allLessons = await loadAllN5Lessons();
+  const isVi = uiLocale === 'vi';
 
   const pickFromLessons = (
     level: 'N5' | 'N4' | 'N3' | 'N2' | 'N1',
@@ -373,8 +378,10 @@ export async function generateAdaptivePlacementQuestions(): Promise<PlacementQue
             lesson: num,
             kind: 'grammar',
             prompt: `${firstGrammar.promptBefore}（ ＿＿＿ ）${firstGrammar.promptAfter}`,
-            promptTranslation: firstGrammar.en,
-            options: firstGrammar.options.map((o) => o.label),
+            promptTranslation: isVi ? firstGrammar.vi || firstGrammar.en : firstGrammar.en,
+            options: firstGrammar.options.map((o) =>
+              isVi ? stripOptionEnglishGloss(o.label) : o.label
+            ),
             correctIdx: idx,
             explanationVi: firstGrammar.explanationVi ?? firstGrammar.explanation,
             explanationEn: firstGrammar.explanation,
@@ -391,8 +398,11 @@ export async function generateAdaptivePlacementQuestions(): Promise<PlacementQue
           lesson: num,
           kind: 'drill',
           prompt: firstDrill.prompt,
-          promptTranslation: firstDrill.en,
-          options: [...firstDrill.options],
+          promptTranslation: isVi ? firstDrill.vi || firstDrill.en : firstDrill.en,
+          options: isVi
+            ? firstDrill.optionsVi ??
+              firstDrill.options.map((opt) => stripOptionEnglishGloss(opt))
+            : [...firstDrill.options],
           correctIdx: firstDrill.correctIdx,
           explanationVi: firstDrill.explanationVi ?? firstDrill.explanation,
           explanationEn: firstDrill.explanation,

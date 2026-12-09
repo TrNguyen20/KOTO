@@ -90,9 +90,12 @@ export async function postSenseiApi<T = Record<string, unknown>>(
     payload.scenario && typeof payload.scenario === 'object'
       ? (payload.scenario as {
           title?: string;
+          titleVi?: string;
           japaneseTitle?: string;
           persona?: string;
+          personaVi?: string;
           setting?: string;
+          settingVi?: string;
         })
       : undefined;
   const history = Array.isArray(payload.history) ? payload.history : [];
@@ -300,7 +303,7 @@ export async function postSenseiApi<T = Record<string, unknown>>(
 
     // Default: 'roleplay' or 'tutor' turn in AI Sensei Tutor
     const scenarioContext = scenario
-      ? `Scenario: ${scenario.title ?? ''} (${scenario.japaneseTitle ?? ''}). Persona: ${scenario.persona ?? ''}. Setting: ${scenario.setting ?? ''}.`
+      ? `Scenario: ${(isVi ? scenario.titleVi || scenario.title : scenario.title) ?? ''} (${scenario.japaneseTitle ?? ''}). Persona: ${(isVi ? scenario.personaVi || scenario.persona : scenario.persona) ?? ''}. Setting: ${(isVi ? scenario.settingVi || scenario.setting : scenario.setting) ?? ''}.`
       : 'Scenario: Retro Kissaten Rengetsu in Tokyo. Persona: Master Tanaka (62), polite hospitality register.';
 
     const lessonPromptBlock = lessonContext

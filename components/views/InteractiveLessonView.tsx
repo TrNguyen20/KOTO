@@ -27,6 +27,8 @@ import {
   computeLessonMasteryBreakdown,
   createEmptyLessonStat,
 } from '@/lib/koto-srs';
+import { localizeChallengeCode, localizePos } from '@/lib/koto-i18n';
+import { stripOptionEnglishGloss } from '@/lib/minna/jlpt-standards';
 
 export function InteractiveLessonView() {
   const {
@@ -184,11 +186,17 @@ export function InteractiveLessonView() {
         key: `lesson-${activeLessonNumber}-ch-${challenge.id}`,
         front: challenge.fullJapanese,
         reading: challenge.slots.map((s) => s.expectedWord).join(' '),
-        meaning: challenge.literalTranslation,
+        meaning:
+          uiLocale === 'vi'
+            ? challenge.literalTranslationVi || challenge.literalTranslation
+            : challenge.literalTranslation,
         lesson: activeLessonNumber,
         jlpt: meta.jlpt,
         kind: 'grammar',
-        context: challenge.promptTitle,
+        context:
+          uiLocale === 'vi'
+            ? challenge.promptTitleVi || challenge.promptTitle
+            : challenge.promptTitle,
         silent: true,
       });
       showToast(
@@ -271,9 +279,6 @@ export function InteractiveLessonView() {
               {t('Bài', 'Lesson')} {meta.lessonNumber}: {meta.titleJp} (
               {uiLocale === 'vi' ? meta.titleVi : meta.titleEn})
             </h2>
-            <p className="text-sm text-on-surface-variant">
-              {uiLocale === 'vi' ? meta.titleEn : meta.titleVi}
-            </p>
           </div>
           <div className="space-y-2">
             <div className="text-xs font-mono uppercase text-outline">
@@ -378,7 +383,7 @@ export function InteractiveLessonView() {
                     }`}
                   >
                     {isChDone && <CheckCircle2 className="w-3 h-3 shrink-0" />}
-                    <span>{ch.code}</span>
+                    <span>{localizeChallengeCode(ch.code, uiLocale)}</span>
                   </button>
                 );
               })}
@@ -416,7 +421,8 @@ export function InteractiveLessonView() {
               )}
             </div>
             <span className="text-xs font-mono text-outline">
-              {t('Bối cảnh:', 'Venue:')} {challenge.venue}
+              {t('Bối cảnh:', 'Venue:')}{' '}
+              {uiLocale === 'vi' ? challenge.venueVi || challenge.venue : challenge.venue}
               {challenge.tier === 'deep' ? ` · ${t('Luyện sâu', 'Deep')}` : ''}
             </span>
           </div>
@@ -430,13 +436,19 @@ export function InteractiveLessonView() {
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <span className="text-[11px] font-mono uppercase tracking-widest text-primary font-semibold">
-                      {challenge.category}
+                      {uiLocale === 'vi'
+                        ? challenge.categoryVi || challenge.category
+                        : challenge.category}
                     </span>
                     <h2 className="font-serif text-xl sm:text-2xl font-bold text-on-surface mt-1">
-                      {challenge.promptTitle}
+                      {uiLocale === 'vi'
+                        ? challenge.promptTitleVi || challenge.promptTitle
+                        : challenge.promptTitle}
                     </h2>
                     <p className="text-xs sm:text-sm text-on-surface-variant mt-1.5 leading-relaxed">
-                      {challenge.promptDesc}
+                      {uiLocale === 'vi'
+                        ? challenge.promptDescVi || challenge.promptDesc
+                        : challenge.promptDesc}
                     </p>
                   </div>
                   {(challenge.tier ?? 'core') === 'core' && (
@@ -494,7 +506,9 @@ export function InteractiveLessonView() {
                           }`}
                         >
                           <span className="text-[9.5px] font-mono uppercase tracking-wider text-outline mb-1">
-                            {slot.role}
+                            {uiLocale === 'vi'
+                              ? slot.roleVi || localizePos(slot.role, uiLocale)
+                              : slot.role}
                           </span>
                           {tile ? (
                             <>
@@ -542,7 +556,10 @@ export function InteractiveLessonView() {
                               {tile.word}
                             </div>
                             <div className="text-[10px] text-outline">
-                              {tile.kana} · {tile.role}
+                              {tile.kana} ·{' '}
+                              {uiLocale === 'vi'
+                                ? tile.roleVi || localizePos(tile.role, uiLocale)
+                                : tile.role}
                             </div>
                           </button>
                         );
@@ -604,7 +621,11 @@ export function InteractiveLessonView() {
                     <div className="font-serif text-base font-bold text-on-surface">
                       {challenge.fullJapanese}
                     </div>
-                    <div className="text-on-surface-variant">{challenge.literalTranslation}</div>
+                    <div className="text-on-surface-variant">
+                      {uiLocale === 'vi'
+                        ? challenge.literalTranslationVi || challenge.literalTranslation
+                        : challenge.literalTranslation}
+                    </div>
                   </div>
                 )}
               </div>
@@ -747,7 +768,9 @@ export function InteractiveLessonView() {
                             <div className="text-xs font-mono text-outline tabular-nums">
                               {t(`Câu ${qi + 1} / ${visibleDrills.length}`, `Drill ${qi + 1} of ${visibleDrills.length}`)}
                               {q.tier === 'deep' ? ` · ${t('Luyện sâu', 'Deep')}` : ''}
-                              {q.skillTag ? ` · ${q.skillTag}` : ''}
+                              {q.skillTag
+                                ? ` · ${uiLocale === 'vi' ? q.skillTagVi || q.skillTag : q.skillTag}`
+                                : ''}
                             </div>
                             {isCoreDrill && (
                               <button
@@ -777,7 +800,9 @@ export function InteractiveLessonView() {
                           <div className="font-serif text-base font-bold text-on-surface">
                             {q.prompt}
                           </div>
-                          <div className="text-xs text-on-surface-variant">{q.en}</div>
+                          <div className="text-xs text-on-surface-variant">
+                            {uiLocale === 'vi' ? q.vi || q.en : q.en}
+                          </div>
                           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                             {q.options.map((opt, oi) => {
                               const isPicked = picked === oi;
@@ -805,15 +830,22 @@ export function InteractiveLessonView() {
                                         coreChallenges.length || allChallenges.length,
                                     });
                                     if (oi !== q.correctIdx) {
+                                      const correctOptionEn = q.options[q.correctIdx] ?? '';
+                                      const correctOptionVi =
+                                        q.optionsVi?.[q.correctIdx] ??
+                                        stripOptionEnglishGloss(correctOptionEn);
                                       recordSkillMistake({
                                         key: `lesson-${activeLessonNumber}-drill-${q.id}`,
                                         front: q.prompt,
-                                        reading: q.options[q.correctIdx] ?? '',
-                                        meaning: q.en,
+                                        reading: uiLocale === 'vi' ? correctOptionVi : correctOptionEn,
+                                        meaning: uiLocale === 'vi' ? q.vi || q.en : q.en,
                                         lesson: activeLessonNumber,
                                         jlpt: meta.jlpt,
                                         kind: 'grammar',
-                                        context: q.explanation,
+                                        context:
+                                          uiLocale === 'vi'
+                                            ? q.explanationVi || q.explanation
+                                            : q.explanation,
                                       });
                                     }
                                   }}
@@ -825,7 +857,9 @@ export function InteractiveLessonView() {
                                       : 'bg-surface-container-lowest border-on-surface/10 hover:border-primary/40'
                                   }`}
                                 >
-                                  {opt}
+                                  {uiLocale === 'vi'
+                                    ? q.optionsVi?.[oi] ?? stripOptionEnglishGloss(opt)
+                                    : opt}
                                 </button>
                               );
                             })}
@@ -843,7 +877,9 @@ export function InteractiveLessonView() {
                               ) : (
                                 <XCircle className="w-4 h-4 text-error shrink-0 mt-0.5" />
                               )}
-                              <span>{q.explanation}</span>
+                              <span>
+                                {uiLocale === 'vi' ? q.explanationVi || q.explanation : q.explanation}
+                              </span>
                             </div>
                           )}
                         </div>
@@ -869,7 +905,7 @@ export function InteractiveLessonView() {
                 </div>
                 <div className="p-5 space-y-2">
                   <span className="text-[10px] font-mono uppercase tracking-widest text-secondary font-semibold">
-                    {meta.topicTag}
+                    {uiLocale === 'vi' ? meta.topicTagVi || meta.topicTag : meta.topicTag}
                   </span>
                   <h3 className="font-serif text-lg font-bold text-on-surface">
                     {uiLocale === 'vi' ? meta.titleVi : meta.titleEn}
@@ -902,7 +938,9 @@ export function InteractiveLessonView() {
                   </div>
                   <div className="p-3 rounded-md bg-surface-container-low border border-on-surface/10 text-xs text-on-surface-variant">
                     <strong className="text-on-surface">{t('Mẹo nhớ:', 'Mnemonic:')}</strong>{' '}
-                    {pack.grammar[0].mnemonic}
+                    {uiLocale === 'vi'
+                      ? pack.grammar[0].mnemonicVi || pack.grammar[0].mnemonic
+                      : pack.grammar[0].mnemonic}
                   </div>
                 </div>
               )}

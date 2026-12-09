@@ -3184,8 +3184,6 @@ const EXTRA_READING_QUESTIONS: Record<number, MinnaReadingQuestion[]> = {
   ],
 };
 
-import { MinnaLessonPack, MinnaReadingPassage, MinnaReadingQuestion } from '@/lib/minna-types';
-
 export function getReadingQuestions(reading: MinnaReadingPassage): MinnaReadingQuestion[] {
   const baseQuestion: MinnaReadingQuestion = {
     id: 'q1',

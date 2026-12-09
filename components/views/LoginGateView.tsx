@@ -211,13 +211,33 @@ export function LoginGateView() {
                 <div className="flex justify-between">
                   <span>{t('Vai trò', 'Role')}</span>
                   <span className="font-mono font-semibold text-on-surface">
-                    {userAccount?.role ?? 'student'}
+                    {uiLocale === 'vi'
+                      ? (userAccount?.role as string) === 'super_admin'
+                        ? 'Quản trị cấp cao'
+                        : userAccount?.role === 'admin'
+                          ? 'Quản trị viên'
+                          : 'Học viên'
+                      : (userAccount?.role as string) === 'super_admin'
+                        ? 'Super Admin'
+                        : userAccount?.role === 'admin'
+                          ? 'Admin'
+                          : 'Student'}
                   </span>
                 </div>
                 <div className="flex justify-between">
                   <span>{t('Trạng thái', 'Status')}</span>
                   <span className="font-mono font-semibold text-secondary">
-                    {userAccount?.status ?? 'pending'}
+                    {uiLocale === 'vi'
+                      ? userAccount?.status === 'active'
+                        ? 'Đang hoạt động'
+                        : userAccount?.status === 'suspended'
+                          ? 'Đã tạm khóa'
+                          : 'Chờ phê duyệt'
+                      : userAccount?.status === 'active'
+                        ? 'Active'
+                        : userAccount?.status === 'suspended'
+                          ? 'Suspended'
+                          : 'Pending'}
                   </span>
                 </div>
               </div>

@@ -266,9 +266,6 @@ export function KanjiStudioView() {
                                 <CheckCircle2 className="w-3.5 h-3.5 text-tertiary shrink-0" />
                               )}
                             </div>
-                            <div className="text-[11px] text-on-surface-variant truncate">
-                              {isVi ? k.meaning : k.meaningVi}
-                            </div>
                             <div className="text-[10px] font-mono text-outline mt-0.5 tabular-nums">
                               {k.strokes} {t('nét', 'strokes')} · {k.jlpt}
                               {k.tier === 'deep' ? ` · ${t('Sâu', 'Deep')}` : ''}
@@ -302,14 +299,15 @@ export function KanjiStudioView() {
                             {activeMinnaKanji.strokes} {t('Nét', 'Strokes')}
                           </span>
                           <span>·</span>
-                          <span>{activeMinnaKanji.radical}</span>
+                          <span>
+                            {isVi
+                              ? activeMinnaKanji.radicalVi || activeMinnaKanji.radical
+                              : activeMinnaKanji.radical}
+                          </span>
                         </div>
                         <h2 className="font-serif text-2xl font-bold text-on-surface mt-1">
                           {isVi ? activeMinnaKanji.meaningVi : activeMinnaKanji.meaning}
                         </h2>
-                        <div className="text-xs text-secondary font-medium mt-0.5">
-                          {isVi ? activeMinnaKanji.meaning : activeMinnaKanji.meaningVi}
-                        </div>
                       </div>
                     </div>
 
@@ -380,11 +378,11 @@ export function KanjiStudioView() {
                             sourceId: `kanji_l${meta.lessonNumber}_${activeMinnaKanji.char}`,
                             front: activeMinnaKanji.char,
                             reading: `${activeMinnaKanji.onyomi} / ${activeMinnaKanji.kunyomi}`,
-                            meaning: isVi
-                              ? `${activeMinnaKanji.meaningVi} · ${activeMinnaKanji.meaning}`
-                              : `${activeMinnaKanji.meaning} · ${activeMinnaKanji.meaningVi}`,
+                            meaning: isVi ? activeMinnaKanji.meaningVi : activeMinnaKanji.meaning,
                             jlpt: activeMinnaKanji.jlpt,
-                            context: activeMinnaKanji.mnemonic,
+                            context: isVi
+                              ? activeMinnaKanji.mnemonicVi || activeMinnaKanji.mnemonic
+                              : activeMinnaKanji.mnemonic,
                             lesson: meta.lessonNumber,
                             kind: 'kanji',
                           });
@@ -419,7 +417,9 @@ export function KanjiStudioView() {
 
                   <div className="p-4 rounded-md bg-surface-container-low border border-outline-variant/15 text-xs text-on-surface-variant leading-relaxed">
                     <strong className="text-on-surface">{t('Mẹo ghi nhớ:', 'Mnemonic:')}</strong>{' '}
-                    {activeMinnaKanji.mnemonic}
+                    {isVi
+                      ? activeMinnaKanji.mnemonicVi || activeMinnaKanji.mnemonic
+                      : activeMinnaKanji.mnemonic}
                   </div>
                 </div>
 
@@ -457,9 +457,7 @@ export function KanjiStudioView() {
                             <span className="text-xs text-outline">{comp.reading}</span>
                           </div>
                           <div className="text-xs text-on-surface-variant">
-                            {isVi
-                              ? `${comp.meaningVi} · ${comp.meaning}`
-                              : `${comp.meaning} · ${comp.meaningVi}`}
+                            {isVi ? comp.meaningVi : comp.meaning}
                           </div>
                         </div>
                         <button
@@ -527,7 +525,9 @@ export function KanjiStudioView() {
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between">
-                      <span className="text-sm font-bold text-on-surface">{k.meaning}</span>
+                      <span className="text-sm font-bold text-on-surface">
+                        {isVi ? k.meaningVi ?? k.meaning : k.meaning}
+                      </span>
                       <span className="text-[11px] font-mono font-bold text-tertiary tabular-nums">
                         {k.recall}%
                       </span>
@@ -536,7 +536,8 @@ export function KanjiStudioView() {
                       On: {k.onyomi.kana} · Kun: {k.kunyomi.kana}
                     </div>
                     <div className="text-[11px] font-mono text-secondary mt-1">
-                      {k.strokes} {t('nét', 'strokes')} · {k.radical} ({k.radicalMeaning})
+                      {k.strokes} {t('nét', 'strokes')} · {k.radical} (
+                      {isVi ? k.radicalMeaningVi ?? k.radicalMeaning : k.radicalMeaning})
                     </div>
                   </div>
                 </button>
@@ -568,7 +569,7 @@ export function KanjiStudioView() {
                         >
                           <div className="font-serif text-2xl font-bold">{k.char}</div>
                           <div className="text-[10px] text-outline truncate mt-0.5">
-                            {k.meaning.split('/')[0]}
+                            {(isVi ? k.meaningVi ?? k.meaning : k.meaning).split('/')[0]}
                           </div>
                         </button>
                       );
@@ -601,7 +602,7 @@ export function KanjiStudioView() {
                     </div>
                   </div>
                   <p className="text-xs text-on-surface-variant leading-relaxed">
-                    {kanji.lineageNote}
+                    {isVi ? kanji.lineageNoteVi ?? kanji.lineageNote : kanji.lineageNote}
                   </p>
                 </div>
 
@@ -639,9 +640,11 @@ export function KanjiStudioView() {
                         sourceId: `kanji_core_${kanji.char}`,
                         front: kanji.char,
                         reading: `${kanji.onyomi.kana} / ${kanji.kunyomi.kana}`,
-                        meaning: kanji.meaning,
+                        meaning: isVi ? kanji.meaningVi ?? kanji.meaning : kanji.meaning,
                         jlpt: kanji.jlpt,
-                        context: kanji.mnemonicHeadline,
+                        context: isVi
+                          ? kanji.mnemonicHeadlineVi ?? kanji.mnemonicHeadline
+                          : kanji.mnemonicHeadline,
                         lesson: 0,
                         kind: 'kanji',
                       })
@@ -671,19 +674,23 @@ export function KanjiStudioView() {
                           <span className="px-2 py-0.5 rounded-xs bg-primary-fixed text-primary font-bold">
                             {kanji.jlpt}
                           </span>
-                          <span>{kanji.grade}</span>
+                          <span>{isVi ? kanji.gradeVi ?? kanji.grade : kanji.grade}</span>
                           <span>·</span>
                           <span className="tabular-nums">
                             {kanji.strokes} {t('Nét', 'Strokes')}
                           </span>
                         </div>
                         <h2 className="font-serif text-2xl sm:text-3xl font-bold text-on-surface mt-1">
-                          {kanji.meaning}
+                          {isVi ? kanji.meaningVi ?? kanji.meaning : kanji.meaning}
                         </h2>
                         <div className="text-xs text-on-surface-variant mt-1">
                           {t(`Bộ #${kanji.radicalNumber}:`, `Radical #${kanji.radicalNumber}:`)}{' '}
                           <span className="font-serif font-bold text-primary">{kanji.radical}</span>{' '}
-                          ({kanji.radicalReading} · {kanji.radicalMeaning})
+                          ({kanji.radicalReading} ·{' '}
+                          {isVi
+                            ? kanji.radicalMeaningVi ?? kanji.radicalMeaning
+                            : kanji.radicalMeaning}
+                          )
                         </div>
                       </div>
                     </div>
@@ -714,10 +721,12 @@ export function KanjiStudioView() {
 
                   <div className="p-4 rounded-md bg-surface-container-low border border-outline-variant/15 space-y-3">
                     <div className="text-sm font-serif font-bold text-primary">
-                      {kanji.mnemonicHeadline}
+                      {isVi
+                        ? kanji.mnemonicHeadlineVi ?? kanji.mnemonicHeadline
+                        : kanji.mnemonicHeadline}
                     </div>
                     <p className="text-xs text-on-surface-variant leading-relaxed">
-                      {kanji.mnemonicBody}
+                      {isVi ? kanji.mnemonicBodyVi ?? kanji.mnemonicBody : kanji.mnemonicBody}
                     </p>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                       {kanji.components.map((comp) => (
@@ -736,12 +745,14 @@ export function KanjiStudioView() {
                           </span>
                           <div>
                             <div className="text-[10px] font-mono text-outline uppercase">
-                              {comp.badge}
+                              {isVi ? comp.badgeVi ?? comp.badge : comp.badge}
                             </div>
                             <div className="text-xs font-semibold text-on-surface">
-                              {comp.reading}
+                              {isVi ? comp.readingVi ?? comp.reading : comp.reading}
                             </div>
-                            <div className="text-[11px] text-outline">{comp.note}</div>
+                            <div className="text-[11px] text-outline">
+                              {isVi ? comp.noteVi ?? comp.note : comp.note}
+                            </div>
                           </div>
                         </div>
                       ))}
@@ -754,12 +765,16 @@ export function KanjiStudioView() {
                         <span className="text-primary font-bold">
                           {t('Âm On (音読み)', 'On-yomi (音読み)')}
                         </span>
-                        <span className="text-outline">{kanji.onyomi.note}</span>
+                        <span className="text-outline">
+                          {isVi ? kanji.onyomi.noteVi ?? kanji.onyomi.note : kanji.onyomi.note}
+                        </span>
                       </div>
                       <div className="font-serif text-2xl font-bold text-on-surface">
                         {kanji.onyomi.kana}
                       </div>
-                      <div className="text-xs text-on-surface-variant">{kanji.onyomi.romaji}</div>
+                      <div className="text-xs text-on-surface-variant">
+                        {isVi ? kanji.onyomi.romajiVi ?? kanji.onyomi.romaji : kanji.onyomi.romaji}
+                      </div>
                       <div className="flex flex-wrap gap-1.5 pt-1">
                         {kanji.onyomi.compounds.map((c) => (
                           <span
@@ -777,12 +792,16 @@ export function KanjiStudioView() {
                         <span className="text-secondary font-bold">
                           {t('Âm Kun (訓読み)', 'Kun-yomi (訓読み)')}
                         </span>
-                        <span className="text-outline">{kanji.kunyomi.note}</span>
+                        <span className="text-outline">
+                          {isVi ? kanji.kunyomi.noteVi ?? kanji.kunyomi.note : kanji.kunyomi.note}
+                        </span>
                       </div>
                       <div className="font-serif text-2xl font-bold text-on-surface">
                         {kanji.kunyomi.kana}
                       </div>
-                      <div className="text-xs text-on-surface-variant">{kanji.kunyomi.romaji}</div>
+                      <div className="text-xs text-on-surface-variant">
+                        {isVi ? kanji.kunyomi.romajiVi ?? kanji.kunyomi.romaji : kanji.kunyomi.romaji}
+                      </div>
                       <div className="flex flex-wrap gap-1.5 pt-1">
                         {kanji.kunyomi.compounds.map((c) => (
                           <span
@@ -822,9 +841,11 @@ export function KanjiStudioView() {
                             </span>
                             <span className="text-xs text-outline">{comp.reading}</span>
                           </div>
-                          <div className="text-xs text-on-surface-variant">{comp.meaning}</div>
+                          <div className="text-xs text-on-surface-variant">
+                            {isVi ? comp.meaningVi ?? comp.meaning : comp.meaning}
+                          </div>
                           <div className="text-[10px] font-mono text-secondary mt-0.5">
-                            {comp.breakdown}
+                            {isVi ? comp.breakdownVi ?? comp.breakdown : comp.breakdown}
                           </div>
                         </div>
                         <button

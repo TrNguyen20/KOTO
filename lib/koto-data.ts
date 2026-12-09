@@ -1,3 +1,17 @@
+import {
+  CHALLENGE_VI_OVERRIDES,
+  GRAMMAR_VI_OVERRIDES,
+  KANJI_VI_OVERRIDES,
+  LEARNING_LEVEL_VI_OVERRIDES,
+  LISTENING_SEGMENT_VI_OVERRIDES,
+  MOCK_TEMPLATE_VI_OVERRIDES,
+  N5_UNITS_VI_OVERRIDES,
+  SENSEI_SCENARIO_VI_OVERRIDES,
+  SPRINT_VI_OVERRIDES,
+  SRS_CARD_VI_OVERRIDES,
+  VOCAB_VI_OVERRIDES,
+} from '@/lib/koto-data-vi';
+
 export type JlptLevel = 'N5' | 'N4' | 'N3' | 'N2' | 'N1';
 
 export type KotoRoute =
@@ -38,20 +52,27 @@ export interface VocabItem {
   pitchDisplay: string;
   stability: number;
   dueLabel: string;
+  dueLabelVi?: string;
   status: 'Mastered' | 'Strong' | 'Learning' | 'Due';
   nuanceTitle: string;
+  nuanceTitleVi?: string;
   nuanceBody: string;
+  nuanceBodyVi?: string;
   kanjiRoots: {
     char: string;
     jlpt: JlptLevel;
     reading: string;
     meaning: string;
+    meaningVi?: string;
     radical: string;
+    radicalVi?: string;
     strokes: number;
   }[];
   collocations: {
     label: string;
+    labelVi?: string;
     lessonRef: string;
+    lessonRefVi?: string;
     jpBefore: string;
     particle: string;
     jpAfter: string;
@@ -70,37 +91,50 @@ export interface VocabItem {
 export interface KanjiItem {
   char: string;
   meaning: string;
+  meaningVi?: string;
   jlpt: JlptLevel;
   grade: string;
+  gradeVi?: string;
   strokes: number;
   radical: string;
   radicalReading: string;
   radicalMeaning: string;
+  radicalMeaningVi?: string;
   radicalNumber: number;
   recall: number;
   status: 'Mastered' | 'In Review' | 'Consolidating' | 'Learning';
   oracleChar: string;
   sealChar: string;
   lineageNote: string;
+  lineageNoteVi?: string;
   mnemonicHeadline: string;
+  mnemonicHeadlineVi?: string;
   mnemonicBody: string;
+  mnemonicBodyVi?: string;
   components: {
     glyph: string;
     badge: string;
+    badgeVi?: string;
     reading: string;
+    readingVi?: string;
     note: string;
+    noteVi?: string;
     accent: 'primary' | 'secondary';
   }[];
   onyomi: {
     kana: string;
     romaji: string;
+    romajiVi?: string;
     note: string;
+    noteVi?: string;
     compounds: string[];
   };
   kunyomi: {
     kana: string;
     romaji: string;
+    romajiVi?: string;
     note: string;
+    noteVi?: string;
     compounds: string[];
   };
   compounds: {
@@ -108,17 +142,22 @@ export interface KanjiItem {
     reading: string;
     romaji: string;
     meaning: string;
+    meaningVi?: string;
     jlpt: JlptLevel;
     breakdown: string;
+    breakdownVi?: string;
     status: string;
+    statusVi?: string;
   }[];
   strokeSteps: {
     step: number;
     symbol: string;
     preview: string;
     label: string;
+    labelVi?: string;
   }[];
   balanceCritique: string;
+  balanceCritiqueVi?: string;
   stabilityDays: number;
   nextEvalDays: number;
   consecutiveCorrect: number;
@@ -130,55 +169,76 @@ export interface GrammarPattern {
   shortLabel: string;
   jlpt: JlptLevel;
   category: string;
+  categoryVi?: string;
   retention: number;
   thesis: string;
+  thesisVi?: string;
   ruleAlpha: {
     tag: string;
+    tagVi?: string;
     jpLabel: string;
     lhs: string;
+    lhsVi?: string;
     particle: string;
     rhs: string;
+    rhsVi?: string;
     examples: string;
+    examplesVi?: string;
   };
   ruleBeta: {
     tag: string;
+    tagVi?: string;
     jpLabel: string;
     lhs: string;
+    lhsVi?: string;
     particle: string;
     rhs: string;
+    rhsVi?: string;
     examples: string;
+    examplesVi?: string;
   };
   cognitiveDeepDive: {
     primaryTerm: string;
     primaryDesc: string;
+    primaryDescVi?: string;
     secondaryTerm: string;
     secondaryDesc: string;
+    secondaryDescVi?: string;
     mnemonic: string;
+    mnemonicVi?: string;
   };
   audioExamples: {
     id: string;
     badge: string;
+    badgeVi?: string;
     context: string;
+    contextVi?: string;
     accent: 'primary' | 'secondary';
     segments: RubySegment[];
     highlightParticle: string;
     romaji: string;
     en: string;
+    vi?: string;
     plainText: string;
   }[];
   trap: {
     wrongSentence: string;
     wrongExplanation: string;
+    wrongExplanationVi?: string;
     rightLine1: string;
     rightLine2: string;
     rightExplanation: string;
+    rightExplanationVi?: string;
   };
   etymologyNote: string;
+  etymologyNoteVi?: string;
   comparisonMatrix: {
     pattern: string;
     role: string;
+    roleVi?: string;
     verbs: string;
     focus: string;
+    focusVi?: string;
     accent: 'primary' | 'secondary' | 'neutral';
   }[];
   quizQuestions: {
@@ -186,9 +246,11 @@ export interface GrammarPattern {
     promptBefore: string;
     promptAfter: string;
     en: string;
+    vi?: string;
     correctKey: string;
-    options: { key: string; label: string; sub: string }[];
+    options: { key: string; label: string; sub: string; subVi?: string }[];
     explanation: string;
+    explanationVi?: string;
   }[];
 }
 
@@ -197,6 +259,7 @@ export interface LessonTile {
   word: string;
   kana: string;
   role: string;
+  roleVi?: string;
   accent?: 'primary' | 'secondary' | 'neutral';
 }
 
@@ -204,16 +267,22 @@ export interface LessonChallenge {
   id: string;
   code: string;
   category: string;
+  categoryVi?: string;
   venue: string;
+  venueVi?: string;
   promptTitle: string;
+  promptTitleVi?: string;
   promptDesc: string;
+  promptDescVi?: string;
   slots: {
     role: string;
+    roleVi?: string;
     expectedWord: string;
     accent?: 'primary' | 'secondary' | 'neutral';
   }[];
   tiles: LessonTile[];
   literalTranslation: string;
+  literalTranslationVi?: string;
   fullJapanese: string;
   pitchMoras: string[];
   tier?: 'core' | 'deep';
@@ -223,30 +292,38 @@ export interface MockQuestionDetail {
   num: number;
   status: 'correct' | 'error' | 'flagged';
   section: string;
+  sectionVi?: string;
   timeSpent: number;
   sentenceBefore: string;
   sentenceAfter: string;
   english: string;
+  vi?: string;
   userChoice: string;
   correctChoice: string;
   options: {
     code: 'A' | 'B' | 'C' | 'D';
     label: string;
     note: string;
+    noteVi?: string;
   }[];
   senseiNote: string;
+  senseiNoteVi?: string;
 }
 
 export interface SenseiScenario {
   id: string;
   title: string;
+  titleVi?: string;
   japaneseTitle: string;
   kanjiBadge: string;
   persona: string;
+  personaVi?: string;
   setting: string;
+  settingVi?: string;
   ambientLabel: string;
+  ambientLabelVi?: string;
   image: string;
-  goals: { id: string; jp: string; en: string; done: boolean }[];
+  goals: { id: string; jp: string; en: string; vi?: string; done: boolean }[];
   initialTurns: {
     id: string;
     role: 'sensei' | 'user';
@@ -256,16 +333,21 @@ export interface SenseiScenario {
     segments: RubySegment[];
     romaji: string;
     english: string;
+    vi?: string;
     hint?: string;
+    hintVi?: string;
     cultureMemo?: string;
+    cultureMemoVi?: string;
     naturalnessScore?: number;
     pitchNote?: string;
+    pitchNoteVi?: string;
     verifiedTag?: string;
+    verifiedTagVi?: string;
   }[];
-  suggestedReplies: { jp: string; en: string }[];
+  suggestedReplies: { jp: string; en: string; vi?: string }[];
 }
 
-export const VOCAB_ITEMS: VocabItem[] = [
+const RAW_VOCAB_ITEMS: VocabItem[] = [
   {
     id: 'kissaten',
     word: '喫茶店',
@@ -662,7 +744,7 @@ export const VOCAB_ITEMS: VocabItem[] = [
   },
 ];
 
-export const KANJI_ITEMS: KanjiItem[] = [
+const RAW_KANJI_ITEMS: KanjiItem[] = [
   {
     char: '時',
     meaning: 'Time / Hour',
@@ -999,7 +1081,7 @@ export const KANJI_ITEMS: KanjiItem[] = [
   },
 ];
 
-export const GRAMMAR_PATTERNS: GrammarPattern[] = [
+const RAW_GRAMMAR_PATTERNS: GrammarPattern[] = [
   {
     id: 'ni-vs-de',
     title: '〜に versus 〜で',
@@ -1418,16 +1500,16 @@ export const GRAMMAR_PATTERNS: GrammarPattern[] = [
 ];
 
 export const LESSON_STAGES = [
-  { num: '01', label: 'ORIENT', status: 'done' as const },
-  { num: '02', label: 'INPUT', status: 'done' as const },
-  { num: '03', label: 'SYNTAX', status: 'done' as const },
-  { num: '04', label: 'PRACTICE', status: 'active' as const },
-  { num: '05', label: 'APPLICATION', status: 'locked' as const },
-  { num: '06', label: 'DIAGNOSIS', status: 'locked' as const },
-  { num: '07', label: 'RETENTION', status: 'locked' as const },
+  { num: '01', label: 'ORIENT', labelVi: 'ĐỊNH HƯỚNG', status: 'done' as const },
+  { num: '02', label: 'INPUT', labelVi: 'NẠP LIỆU', status: 'done' as const },
+  { num: '03', label: 'SYNTAX', labelVi: 'CÚ PHÁP', status: 'done' as const },
+  { num: '04', label: 'PRACTICE', labelVi: 'THỰC HÀNH', status: 'active' as const },
+  { num: '05', label: 'APPLICATION', labelVi: 'VẬN DỤNG', status: 'locked' as const },
+  { num: '06', label: 'DIAGNOSIS', labelVi: 'CHẨN ĐOÁN', status: 'locked' as const },
+  { num: '07', label: 'RETENTION', labelVi: 'GHI NHỚ', status: 'locked' as const },
 ];
 
-export const LESSON_CHALLENGES: LessonChallenge[] = [
+const RAW_LESSON_CHALLENGES: LessonChallenge[] = [
   {
     id: 'ch-1',
     code: 'Prompt 4.2 · Production',
@@ -1494,7 +1576,7 @@ export const LESSON_CHALLENGES: LessonChallenge[] = [
   },
 ];
 
-export const LEARNING_LEVELS = [
+const RAW_LEARNING_LEVELS = [
   {
     id: 'N5' as JlptLevel,
     kanjiNum: '五',
@@ -1582,7 +1664,7 @@ export const LEARNING_LEVELS = [
   },
 ];
 
-export const N5_UNITS = [
+const RAW_N5_UNITS = [
   {
     unitNum: 'Unit 01',
     titleJp: 'はじめまして',
@@ -1654,7 +1736,7 @@ export const N5_UNITS = [
   },
 ];
 
-export const SENSEI_SCENARIOS: SenseiScenario[] = [
+const RAW_SENSEI_SCENARIOS: SenseiScenario[] = [
   {
     id: 'kissaten',
     title: 'Retro Kissaten Rengetsu',
@@ -1819,7 +1901,7 @@ export const SENSEI_SCENARIOS: SenseiScenario[] = [
   },
 ];
 
-export const LISTENING_SEGMENTS = [
+const RAW_LISTENING_SEGMENTS = [
   {
     id: 'seg-1',
     timeRange: '00:00 - 00:18',
@@ -1876,7 +1958,7 @@ export const LISTENING_SEGMENTS = [
   },
 ];
 
-export const MOCK_EXAM_QUESTIONS: MockQuestionDetail[] = Array.from({ length: 35 }, (_, idx) => {
+const RAW_MOCK_EXAM_QUESTIONS: MockQuestionDetail[] = Array.from({ length: 35 }, (_, idx) => {
   const num = idx + 1;
   const errors = new Set([4, 12, 18, 24]);
   const flagged = new Set([7, 17, 31]);
@@ -1994,7 +2076,7 @@ export const MOCK_EXAM_QUESTIONS: MockQuestionDetail[] = Array.from({ length: 35
   };
 });
 
-export const SPRINT_QUESTIONS = [
+const RAW_SPRINT_QUESTIONS = [
   {
     id: 'sp1',
     prompt: '昨日、友だちと喫茶店［　］コーヒーを飲みました。',
@@ -2037,7 +2119,7 @@ export const SPRINT_QUESTIONS = [
   },
 ];
 
-export const SRS_REVIEW_CARDS = [
+const RAW_SRS_REVIEW_CARDS = [
   { id: 'srs1', front: '喫茶店', reading: 'きっさてん', meaning: 'Traditional Japanese retro cafe', jlpt: 'N5' as JlptLevel, context: '静かな喫茶店で本を読む。' },
   { id: 'srs2', front: '新宿駅で乗り換える', reading: 'しんじゅくえきでのりかえる', meaning: 'To transfer trains at Shinjuku Station', jlpt: 'N5' as JlptLevel, context: '毎朝、新宿駅で山手線に乗り換えます。' },
   { id: 'srs3', front: '時', reading: 'じ / とき', meaning: 'Time / Hour (10 strokes, radical 日)', jlpt: 'N5' as JlptLevel, context: '今、何時ですか。' },
@@ -2045,3 +2127,261 @@ export const SRS_REVIEW_CARDS = [
   { id: 'srs5', front: '一人 / 二人', reading: 'ひとり / ふたり', meaning: 'One person / Two people (Irregular counter)', jlpt: 'N5' as JlptLevel, context: '一人でお願いします。' },
   { id: 'srs6', front: '電車を降りる', reading: 'でんしゃをおりる', meaning: 'To get off the train (uses を)', jlpt: 'N5' as JlptLevel, context: '次の駅で電車を降ります。' },
 ];
+
+export const VOCAB_ITEMS: VocabItem[] = RAW_VOCAB_ITEMS.map((item) => {
+  const ov = VOCAB_VI_OVERRIDES[item.id];
+  if (!ov) return item;
+  return {
+    ...item,
+    dueLabelVi: ov.dueLabelVi,
+    nuanceTitleVi: ov.nuanceTitleVi,
+    nuanceBodyVi: ov.nuanceBodyVi,
+    kanjiRoots: item.kanjiRoots.map((r, i) => ({
+      ...r,
+      meaningVi: ov.kanjiRoots[i]?.meaningVi ?? r.meaning,
+      radicalVi: ov.kanjiRoots[i]?.radicalVi ?? r.radical,
+    })),
+    collocations: item.collocations.map((c, i) => ({
+      ...c,
+      labelVi: ov.collocations[i]?.labelVi ?? c.label,
+      lessonRefVi: ov.collocations[i]?.lessonRefVi ?? c.lessonRef,
+    })),
+  };
+});
+
+export const KANJI_ITEMS: KanjiItem[] = RAW_KANJI_ITEMS.map((item) => {
+  const ov = KANJI_VI_OVERRIDES[item.char];
+  if (!ov) return item;
+  return {
+    ...item,
+    meaningVi: ov.meaningVi,
+    gradeVi: ov.gradeVi,
+    radicalMeaningVi: ov.radicalMeaningVi,
+    lineageNoteVi: ov.lineageNoteVi,
+    mnemonicHeadlineVi: ov.mnemonicHeadlineVi,
+    mnemonicBodyVi: ov.mnemonicBodyVi,
+    components: item.components.map((c, i) => ({
+      ...c,
+      badgeVi: ov.components[i]?.badgeVi ?? c.badge,
+      readingVi: ov.components[i]?.readingVi ?? c.reading,
+      noteVi: ov.components[i]?.noteVi ?? c.note,
+    })),
+    onyomi: {
+      ...item.onyomi,
+      romajiVi: ov.onyomi.romajiVi,
+      noteVi: ov.onyomi.noteVi,
+    },
+    kunyomi: {
+      ...item.kunyomi,
+      romajiVi: ov.kunyomi.romajiVi,
+      noteVi: ov.kunyomi.noteVi,
+    },
+    compounds: item.compounds.map((c, i) => ({
+      ...c,
+      meaningVi: ov.compounds[i]?.meaningVi ?? c.meaning,
+      breakdownVi: ov.compounds[i]?.breakdownVi ?? c.breakdown,
+      statusVi: ov.compounds[i]?.statusVi ?? c.status,
+    })),
+    strokeSteps: item.strokeSteps.map((s, i) => ({
+      ...s,
+      labelVi: ov.strokeStepsVi[i] ?? s.label,
+    })),
+    balanceCritiqueVi: ov.balanceCritiqueVi,
+  };
+});
+
+export const GRAMMAR_PATTERNS: GrammarPattern[] = RAW_GRAMMAR_PATTERNS.map((g) => {
+  const ov = GRAMMAR_VI_OVERRIDES[g.id];
+  if (!ov) return g;
+  return {
+    ...g,
+    categoryVi: ov.categoryVi,
+    thesisVi: ov.thesisVi,
+    ruleAlpha: { ...g.ruleAlpha, ...ov.ruleAlpha },
+    ruleBeta: { ...g.ruleBeta, ...ov.ruleBeta },
+    cognitiveDeepDive: { ...g.cognitiveDeepDive, ...ov.cognitiveDeepDive },
+    audioExamples: g.audioExamples.map((ex, i) => ({
+      ...ex,
+      badgeVi: ov.audioExamples[i]?.badgeVi ?? ex.badge,
+      contextVi: ov.audioExamples[i]?.contextVi ?? ex.context,
+      vi: ov.audioExamples[i]?.vi ?? ex.en,
+    })),
+    trap: { ...g.trap, ...ov.trap },
+    etymologyNoteVi: ov.etymologyNoteVi,
+    comparisonMatrix: g.comparisonMatrix.map((row, i) => ({
+      ...row,
+      roleVi: ov.comparisonMatrix[i]?.roleVi ?? row.role,
+      focusVi: ov.comparisonMatrix[i]?.focusVi ?? row.focus,
+    })),
+    quizQuestions: g.quizQuestions.map((q, i) => {
+      const qOv = ov.quizQuestions[i];
+      if (!qOv) return q;
+      return {
+        ...q,
+        vi: qOv.vi,
+        explanationVi: qOv.explanationVi,
+        options: q.options.map((o, oi) => ({
+          ...o,
+          subVi: qOv.optionsSubVi[oi] ?? o.sub,
+        })),
+      };
+    }),
+  };
+});
+
+export const LESSON_CHALLENGES: LessonChallenge[] = RAW_LESSON_CHALLENGES.map((ch) => {
+  const ov = CHALLENGE_VI_OVERRIDES[ch.id];
+  if (!ov) return ch;
+  return {
+    ...ch,
+    categoryVi: ov.categoryVi,
+    venueVi: ov.venueVi,
+    promptTitleVi: ov.promptTitleVi,
+    promptDescVi: ov.promptDescVi,
+    slots: ch.slots.map((s, i) => ({ ...s, roleVi: ov.slotsRoleVi[i] ?? s.role })),
+    tiles: ch.tiles.map((t, i) => ({ ...t, roleVi: ov.tilesRoleVi[i] ?? t.role })),
+    literalTranslationVi: ov.literalTranslationVi,
+  };
+});
+
+export const LEARNING_LEVELS = RAW_LEARNING_LEVELS.map((lv) => {
+  const ov = LEARNING_LEVEL_VI_OVERRIDES[lv.id];
+  return {
+    ...lv,
+    titleVi: ov?.titleVi ?? lv.title,
+    remainingVi: ov?.remainingVi ?? lv.remaining,
+    descriptionVi: ov?.descriptionVi ?? lv.description,
+  };
+});
+
+export const N5_UNITS = RAW_N5_UNITS.map((unit) => {
+  const ov = N5_UNITS_VI_OVERRIDES[unit.unitNum];
+  return {
+    ...unit,
+    titleVi: ov?.titleVi ?? unit.titleEn,
+    progressTextVi: ov?.progressTextVi ?? unit.progressText,
+    archivedTextVi: ov?.archivedTextVi ?? unit.archivedText,
+    categoryVi: ov?.categoryVi ?? unit.category,
+    descriptionVi: ov?.descriptionVi ?? unit.description,
+    lessons: unit.lessons.map((l, i) => {
+      const lOv = ov?.lessons[i];
+      return {
+        ...l,
+        titleVi: lOv?.titleVi ?? l.title,
+        descVi: lOv?.descVi ?? l.desc,
+        tagVi: lOv?.tagVi ?? l.tag,
+        categoryVi: lOv?.categoryVi ?? l.category,
+        metaVi: lOv?.metaVi ?? ('meta' in l ? l.meta : undefined),
+      };
+    }),
+  };
+});
+
+export const SENSEI_SCENARIOS: SenseiScenario[] = RAW_SENSEI_SCENARIOS.map((sc) => {
+  const ov = SENSEI_SCENARIO_VI_OVERRIDES[sc.id];
+  if (!ov) return sc;
+  return {
+    ...sc,
+    titleVi: ov.titleVi,
+    personaVi: ov.personaVi,
+    settingVi: ov.settingVi,
+    ambientLabelVi: ov.ambientLabelVi,
+    goals: sc.goals.map((g, i) => ({ ...g, vi: ov.goalsVi[i] ?? g.en })),
+    initialTurns: sc.initialTurns.map((t, i) => {
+      const tOv = ov.turns[i];
+      return {
+        ...t,
+        vi: tOv?.vi ?? t.english,
+        hintVi: tOv?.hintVi ?? t.hint,
+        cultureMemoVi: tOv?.cultureMemoVi ?? t.cultureMemo,
+        pitchNoteVi: tOv?.pitchNoteVi ?? t.pitchNote,
+        verifiedTagVi: tOv?.verifiedTagVi ?? t.verifiedTag,
+      };
+    }),
+    suggestedReplies: sc.suggestedReplies.map((r, i) => ({
+      ...r,
+      vi: ov.suggestedRepliesVi[i] ?? r.en,
+    })),
+  };
+});
+
+export const LISTENING_SEGMENTS = RAW_LISTENING_SEGMENTS.map((seg) => {
+  const ov = LISTENING_SEGMENT_VI_OVERRIDES[seg.id];
+  return {
+    ...seg,
+    vi: ov?.vi ?? seg.en,
+    tokens: seg.tokens.map((tok, i) => ({
+      ...tok,
+      glossVi: ov?.tokensGlossVi[i] ?? tok.gloss,
+    })),
+  };
+});
+
+export const MOCK_EXAM_QUESTIONS: MockQuestionDetail[] = RAW_MOCK_EXAM_QUESTIONS.map((q) => {
+  if (q.num === 18) {
+    const ov = MOCK_TEMPLATE_VI_OVERRIDES.q18;
+    return {
+      ...q,
+      sectionVi: ov.sectionVi,
+      vi: ov.vi,
+      senseiNoteVi: ov.senseiNoteVi,
+      options: q.options.map((o, i) => ({ ...o, noteVi: ov.optionsNoteVi[i] ?? o.note })),
+    };
+  }
+  if (q.num === 24) {
+    const ov = MOCK_TEMPLATE_VI_OVERRIDES.q24;
+    return {
+      ...q,
+      sectionVi: ov.sectionVi,
+      vi: ov.vi,
+      senseiNoteVi: ov.senseiNoteVi,
+      options: q.options.map((o, i) => ({ ...o, noteVi: ov.optionsNoteVi[i] ?? o.note })),
+    };
+  }
+  if (q.num === 4 || q.num === 12) {
+    const ov = MOCK_TEMPLATE_VI_OVERRIDES.q4_12;
+    return {
+      ...q,
+      sectionVi: ov.sectionVi,
+      vi: ov.vi,
+      senseiNoteVi: ov.senseiNoteVi,
+      options: q.options.map((o, i) => ({ ...o, noteVi: ov.optionsNoteVi[i] ?? o.note })),
+    };
+  }
+  const ov = MOCK_TEMPLATE_VI_OVERRIDES.default;
+  const sectionVi =
+    q.num <= 12
+      ? ov.sectionMapVi.vocab
+      : q.num <= 28
+        ? ov.sectionMapVi.grammar
+        : ov.sectionMapVi.reading;
+  return {
+    ...q,
+    sectionVi,
+    vi: ov.vi,
+    senseiNoteVi: ov.senseiNoteVi,
+    options: q.options.map((o, i) => ({ ...o, noteVi: ov.optionsNoteVi[i] ?? o.note })),
+  };
+});
+
+export const SPRINT_QUESTIONS = RAW_SPRINT_QUESTIONS.map((q) => {
+  const ov = SPRINT_VI_OVERRIDES[q.id];
+  return {
+    ...q,
+    vi: ov?.vi ?? q.en,
+    explanationVi: ov?.explanationVi ?? q.explanation,
+  };
+});
+
+export const SRS_REVIEW_CARDS: {
+  id: string;
+  front: string;
+  reading: string;
+  meaning: string;
+  meaningVi?: string;
+  jlpt: JlptLevel;
+  context: string;
+}[] = RAW_SRS_REVIEW_CARDS.map((card) => ({
+  ...card,
+  meaningVi: SRS_CARD_VI_OVERRIDES[card.id] ?? card.meaning,
+}));

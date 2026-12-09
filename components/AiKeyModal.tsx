@@ -130,7 +130,7 @@ function AiKeyModalContent() {
                   Key: {geminiKeyMasked} ·{' '}
                   {activeTtsEngine === 'gemini-tts'
                     ? t('Âm thanh: Gemini TTS', 'Audio: Gemini TTS')
-                    : t('Âm thanh: Web Speech (Offline)', 'Audio: Web Speech (Offline)')}
+                    : t('Âm thanh: Web Speech (Ngoại tuyến)', 'Audio: Web Speech (Offline)')}
                 </div>
               </div>
               <button

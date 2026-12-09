@@ -22,6 +22,7 @@ import { LessonSwitcherBar } from '@/components/LessonSwitcherBar';
 import { buildVocabPitchNodes } from '@/lib/pitch-accent';
 import { PitchContourSvg } from '@/components/PitchContourSvg';
 import { GuidedNextStepBar } from '@/components/GuidedNextStepBar';
+import { localizePitchType, localizePos, localizeRegister } from '@/lib/koto-i18n';
 
 type VocabScope = 'minna' | 'core';
 type VocabMode = 'inspector' | 'srs' | 'audio' | 'graph';
@@ -427,7 +428,7 @@ export function VocabularyLabView() {
                               {v.word}
                             </span>
                             <span className="text-[10px] font-mono text-outline whitespace-nowrap">
-                              {v.pos}
+                              {localizePos(v.pos, uiLocale)}
                               {v.tier === 'deep' ? ` · ${t('Sâu', 'Deep')}` : ''}
                             </span>
                           </div>
@@ -455,7 +456,7 @@ export function VocabularyLabView() {
                             {meta.jlpt} · L{String(meta.lessonNumber).padStart(2, '0')}
                           </span>
                           <span aria-hidden="true">·</span>
-                          <span>{activeMinnaWord.pos}</span>
+                          <span>{localizePos(activeMinnaWord.pos, uiLocale)}</span>
                           {activeMinnaWord.tier === 'deep' && (
                             <>
                               <span aria-hidden="true">·</span>
@@ -468,7 +469,10 @@ export function VocabularyLabView() {
                             <>
                               <span aria-hidden="true">·</span>
                               <span className="text-tertiary font-semibold">
-                                {activeMinnaWord.register}
+                                {isVi
+                                  ? activeMinnaWord.registerVi ||
+                                    localizeRegister(activeMinnaWord.register, uiLocale)
+                                  : activeMinnaWord.register}
                               </span>
                             </>
                           )}
@@ -553,7 +557,7 @@ export function VocabularyLabView() {
                             {activeMinnaWord.pitchMarker}
                           </span>
                           <span className="font-semibold text-on-surface">
-                            {activeMinnaWord.pitchType}
+                            {localizePitchType(activeMinnaWord.pitchType, uiLocale)}
                           </span>
                         </div>
                         <button
@@ -564,8 +568,8 @@ export function VocabularyLabView() {
                               front: activeMinnaWord.word,
                               reading: activeMinnaWord.reading,
                               meaning: isVi
-                                ? `${activeMinnaWord.meaningVi} · ${activeMinnaWord.meaningEn}`
-                                : `${activeMinnaWord.meaningEn} · ${activeMinnaWord.meaningVi}`,
+                                ? activeMinnaWord.meaningVi
+                                : activeMinnaWord.meaningEn,
                               jlpt: meta.jlpt,
                               context: activeMinnaWord.example.romaji,
                               lesson: meta.lessonNumber,
@@ -601,47 +605,14 @@ export function VocabularyLabView() {
                       />
                     </div>
 
-                    {/* VI & EN Definitions */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      {isVi ? (
-                        <>
-                          <div className="p-4 rounded-md bg-surface-container-low/70 border border-outline-variant/15">
-                            <div className="text-[10px] font-mono uppercase tracking-widest text-outline mb-1">
-                              Nghĩa tiếng Việt
-                            </div>
-                            <p className="text-sm font-medium text-on-surface leading-relaxed">
-                              {activeMinnaWord.meaningVi}
-                            </p>
-                          </div>
-                          <div className="p-4 rounded-md bg-surface-container-low/70 border border-outline-variant/15">
-                            <div className="text-[10px] font-mono uppercase tracking-widest text-outline mb-1">
-                              Nghĩa tiếng Anh (English)
-                            </div>
-                            <p className="text-sm text-on-surface-variant leading-relaxed">
-                              {activeMinnaWord.meaningEn}
-                            </p>
-                          </div>
-                        </>
-                      ) : (
-                        <>
-                          <div className="p-4 rounded-md bg-surface-container-low/70 border border-outline-variant/15">
-                            <div className="text-[10px] font-mono uppercase tracking-widest text-outline mb-1">
-                              English Definition
-                            </div>
-                            <p className="text-sm text-on-surface leading-relaxed">
-                              {activeMinnaWord.meaningEn}
-                            </p>
-                          </div>
-                          <div className="p-4 rounded-md bg-surface-container-low/70 border border-outline-variant/15">
-                            <div className="text-[10px] font-mono uppercase tracking-widest text-outline mb-1">
-                              Vietnamese Gloss (Tiếng Việt)
-                            </div>
-                            <p className="text-sm text-on-surface leading-relaxed">
-                              {activeMinnaWord.meaningVi}
-                            </p>
-                          </div>
-                        </>
-                      )}
+                    {/* Single-Locale Definition */}
+                    <div className="p-4 rounded-md bg-surface-container-low/70 border border-outline-variant/15">
+                      <div className="text-[10px] font-mono uppercase tracking-widest text-outline mb-1">
+                        {isVi ? 'Nghĩa tiếng Việt' : 'English Definition'}
+                      </div>
+                      <p className="text-sm font-medium text-on-surface leading-relaxed">
+                        {isVi ? activeMinnaWord.meaningVi : activeMinnaWord.meaningEn}
+                      </p>
                     </div>
 
                     {activeMinnaWord.nuanceNote && (
@@ -649,7 +620,9 @@ export function VocabularyLabView() {
                         <span className="font-mono uppercase tracking-wider text-[10px] font-bold text-tertiary block mb-1">
                           {t('Sắc thái & Ngữ cảnh sử dụng', 'Nuance & Register Note')}
                         </span>
-                        {activeMinnaWord.nuanceNote}
+                        {isVi
+                          ? activeMinnaWord.nuanceNoteVi || activeMinnaWord.nuanceNote
+                          : activeMinnaWord.nuanceNote}
                       </div>
                     )}
 
@@ -687,9 +660,7 @@ export function VocabularyLabView() {
                         {activeMinnaWord.example.romaji}
                       </div>
                       <div className="text-xs text-on-surface-variant">
-                        {isVi
-                          ? `${activeMinnaWord.example.vi} · ${activeMinnaWord.example.en}`
-                          : `${activeMinnaWord.example.en} · ${activeMinnaWord.example.vi}`}
+                        {isVi ? activeMinnaWord.example.vi : activeMinnaWord.example.en}
                       </div>
                     </div>
                   </div>
@@ -838,7 +809,7 @@ export function VocabularyLabView() {
                               : 'bg-secondary-fixed text-secondary'
                         }`}
                       >
-                        {item.dueLabel}
+                        {isVi ? item.dueLabelVi ?? item.dueLabel : item.dueLabel}
                       </span>
                     </div>
                     <div className="font-serif text-2xl font-bold text-on-surface">{item.word}</div>
@@ -916,10 +887,13 @@ export function VocabularyLabView() {
                       </span>
                       <ArrowUpRight className="w-4 h-4 text-outline group-hover:text-primary" />
                     </div>
-                    <div className="text-sm font-semibold text-on-surface">{root.meaning}</div>
+                    <div className="text-sm font-semibold text-on-surface">
+                      {isVi ? root.meaningVi ?? root.meaning : root.meaning}
+                    </div>
                     <div className="text-xs text-outline mt-1">{root.reading}</div>
                     <div className="text-[11px] font-mono text-secondary mt-2">
-                      {root.radical} · {root.strokes} {t('nét', 'strokes')} · {root.jlpt}
+                      {isVi ? root.radicalVi ?? root.radical : root.radical} · {root.strokes}{' '}
+                      {t('nét', 'strokes')} · {root.jlpt}
                     </div>
                   </button>
                 ))}
@@ -963,7 +937,7 @@ export function VocabularyLabView() {
                                   : 'bg-secondary-fixed text-secondary'
                             }`}
                           >
-                            {item.dueLabel}
+                            {isVi ? item.dueLabelVi ?? item.dueLabel : item.dueLabel}
                           </span>
                         </div>
                         <div className="text-xs text-outline mt-0.5">
@@ -986,7 +960,7 @@ export function VocabularyLabView() {
                         <span className="px-2 py-0.5 rounded-xs bg-secondary-fixed text-secondary font-bold">
                           {activeItem.jlpt}
                         </span>
-                        <span>{activeItem.pos}</span>
+                        <span>{localizePos(activeItem.pos, uiLocale)}</span>
                         <span>·</span>
                         <span>
                           {isVi
@@ -1041,7 +1015,9 @@ export function VocabularyLabView() {
                         <span className="font-mono font-bold px-2 py-0.5 rounded-xs bg-surface-container-lowest border border-on-surface/10 text-primary">
                           {activeItem.pitchMarker}
                         </span>
-                        <span className="font-semibold text-on-surface">{activeItem.pitchType}</span>
+                        <span className="font-semibold text-on-surface">
+                          {localizePitchType(activeItem.pitchType, uiLocale)}
+                        </span>
                         <span className="font-serif text-base text-primary font-bold">
                           {activeItem.pitchDisplay}
                         </span>
@@ -1083,55 +1059,24 @@ export function VocabularyLabView() {
                     />
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    {isVi ? (
-                      <>
-                        <div className="p-4 rounded-md bg-surface-container-low/70 border border-outline-variant/15">
-                          <div className="text-[10px] font-mono uppercase tracking-widest text-outline mb-1">
-                            Nghĩa tiếng Việt
-                          </div>
-                          <p className="text-sm font-medium text-on-surface leading-relaxed">
-                            {activeItem.meaningVi}
-                          </p>
-                        </div>
-                        <div className="p-4 rounded-md bg-surface-container-low/70 border border-outline-variant/15">
-                          <div className="text-[10px] font-mono uppercase tracking-widest text-outline mb-1">
-                            Nghĩa tiếng Anh (English)
-                          </div>
-                          <p className="text-sm text-on-surface-variant leading-relaxed">
-                            {activeItem.meaningEn}
-                          </p>
-                        </div>
-                      </>
-                    ) : (
-                      <>
-                        <div className="p-4 rounded-md bg-surface-container-low/70 border border-outline-variant/15">
-                          <div className="text-[10px] font-mono uppercase tracking-widest text-outline mb-1">
-                            English Definition
-                          </div>
-                          <p className="text-sm text-on-surface leading-relaxed">
-                            {activeItem.meaningEn}
-                          </p>
-                        </div>
-                        <div className="p-4 rounded-md bg-surface-container-low/70 border border-outline-variant/15">
-                          <div className="text-[10px] font-mono uppercase tracking-widest text-outline mb-1">
-                            Vietnamese Gloss (Tiếng Việt)
-                          </div>
-                          <p className="text-sm text-on-surface leading-relaxed">
-                            {activeItem.meaningVi}
-                          </p>
-                        </div>
-                      </>
-                    )}
+                  <div className="p-4 rounded-md bg-surface-container-low/70 border border-outline-variant/15">
+                    <div className="text-[10px] font-mono uppercase tracking-widest text-outline mb-1">
+                      {isVi ? 'Nghĩa tiếng Việt' : 'English Definition'}
+                    </div>
+                    <p className="text-sm font-medium text-on-surface leading-relaxed">
+                      {isVi ? activeItem.meaningVi : activeItem.meaningEn}
+                    </p>
                   </div>
 
                   <div className="p-4 rounded-md bg-secondary-fixed/25 border border-secondary/20 space-y-1">
                     <div className="flex items-center gap-1.5 text-xs font-bold text-secondary">
                       <Sparkles className="w-3.5 h-3.5" />
-                      <span>{activeItem.nuanceTitle}</span>
+                      <span>
+                        {isVi ? activeItem.nuanceTitleVi ?? activeItem.nuanceTitle : activeItem.nuanceTitle}
+                      </span>
                     </div>
                     <p className="text-xs text-on-surface-variant leading-relaxed">
-                      {activeItem.nuanceBody}
+                      {isVi ? activeItem.nuanceBodyVi ?? activeItem.nuanceBody : activeItem.nuanceBody}
                     </p>
                   </div>
                 </div>
@@ -1161,10 +1106,12 @@ export function VocabularyLabView() {
                             {root.jlpt}
                           </span>
                         </div>
-                        <div className="text-xs font-semibold text-on-surface">{root.meaning}</div>
+                        <div className="text-xs font-semibold text-on-surface">
+                          {isVi ? root.meaningVi ?? root.meaning : root.meaning}
+                        </div>
                         <div className="text-[11px] text-outline mt-0.5">{root.reading}</div>
                         <div className="text-[10px] font-mono text-secondary mt-2 flex items-center justify-between">
-                          <span>{root.radical}</span>
+                          <span>{isVi ? root.radicalVi ?? root.radical : root.radical}</span>
                           <ArrowUpRight className="w-3 h-3 opacity-60 group-hover:opacity-100" />
                         </div>
                       </button>
@@ -1183,13 +1130,18 @@ export function VocabularyLabView() {
                         className="p-3.5 rounded-md bg-surface-container-low border border-outline-variant/15 space-y-2"
                       >
                         <div className="flex items-center justify-between text-[10px] font-mono">
-                          <span className="text-outline uppercase">{col.label}</span>
+                          <span className="text-outline uppercase">
+                            {isVi ? col.labelVi ?? col.label : col.label}
+                          </span>
                           <button
                             type="button"
                             onClick={() => openGrammar('ni-vs-de')}
                             className="text-primary font-semibold hover:underline cursor-pointer"
                           >
-                            {t(`Luyện mẫu (${col.lessonRef}) →`, `Drill Pattern (${col.lessonRef}) →`)}
+                            {t(
+                              `Luyện mẫu (${col.lessonRefVi ?? col.lessonRef}) →`,
+                              `Drill Pattern (${col.lessonRef}) →`
+                            )}
                           </button>
                         </div>
                         <div className="font-serif text-base font-bold text-on-surface">
@@ -1197,7 +1149,9 @@ export function VocabularyLabView() {
                           <span className="text-primary mx-0.5">{col.particle}</span>
                           {col.jpAfter}
                         </div>
-                        <p className="text-xs text-on-surface-variant">{col.en}</p>
+                        <p className="text-xs text-on-surface-variant">
+                          {isVi ? col.vi : col.en}
+                        </p>
                       </div>
                     ))}
                   </div>
@@ -1230,7 +1184,9 @@ export function VocabularyLabView() {
                           </button>
                         </div>
                         <div className="text-[11px] font-mono text-outline romaji-sub">{ex.romaji}</div>
-                        <div className="text-xs text-on-surface-variant">{ex.en}</div>
+                        <div className="text-xs text-on-surface-variant">
+                          {isVi ? ex.vi : ex.en}
+                        </div>
                       </div>
                     ))}
                   </div>

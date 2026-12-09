@@ -34,6 +34,8 @@ import {
   countLessonCachedAudioClips,
   prewarmLessonAudio,
 } from '@/lib/audio-cache';
+import { localizePos } from '@/lib/koto-i18n';
+import { stripOptionEnglishGloss } from '@/lib/minna/jlpt-standards';
 
 type ListeningSource = 'minna' | 'flagship';
 type ListeningMode = 'listen' | 'shadowing' | 'dictation' | 'syntax';
@@ -220,7 +222,9 @@ export function ListeningLabView() {
             ? isVi
               ? minnaSegment.vi
               : minnaSegment.en
-            : flagshipSegment.en,
+            : isVi
+              ? flagshipSegment.vi || flagshipSegment.en
+              : flagshipSegment.en,
         lesson: source === 'minna' ? activeLessonNumber : 1,
         jlpt: source === 'minna' ? meta.jlpt : 'N5',
         kind: 'vocab',
@@ -357,7 +361,9 @@ export function ListeningLabView() {
                   </span>
                   <div className="font-serif text-lg font-bold">
                     {source === 'minna' && minnaSegment
-                      ? minnaSegment.title
+                      ? isVi
+                        ? minnaSegment.titleVi || minnaSegment.title
+                        : minnaSegment.title
                       : t('朝の通勤 · Đi làm sáng ở Shinjuku', '朝の通勤 · Shinjuku Morning Commute')}
                   </div>
                 </div>
@@ -517,7 +523,7 @@ export function ListeningLabView() {
                       className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xs bg-surface-container-low text-[11px] font-medium text-on-surface-variant cursor-pointer"
                     >
                       {showEn ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
-                      <span>VI/EN</span>
+                      <span>{t('Bản dịch', 'Translation')}</span>
                     </button>
                   </div>
                 </div>
@@ -645,9 +651,11 @@ export function ListeningLabView() {
                     <div className="text-xs text-on-surface-variant">
                       {source === 'minna' && minnaSegment
                         ? isVi
-                          ? `${minnaSegment.vi} · ${minnaSegment.en}`
-                          : `${minnaSegment.en} · ${minnaSegment.vi}`
-                        : flagshipSegment.en}
+                          ? minnaSegment.vi
+                          : minnaSegment.en
+                        : isVi
+                          ? flagshipSegment.vi || flagshipSegment.en
+                          : flagshipSegment.en}
                     </div>
                   )}
                 </div>
@@ -761,7 +769,7 @@ export function ListeningLabView() {
                               selected ? 'text-on-primary/80' : 'text-outline'
                             }`}
                           >
-                            {tok.pos}
+                            {localizePos(tok.pos, uiLocale)}
                           </div>
                         </button>
                       );
@@ -779,11 +787,11 @@ export function ListeningLabView() {
                             [{activeToken.reading}]
                           </span>
                           <span className="text-[10px] font-mono px-2 py-0.5 rounded-xs bg-surface-container-lowest border border-outline-variant/20 text-secondary">
-                            {activeToken.pos}
+                            {localizePos(activeToken.pos, uiLocale)}
                           </span>
                         </div>
                         <p className="text-xs text-on-surface-variant mt-1">
-                          {activeToken.gloss}
+                          {isVi ? activeToken.glossVi || activeToken.gloss : activeToken.gloss}
                         </p>
                       </div>
                       <button
@@ -806,7 +814,10 @@ export function ListeningLabView() {
                   {source === 'minna' && minnaSegment ? (
                     <>
                       <h3 className="font-serif text-base font-bold text-on-surface">
-                        {minnaSegment.comprehension.question}
+                        {isVi
+                          ? minnaSegment.comprehension.questionVi ||
+                            minnaSegment.comprehension.question
+                          : minnaSegment.comprehension.question}
                       </h3>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                         {minnaSegment.comprehension.options.map((opt) => {
@@ -841,12 +852,18 @@ export function ListeningLabView() {
                                   recordSkillMistake({
                                     key: `listening-comp-${activeLessonNumber}-${minnaSegment.id}`,
                                     front: minnaSegment.plain,
-                                    reading: correctOpt?.label ?? minnaSegment.romaji,
+                                    reading: isVi
+                                      ? correctOpt?.labelVi ??
+                                        stripOptionEnglishGloss(correctOpt?.label ?? minnaSegment.romaji)
+                                      : correctOpt?.label ?? minnaSegment.romaji,
                                     meaning: isVi ? minnaSegment.vi : minnaSegment.en,
                                     lesson: activeLessonNumber,
                                     jlpt: meta.jlpt,
                                     kind: 'vocab',
-                                    context: minnaSegment.comprehension.question,
+                                    context: isVi
+                                      ? minnaSegment.comprehension.questionVi ||
+                                        minnaSegment.comprehension.question
+                                      : minnaSegment.comprehension.question,
                                   });
                                 }
                               }}
@@ -858,7 +875,9 @@ export function ListeningLabView() {
                                   : 'bg-surface-container-low border-outline-variant/20 hover:border-primary/40'
                               }`}
                             >
-                              {opt.label}
+                              {isVi
+                                ? opt.labelVi ?? stripOptionEnglishGloss(opt.label)
+                                : opt.label}
                             </button>
                           );
                         })}
@@ -874,10 +893,10 @@ export function ListeningLabView() {
                       </h3>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                         {[
-                          { id: 'tokyo', label: '東京駅 (Tokyo Station)' },
-                          { id: 'shinjuku', label: '新宿駅 (Shinjuku Station)' },
-                          { id: 'shibuya', label: '渋谷駅 (Shibuya Station)' },
-                          { id: 'ueno', label: '上野駅 (Ueno Station)' },
+                          { id: 'tokyo', label: t('東京駅 (Ga Tokyo)', '東京駅 (Tokyo Station)') },
+                          { id: 'shinjuku', label: t('新宿駅 (Ga Shinjuku)', '新宿駅 (Shinjuku Station)') },
+                          { id: 'shibuya', label: t('渋谷駅 (Ga Shibuya)', '渋谷駅 (Shibuya Station)') },
+                          { id: 'ueno', label: t('上野駅 (Ga Ueno)', '上野駅 (Ueno Station)') },
                         ].map((opt) => {
                           const picked = compChoice === opt.id;
                           const right = opt.id === 'shinjuku';

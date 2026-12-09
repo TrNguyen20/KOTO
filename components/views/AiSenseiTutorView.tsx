@@ -757,7 +757,11 @@ export function AiSenseiTutorView() {
       saveSenseiSession({
         id: activeSessionId,
         scenarioId: activeScenario.id,
-        scenarioTitle: `${activeScenario.japaneseTitle} · ${activeScenario.title}`,
+        scenarioTitle: `${activeScenario.japaneseTitle} · ${
+          uiLocale === 'vi' && activeScenario.titleVi
+            ? activeScenario.titleVi
+            : activeScenario.title
+        }`,
         lessonNumber: activeLessonNumber,
         uiLocale,
         registerPolicy,
@@ -1278,7 +1282,7 @@ export function AiSenseiTutorView() {
             <span className="font-mono text-[11px] text-secondary">
               {activeTtsEngine === 'gemini-tts'
                 ? t('Âm thanh: Gemini TTS', 'Audio: Gemini TTS')
-                : t('Âm thanh: Web Speech (Offline)', 'Audio: Web Speech (Offline)')}
+                : t('Âm thanh: Web Speech (Ngoại tuyến)', 'Audio: Web Speech (Offline)')}
             </span>
           </div>
           <button
@@ -1453,7 +1457,7 @@ export function AiSenseiTutorView() {
                 }`}
               >
                 <span className="font-serif text-sm font-bold">{sc.kanjiBadge}</span>
-                <span>{sc.title}</span>
+                <span>{uiLocale === 'vi' && sc.titleVi ? sc.titleVi : sc.title}</span>
               </button>
             ))}
           </div>
@@ -1552,21 +1556,29 @@ export function AiSenseiTutorView() {
                 </div>
                 {(
                   [
-                    'Tokyo Casual Polite (東京日常会話)',
-                    'Strict Grammar (厳格文法)',
+                    {
+                      value: 'Tokyo Casual Polite (東京日常会話)' as const,
+                      labelVi: 'Giao tiếp lịch sự Tokyo (東京日常会話)',
+                      labelEn: 'Tokyo Casual Polite (東京日常会話)',
+                    },
+                    {
+                      value: 'Strict Grammar (厳格文法)' as const,
+                      labelVi: 'Ngữ pháp chặt chẽ (厳格文法)',
+                      labelEn: 'Strict Grammar (厳格文法)',
+                    },
                   ] as const
                 ).map((pol) => (
                   <button
-                    key={pol}
+                    key={pol.value}
                     type="button"
-                    onClick={() => setRegisterPolicy(pol)}
+                    onClick={() => setRegisterPolicy(pol.value)}
                     className={`w-full px-3 py-2 rounded-md border text-left text-xs font-semibold cursor-pointer transition-colors ${
-                      registerPolicy === pol
+                      registerPolicy === pol.value
                         ? 'bg-secondary text-on-secondary border-secondary'
                         : 'bg-surface-container-low border-outline-variant/20 text-on-surface-variant'
                     }`}
                   >
-                    {pol}
+                    {uiLocale === 'vi' ? pol.labelVi : pol.labelEn}
                   </button>
                 ))}
               </div>
@@ -1578,7 +1590,11 @@ export function AiSenseiTutorView() {
               <div className="relative h-40 w-full bg-surface-container">
                 <Image
                   src={activeScenario.image}
-                  alt={activeScenario.title}
+                  alt={
+                    uiLocale === 'vi' && activeScenario.titleVi
+                      ? activeScenario.titleVi
+                      : activeScenario.title
+                  }
                   fill
                   sizes="(max-width: 1280px) 100vw, 50vw"
                   referrerPolicy="no-referrer"
@@ -1586,12 +1602,21 @@ export function AiSenseiTutorView() {
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-on-surface/85 via-on-surface/35 to-transparent p-5 flex flex-col justify-end text-on-primary">
                   <div className="text-[10px] font-mono uppercase tracking-widest opacity-85">
-                    {activeScenario.ambientLabel}
+                    {uiLocale === 'vi' && activeScenario.ambientLabelVi
+                      ? activeScenario.ambientLabelVi
+                      : activeScenario.ambientLabel}
                   </div>
                   <div className="font-serif text-xl font-bold mt-0.5">
-                    {activeScenario.japaneseTitle} · {activeScenario.title}
+                    {activeScenario.japaneseTitle} ·{' '}
+                    {uiLocale === 'vi' && activeScenario.titleVi
+                      ? activeScenario.titleVi
+                      : activeScenario.title}
                   </div>
-                  <div className="text-xs opacity-90 truncate">{activeScenario.persona}</div>
+                  <div className="text-xs opacity-90 truncate">
+                    {uiLocale === 'vi' && activeScenario.personaVi
+                      ? activeScenario.personaVi
+                      : activeScenario.persona}
+                  </div>
                 </div>
               </div>
 
@@ -1629,6 +1654,29 @@ export function AiSenseiTutorView() {
               <div className="p-5 space-y-4 max-h-[500px] overflow-y-auto">
                 {turns.map((turn) => {
                   const isUser = turn.role === 'user';
+                  const localizedTurn = turn as SenseiTurnRecord & {
+                    vi?: string;
+                    hintVi?: string;
+                    cultureMemoVi?: string;
+                    pitchNoteVi?: string;
+                    verifiedTagVi?: string;
+                  };
+                  const turnTranslation =
+                    uiLocale === 'vi' ? localizedTurn.vi ?? turn.english : turn.english;
+                  const turnPitchNote =
+                    uiLocale === 'vi'
+                      ? localizedTurn.pitchNoteVi ?? turn.pitchNote
+                      : turn.pitchNote;
+                  const turnVerifiedTag =
+                    uiLocale === 'vi'
+                      ? localizedTurn.verifiedTagVi ?? turn.verifiedTag
+                      : turn.verifiedTag;
+                  const turnHint =
+                    uiLocale === 'vi' ? localizedTurn.hintVi ?? turn.hint : turn.hint;
+                  const turnCultureMemo =
+                    uiLocale === 'vi'
+                      ? localizedTurn.cultureMemoVi ?? turn.cultureMemo
+                      : turn.cultureMemo;
                   return (
                     <div
                       key={turn.id}
@@ -1677,25 +1725,25 @@ export function AiSenseiTutorView() {
                         {turn.romaji && (
                           <div className="text-[11px] font-mono text-outline romaji-sub">{turn.romaji}</div>
                         )}
-                        {turn.english && (
-                          <div className="text-xs text-on-surface-variant">{turn.english}</div>
+                        {turnTranslation && (
+                          <div className="text-xs text-on-surface-variant">{turnTranslation}</div>
                         )}
 
-                        {(turn.naturalnessScore !== undefined || turn.pitchNote || turn.verifiedTag) && (
+                        {(turn.naturalnessScore !== undefined || turnPitchNote || turnVerifiedTag) && (
                           <div className="flex flex-wrap items-center gap-2 pt-1 text-[10px] font-mono">
                             {turn.naturalnessScore !== undefined && (
                               <span className="px-2 py-0.5 rounded bg-tertiary-fixed text-tertiary font-bold tabular-nums">
                                 {t('Độ tự nhiên', 'Naturalness')} {turn.naturalnessScore}%
                               </span>
                             )}
-                            {turn.pitchNote && (
+                            {turnPitchNote && (
                               <span className="px-2 py-0.5 rounded bg-surface-container-lowest border border-on-surface/10 text-secondary">
-                                {turn.pitchNote}
+                                {turnPitchNote}
                               </span>
                             )}
-                            {turn.verifiedTag && (
+                            {turnVerifiedTag && (
                               <span className="px-2 py-0.5 rounded bg-surface-container-lowest border border-on-surface/10 text-primary">
-                                {turn.verifiedTag}
+                                {turnVerifiedTag}
                               </span>
                             )}
                           </div>
@@ -1707,15 +1755,15 @@ export function AiSenseiTutorView() {
                           </div>
                         )}
 
-                        {turn.hint && (
+                        {turnHint && (
                           <div className="p-2.5 rounded-md bg-surface-container-lowest border border-outline-variant/20 text-[11px] text-secondary">
-                            💡 {turn.hint}
+                            💡 {turnHint}
                           </div>
                         )}
 
-                        {turn.cultureMemo && (
+                        {turnCultureMemo && (
                           <div className="p-2.5 rounded-md bg-secondary-fixed/30 text-[11px] text-on-secondary-fixed">
-                            🏮 {turn.cultureMemo}
+                            🏮 {turnCultureMemo}
                           </div>
                         )}
                       </div>
@@ -1756,7 +1804,7 @@ export function AiSenseiTutorView() {
                           className="inline-flex items-center gap-1 px-2.5 py-1 rounded-sm bg-surface-container-lowest border border-error/40 text-on-surface font-semibold hover:border-primary shrink-0 cursor-pointer disabled:opacity-50"
                         >
                           <RefreshCw className="w-3 h-3" />
-                          <span>{t('Thử lại (再試行)', 'Retry (再試行)')}</span>
+                          <span>{t('Thử lại', 'Retry')}</span>
                         </button>
                       )}
                     </div>
@@ -1873,7 +1921,14 @@ export function AiSenseiTutorView() {
                         <div className="font-serif text-xs font-bold text-on-surface">
                           {sug.jp}
                         </div>
-                        <div className="text-[10px] text-outline">{sug.en}</div>
+                        <div className="text-[10px] text-outline">
+                          {uiLocale === 'vi' &&
+                          'vi' in sug &&
+                          typeof sug.vi === 'string' &&
+                          sug.vi
+                            ? sug.vi
+                            : sug.en}
+                        </div>
                       </button>
                     ))}
                   </div>

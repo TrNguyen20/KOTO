@@ -571,19 +571,16 @@ export function extractLessonAudioPhrases(pack: MinnaLessonPack): LessonAudioPhr
     phrases.push({ text, explicitUrl });
   };
 
-  for (const v of pack.vocabulary ?? []) {
+  for (const v of pack.vocab ?? []) {
     pushPhrase(v.word || v.reading, v.audioUrl);
   }
   for (const g of pack.grammar ?? []) {
     for (const ex of g.examples ?? []) {
-      pushPhrase(ex.jp);
+      pushPhrase(ex.plainText, ex.audioUrl);
     }
   }
   for (const l of pack.listening ?? []) {
     pushPhrase(l.plain, l.audioUrl);
-  }
-  for (const s of pack.speaking ?? []) {
-    pushPhrase(s.jp);
   }
 
   return phrases;

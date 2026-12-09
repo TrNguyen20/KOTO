@@ -26,6 +26,7 @@ import { LessonSwitcherBar } from '@/components/LessonSwitcherBar';
 import { postSenseiApi } from '@/lib/sensei-client';
 import { ConjugationDrillLab } from '@/components/ConjugationDrillLab';
 import { GuidedNextStepBar } from '@/components/GuidedNextStepBar';
+import { localizeRegister } from '@/lib/koto-i18n';
 
 type GrammarScope = 'minna' | 'conjugation' | 'core';
 
@@ -332,7 +333,10 @@ export function GrammarStudioView() {
                           </span>
                           {minnaPattern.register && (
                             <span className="px-1.5 py-0.5 rounded-xs bg-tertiary-fixed/70 text-tertiary text-[10px] font-bold">
-                              {minnaPattern.register}
+                              {isVi
+                                ? minnaPattern.registerVi ||
+                                  localizeRegister(minnaPattern.register, uiLocale)
+                                : minnaPattern.register}
                             </span>
                           )}
                         </div>
@@ -371,17 +375,9 @@ export function GrammarStudioView() {
                     </div>
 
                     <div className="space-y-1.5 text-sm leading-relaxed">
-                      {isVi ? (
-                        <>
-                          <p className="text-on-surface font-medium">{minnaPattern.summaryVi}</p>
-                          <p className="text-on-surface-variant text-xs">{minnaPattern.summaryEn}</p>
-                        </>
-                      ) : (
-                        <>
-                          <p className="text-on-surface">{minnaPattern.summaryEn}</p>
-                          <p className="text-on-surface-variant text-xs">{minnaPattern.summaryVi}</p>
-                        </>
-                      )}
+                      <p className="text-on-surface font-medium">
+                        {isVi ? minnaPattern.summaryVi : minnaPattern.summaryEn}
+                      </p>
                     </div>
 
                     <div
@@ -391,37 +387,64 @@ export function GrammarStudioView() {
                     >
                       <div className="p-4 rounded-md bg-primary-fixed/20 border border-primary/25 space-y-2">
                         <div className="flex items-center justify-between text-[10px] font-mono uppercase">
-                          <span className="text-primary font-bold">{minnaPattern.ruleAlpha.tag}</span>
+                          <span className="text-primary font-bold">
+                            {isVi
+                              ? minnaPattern.ruleAlpha.tagVi || minnaPattern.ruleAlpha.tag
+                              : minnaPattern.ruleAlpha.tag}
+                          </span>
                           <span className="text-outline">{minnaPattern.ruleAlpha.jpLabel}</span>
                         </div>
                         <div className="font-serif text-base font-bold text-on-surface">
-                          {minnaPattern.ruleAlpha.lhs}{' '}
-                          <span className="text-primary mx-1">{minnaPattern.ruleAlpha.particle}</span>{' '}
-                          {minnaPattern.ruleAlpha.rhs}
+                          {isVi
+                            ? minnaPattern.ruleAlpha.lhsVi || minnaPattern.ruleAlpha.lhs
+                            : minnaPattern.ruleAlpha.lhs}{' '}
+                          <span className="text-primary mx-1">
+                            {minnaPattern.ruleAlpha.particle}
+                          </span>{' '}
+                          {isVi
+                            ? minnaPattern.ruleAlpha.rhsVi || minnaPattern.ruleAlpha.rhs
+                            : minnaPattern.ruleAlpha.rhs}
                         </div>
                         <div className="text-xs text-on-surface-variant">
-                          {minnaPattern.ruleAlpha.examples}
+                          {isVi
+                            ? minnaPattern.ruleAlpha.examplesVi || minnaPattern.ruleAlpha.examples
+                            : minnaPattern.ruleAlpha.examples}
                         </div>
                       </div>
 
                       <div className="p-4 rounded-md bg-secondary-fixed/25 border border-secondary/25 space-y-2">
                         <div className="flex items-center justify-between text-[10px] font-mono uppercase">
-                          <span className="text-secondary font-bold">{minnaPattern.ruleBeta.tag}</span>
+                          <span className="text-secondary font-bold">
+                            {isVi
+                              ? minnaPattern.ruleBeta.tagVi || minnaPattern.ruleBeta.tag
+                              : minnaPattern.ruleBeta.tag}
+                          </span>
                           <span className="text-outline">{minnaPattern.ruleBeta.jpLabel}</span>
                         </div>
                         <div className="font-serif text-base font-bold text-on-surface">
-                          {minnaPattern.ruleBeta.lhs}{' '}
-                          <span className="text-secondary mx-1">{minnaPattern.ruleBeta.particle}</span>{' '}
-                          {minnaPattern.ruleBeta.rhs}
+                          {isVi
+                            ? minnaPattern.ruleBeta.lhsVi || minnaPattern.ruleBeta.lhs
+                            : minnaPattern.ruleBeta.lhs}{' '}
+                          <span className="text-secondary mx-1">
+                            {minnaPattern.ruleBeta.particle}
+                          </span>{' '}
+                          {isVi
+                            ? minnaPattern.ruleBeta.rhsVi || minnaPattern.ruleBeta.rhs
+                            : minnaPattern.ruleBeta.rhs}
                         </div>
                         <div className="text-xs text-on-surface-variant">
-                          {minnaPattern.ruleBeta.examples}
+                          {isVi
+                            ? minnaPattern.ruleBeta.examplesVi || minnaPattern.ruleBeta.examples
+                            : minnaPattern.ruleBeta.examples}
                         </div>
                       </div>
                     </div>
 
                     <div className="p-3.5 rounded-md bg-surface-container-low border border-outline-variant/15 text-xs text-on-surface font-medium">
-                      {t('Mẹo ghi nhớ:', 'Mnemonic:')} {minnaPattern.mnemonic}
+                      {t('Mẹo ghi nhớ:', 'Mnemonic:')}{' '}
+                      {isVi
+                        ? minnaPattern.mnemonicVi || minnaPattern.mnemonic
+                        : minnaPattern.mnemonic}
                     </div>
                   </div>
 
@@ -444,7 +467,7 @@ export function GrammarStudioView() {
                               {ex.romaji}
                             </div>
                             <div className="text-xs text-on-surface-variant">
-                              {isVi ? `${ex.vi} · ${ex.en}` : `${ex.en} · ${ex.vi}`}
+                              {isVi ? ex.vi : ex.en}
                             </div>
                           </div>
                           <button
@@ -478,7 +501,9 @@ export function GrammarStudioView() {
                               {q.promptBefore}
                               {q.promptAfter}
                             </div>
-                            <div className="text-xs text-on-surface-variant">{q.en}</div>
+                            <div className="text-xs text-on-surface-variant">
+                              {isVi ? q.vi || q.en : q.en}
+                            </div>
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                               {q.options.map((opt) => {
                                 const isPicked = chosen === opt.key;
@@ -510,11 +535,13 @@ export function GrammarStudioView() {
                                           key: `grammar-L${activeLessonNumber}-${q.id}`,
                                           front: `${q.promptBefore}${correctOpt?.label ?? ''}${q.promptAfter}`,
                                           reading: correctOpt?.label ?? '',
-                                          meaning: q.en,
+                                          meaning: isVi ? q.vi || q.en : q.en,
                                           lesson: activeLessonNumber,
                                           jlpt: meta.jlpt,
                                           kind: 'grammar',
-                                          context: q.explanationVi ?? q.explanation,
+                                          context: isVi
+                                            ? q.explanationVi ?? q.explanation
+                                            : q.explanation,
                                         });
                                       }
                                     }}
@@ -529,7 +556,9 @@ export function GrammarStudioView() {
                                     <div className="font-serif text-sm font-bold text-on-surface">
                                       {opt.label}
                                     </div>
-                                    <div className="text-[10px] text-outline">{opt.sub}</div>
+                                    <div className="text-[10px] text-outline">
+                                      {isVi ? opt.subVi || opt.sub : opt.sub}
+                                    </div>
                                   </button>
                                 );
                               })}
@@ -547,7 +576,9 @@ export function GrammarStudioView() {
                                 ) : (
                                   <XCircle className="w-4 h-4 text-error shrink-0 mt-0.5" />
                                 )}
-                                <span>{q.explanation}</span>
+                                <span>
+                                  {isVi ? q.explanationVi || q.explanation : q.explanation}
+                                </span>
                               </div>
                             )}
                           </div>
@@ -574,7 +605,7 @@ export function GrammarStudioView() {
                         ✓ {minnaPattern.trap.right}
                       </div>
                       <p className="text-[11px] text-on-surface-variant pt-1">
-                        {minnaPattern.trap.note}
+                        {isVi ? minnaPattern.trap.noteVi || minnaPattern.trap.note : minnaPattern.trap.note}
                       </p>
                     </div>
                   </div>
@@ -602,7 +633,7 @@ export function GrammarStudioView() {
                       </div>
                       {geminiKeyActive ? (
                         <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-xs bg-primary-fixed text-primary">
-                          {isVi ? 'TIẾNG VIỆT' : 'GEMINI'}
+                          GEMINI
                         </span>
                       ) : (
                         <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-xs bg-surface-container-high text-outline border border-on-surface/10">
@@ -678,7 +709,9 @@ export function GrammarStudioView() {
                             </div>
                             <div className="p-2.5 rounded-xs bg-surface-container-lowest border border-on-surface/10 text-on-surface text-[11px]">
                               <strong>{t('Ghi chú tĩnh:', 'Static Reference:')}</strong>{' '}
-                              {minnaPattern.mnemonic}
+                              {isVi
+                                ? minnaPattern.mnemonicVi || minnaPattern.mnemonic
+                                : minnaPattern.mnemonic}
                             </div>
                           </div>
                         )}
@@ -736,7 +769,7 @@ export function GrammarStudioView() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <div className="text-xs font-mono text-primary font-semibold">
-                      {pattern.jlpt} · {pattern.category}
+                      {pattern.jlpt} · {isVi ? pattern.categoryVi ?? pattern.category : pattern.category}
                     </div>
                     <h2 className="font-serif text-2xl sm:text-3xl font-bold text-on-surface mt-1">
                       {pattern.title}
@@ -748,7 +781,7 @@ export function GrammarStudioView() {
                 </div>
 
                 <p className="text-sm text-on-surface-variant leading-relaxed">
-                  {pattern.thesis}
+                  {isVi ? pattern.thesisVi ?? pattern.thesis : pattern.thesis}
                 </p>
 
                 <div
@@ -758,31 +791,39 @@ export function GrammarStudioView() {
                 >
                   <div className="p-4 rounded-md bg-primary-fixed/20 border border-primary/25 space-y-2">
                     <div className="flex items-center justify-between text-[10px] font-mono uppercase">
-                      <span className="text-primary font-bold">{pattern.ruleAlpha.tag}</span>
+                      <span className="text-primary font-bold">
+                        {isVi ? pattern.ruleAlpha.tagVi ?? pattern.ruleAlpha.tag : pattern.ruleAlpha.tag}
+                      </span>
                       <span className="text-outline">{pattern.ruleAlpha.jpLabel}</span>
                     </div>
                     <div className="font-serif text-base font-bold text-on-surface">
-                      {pattern.ruleAlpha.lhs}{' '}
+                      {isVi ? pattern.ruleAlpha.lhsVi ?? pattern.ruleAlpha.lhs : pattern.ruleAlpha.lhs}{' '}
                       <span className="text-primary mx-1">{pattern.ruleAlpha.particle}</span>{' '}
-                      {pattern.ruleAlpha.rhs}
+                      {isVi ? pattern.ruleAlpha.rhsVi ?? pattern.ruleAlpha.rhs : pattern.ruleAlpha.rhs}
                     </div>
                     <div className="text-xs text-on-surface-variant">
-                      {pattern.ruleAlpha.examples}
+                      {isVi
+                        ? pattern.ruleAlpha.examplesVi ?? pattern.ruleAlpha.examples
+                        : pattern.ruleAlpha.examples}
                     </div>
                   </div>
 
                   <div className="p-4 rounded-md bg-secondary-fixed/25 border border-secondary/25 space-y-2">
                     <div className="flex items-center justify-between text-[10px] font-mono uppercase">
-                      <span className="text-secondary font-bold">{pattern.ruleBeta.tag}</span>
+                      <span className="text-secondary font-bold">
+                        {isVi ? pattern.ruleBeta.tagVi ?? pattern.ruleBeta.tag : pattern.ruleBeta.tag}
+                      </span>
                       <span className="text-outline">{pattern.ruleBeta.jpLabel}</span>
                     </div>
                     <div className="font-serif text-base font-bold text-on-surface">
-                      {pattern.ruleBeta.lhs}{' '}
+                      {isVi ? pattern.ruleBeta.lhsVi ?? pattern.ruleBeta.lhs : pattern.ruleBeta.lhs}{' '}
                       <span className="text-secondary mx-1">{pattern.ruleBeta.particle}</span>{' '}
-                      {pattern.ruleBeta.rhs}
+                      {isVi ? pattern.ruleBeta.rhsVi ?? pattern.ruleBeta.rhs : pattern.ruleBeta.rhs}
                     </div>
                     <div className="text-xs text-on-surface-variant">
-                      {pattern.ruleBeta.examples}
+                      {isVi
+                        ? pattern.ruleBeta.examplesVi ?? pattern.ruleBeta.examples
+                        : pattern.ruleBeta.examples}
                     </div>
                   </div>
                 </div>
@@ -793,7 +834,9 @@ export function GrammarStudioView() {
                       {pattern.cognitiveDeepDive.primaryTerm}
                     </span>
                     <span className="text-on-surface-variant">
-                      {pattern.cognitiveDeepDive.primaryDesc}
+                      {isVi
+                        ? pattern.cognitiveDeepDive.primaryDescVi ?? pattern.cognitiveDeepDive.primaryDesc
+                        : pattern.cognitiveDeepDive.primaryDesc}
                     </span>
                   </div>
                   <div>
@@ -801,11 +844,16 @@ export function GrammarStudioView() {
                       {pattern.cognitiveDeepDive.secondaryTerm}
                     </span>
                     <span className="text-on-surface-variant">
-                      {pattern.cognitiveDeepDive.secondaryDesc}
+                      {isVi
+                        ? pattern.cognitiveDeepDive.secondaryDescVi ?? pattern.cognitiveDeepDive.secondaryDesc
+                        : pattern.cognitiveDeepDive.secondaryDesc}
                     </span>
                   </div>
                   <div className="pt-1 text-on-surface font-medium">
-                    {t('Mẹo ghi nhớ:', 'Mnemonic:')} {pattern.cognitiveDeepDive.mnemonic}
+                    {t('Mẹo ghi nhớ:', 'Mnemonic:')}{' '}
+                    {isVi
+                      ? pattern.cognitiveDeepDive.mnemonicVi ?? pattern.cognitiveDeepDive.mnemonic
+                      : pattern.cognitiveDeepDive.mnemonic}
                   </div>
                 </div>
               </div>
@@ -829,9 +877,11 @@ export function GrammarStudioView() {
                                 : 'bg-secondary-fixed text-secondary'
                             }`}
                           >
-                            {ex.badge}
+                            {isVi ? ex.badgeVi ?? ex.badge : ex.badge}
                           </span>
-                          <span className="text-outline">{ex.context}</span>
+                          <span className="text-outline">
+                            {isVi ? ex.contextVi ?? ex.context : ex.context}
+                          </span>
                         </div>
                         <div className="font-serif text-lg font-bold text-on-surface pt-1">
                           <RubyText
@@ -840,7 +890,9 @@ export function GrammarStudioView() {
                           />
                         </div>
                         <div className="text-xs font-mono text-outline romaji-sub">{ex.romaji}</div>
-                        <div className="text-xs text-on-surface-variant">{ex.en}</div>
+                        <div className="text-xs text-on-surface-variant">
+                          {isVi ? ex.vi : ex.en}
+                        </div>
                       </div>
                       <button
                         type="button"
@@ -884,12 +936,14 @@ export function GrammarStudioView() {
                             {row.pattern}
                           </td>
                           <td className="py-2.5 pr-3 font-semibold text-on-surface">
-                            {row.role}
+                            {isVi ? row.roleVi ?? row.role : row.role}
                           </td>
                           <td className="py-2.5 pr-3 font-serif text-on-surface-variant">
                             {row.verbs}
                           </td>
-                          <td className="py-2.5 text-on-surface-variant">{row.focus}</td>
+                          <td className="py-2.5 text-on-surface-variant">
+                            {isVi ? row.focusVi ?? row.focus : row.focus}
+                          </td>
                         </tr>
                       ))}
                     </tbody>
@@ -931,7 +985,9 @@ export function GrammarStudioView() {
                           </span>
                           {q.promptAfter}
                         </div>
-                        <div className="text-xs text-on-surface-variant">{q.en}</div>
+                        <div className="text-xs text-on-surface-variant">
+                          {isVi ? q.vi ?? q.en : q.en}
+                        </div>
 
                         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                           {q.options.map((opt) => {
@@ -950,11 +1006,13 @@ export function GrammarStudioView() {
                                       key: `core-grammar-${pattern.id}-${q.id}`,
                                       front: `${q.promptBefore}${correctOpt?.label.split(' ')[0] ?? ''}${q.promptAfter}`,
                                       reading: correctOpt?.label ?? '',
-                                      meaning: q.en,
+                                      meaning: isVi ? q.vi ?? q.en : q.en,
                                       lesson: activeLessonNumber,
                                       jlpt: pattern.jlpt,
                                       kind: 'grammar',
-                                      context: q.explanation,
+                                      context: isVi
+                                        ? q.explanationVi ?? q.explanation
+                                        : q.explanation,
                                     });
                                   }
                                 }}
@@ -969,7 +1027,9 @@ export function GrammarStudioView() {
                                 <div className="font-serif text-sm font-bold text-on-surface">
                                   {opt.label}
                                 </div>
-                                <div className="text-[10px] text-outline">{opt.sub}</div>
+                                <div className="text-[10px] text-outline">
+                                  {isVi ? opt.subVi ?? opt.sub : opt.sub}
+                                </div>
                               </button>
                             );
                           })}
@@ -988,7 +1048,7 @@ export function GrammarStudioView() {
                             ) : (
                               <XCircle className="w-4 h-4 text-error shrink-0 mt-0.5" />
                             )}
-                            <span>{q.explanation}</span>
+                            <span>{isVi ? q.explanationVi ?? q.explanation : q.explanation}</span>
                           </div>
                         )}
                       </div>
@@ -1009,7 +1069,9 @@ export function GrammarStudioView() {
                     ✕ {pattern.trap.wrongSentence}
                   </div>
                   <p className="text-[11px] text-on-error-container/90">
-                    {pattern.trap.wrongExplanation}
+                    {isVi
+                      ? pattern.trap.wrongExplanationVi ?? pattern.trap.wrongExplanation
+                      : pattern.trap.wrongExplanation}
                   </p>
                 </div>
                 <div className="p-3 rounded-md bg-tertiary-fixed/30 border border-tertiary/20 space-y-1">
@@ -1020,7 +1082,9 @@ export function GrammarStudioView() {
                     ✓ {pattern.trap.rightLine2}
                   </div>
                   <p className="text-[11px] text-on-surface-variant pt-1">
-                    {pattern.trap.rightExplanation}
+                    {isVi
+                      ? pattern.trap.rightExplanationVi ?? pattern.trap.rightExplanation
+                      : pattern.trap.rightExplanation}
                   </p>
                 </div>
               </div>
@@ -1041,7 +1105,7 @@ export function GrammarStudioView() {
                     {t('Ghi chú Ngữ nguyên học', 'Historical Etymology Note')}
                   </div>
                   <p className="text-xs text-on-surface-variant leading-relaxed">
-                    {pattern.etymologyNote}
+                    {isVi ? pattern.etymologyNoteVi ?? pattern.etymologyNote : pattern.etymologyNote}
                   </p>
                 </div>
               </div>
@@ -1068,7 +1132,7 @@ export function GrammarStudioView() {
                   </div>
                   {geminiKeyActive ? (
                     <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-xs bg-primary-fixed text-primary">
-                      {isVi ? 'TIẾNG VIỆT' : 'GEMINI'}
+                      GEMINI
                     </span>
                   ) : (
                     <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-xs bg-surface-container-high text-outline border border-on-surface/10">
@@ -1143,7 +1207,7 @@ export function GrammarStudioView() {
                             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-sm bg-surface-container-lowest border border-error/40 text-on-surface font-semibold hover:border-primary shrink-0 cursor-pointer disabled:opacity-50"
                           >
                             <RefreshCw className="w-3 h-3" />
-                            <span>{t('Thử lại', 'Retry (再試行)')}</span>
+                            <span>{t('Thử lại', 'Retry')}</span>
                           </button>
                         </div>
                         <div className="p-3 rounded-sm bg-surface-container-lowest border border-on-surface/10 text-on-surface space-y-1.5">
@@ -1157,17 +1221,25 @@ export function GrammarStudioView() {
                             </span>
                           </div>
                           <div className="text-[11px] font-semibold">
-                            {pattern.ruleAlpha.tag}: {pattern.ruleAlpha.lhs}{' '}
+                            {isVi
+                              ? pattern.ruleAlpha.tagVi ?? pattern.ruleAlpha.tag
+                              : pattern.ruleAlpha.tag}
+                            : {isVi ? pattern.ruleAlpha.lhsVi ?? pattern.ruleAlpha.lhs : pattern.ruleAlpha.lhs}{' '}
                             <span className="text-primary">{pattern.ruleAlpha.particle}</span>{' '}
-                            {pattern.ruleAlpha.rhs}
+                            {isVi ? pattern.ruleAlpha.rhsVi ?? pattern.ruleAlpha.rhs : pattern.ruleAlpha.rhs}
                           </div>
                           <div className="text-[11px] font-semibold">
-                            {pattern.ruleBeta.tag}: {pattern.ruleBeta.lhs}{' '}
+                            {isVi
+                              ? pattern.ruleBeta.tagVi ?? pattern.ruleBeta.tag
+                              : pattern.ruleBeta.tag}
+                            : {isVi ? pattern.ruleBeta.lhsVi ?? pattern.ruleBeta.lhs : pattern.ruleBeta.lhs}{' '}
                             <span className="text-secondary">{pattern.ruleBeta.particle}</span>{' '}
-                            {pattern.ruleBeta.rhs}
+                            {isVi ? pattern.ruleBeta.rhsVi ?? pattern.ruleBeta.rhs : pattern.ruleBeta.rhs}
                           </div>
                           <div className="text-[11px] text-on-surface-variant">
-                            {pattern.cognitiveDeepDive.mnemonic}
+                            {isVi
+                              ? pattern.cognitiveDeepDive.mnemonicVi ?? pattern.cognitiveDeepDive.mnemonic
+                              : pattern.cognitiveDeepDive.mnemonic}
                           </div>
                         </div>
                       </div>

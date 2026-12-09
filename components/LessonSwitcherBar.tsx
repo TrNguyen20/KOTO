@@ -214,7 +214,7 @@ export function LessonSwitcherBar({
                   ? 'Chūkyū'
                   : meta.jlpt === 'N2'
                     ? 'Jōkyū N2'
-                    : 'Mastery N1'}{' '}
+                    : t('Cao cấp N1', 'Mastery N1')}{' '}
             · {t('Chương', 'Unit')} {String(meta.unitNumber).padStart(2, '0')} ·{' '}
             <span className="text-on-surface font-semibold">
               {meta.jlpt === 'N1'

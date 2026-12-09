@@ -56,6 +56,7 @@ import {
   SheetPushCounts,
   SheetUserPullDiff,
 } from '@/lib/sheets-sync';
+import { localizeAccountRole, localizeAccountStatus } from '@/lib/koto-i18n';
 
 type ConfirmModalState =
   | {
@@ -254,7 +255,11 @@ export function AdminSheetsView() {
       setDriveFiles(files);
       setShowDrivePicker(true);
     } catch (err) {
-      setErrorBanner(err instanceof Error ? err.message : 'Failed to list Google Drive files.');
+      setErrorBanner(
+        err instanceof Error
+          ? err.message
+          : tr('Không thể tải danh sách tệp Google Drive.', 'Failed to list Google Drive files.')
+      );
     } finally {
       setBusyAction(null);
     }
@@ -265,7 +270,9 @@ export function AdminSheetsView() {
     if (!tok || !firebaseUser) return;
     const spreadsheetId = extractSpreadsheetId(rawInput);
     if (!spreadsheetId) {
-      setErrorBanner('Invalid Google Sheets URL or Spreadsheet ID.');
+      setErrorBanner(
+        tr('URL Google Sheets hoặc Spreadsheet ID không hợp lệ.', 'Invalid Google Sheets URL or Spreadsheet ID.')
+      );
       return;
     }
     setBusyAction('inspect-sheet');
@@ -287,7 +294,10 @@ export function AdminSheetsView() {
           spreadsheetTitle: meta.title,
           lastPushAt: sheetConfig?.lastPushAt || '',
           lastPullAt: sheetConfig?.lastPullAt || '',
-          lastSyncSummary: `Connected to "${meta.title}" (${meta.sheetTitles.length} tabs verified)`,
+          lastSyncSummary: tr(
+            `Đã kết nối "${meta.title}" (${meta.sheetTitles.length} tab đã xác minh)`,
+            `Connected to "${meta.title}" (${meta.sheetTitles.length} tabs verified)`
+          ),
           updatedByUid: firebaseUser.uid,
         };
         await saveAdminSheetConfig(nextConfig);
@@ -299,7 +309,11 @@ export function AdminSheetsView() {
         );
       }
     } catch (err) {
-      setErrorBanner(err instanceof Error ? err.message : 'Failed to inspect Google Sheet.');
+      setErrorBanner(
+        err instanceof Error
+          ? err.message
+          : tr('Không thể kiểm tra Google Sheet.', 'Failed to inspect Google Sheet.')
+      );
     } finally {
       setBusyAction(null);
     }
@@ -321,7 +335,11 @@ export function AdminSheetsView() {
         usersSnapshot: fullUsers,
       });
     } catch (err) {
-      setErrorBanner(err instanceof Error ? err.message : 'Unable to prepare export payload.');
+      setErrorBanner(
+        err instanceof Error
+          ? err.message
+          : tr('Không thể chuẩn bị dữ liệu xuất.', 'Unable to prepare export payload.')
+      );
     } finally {
       setBusyAction(null);
     }
@@ -350,7 +368,11 @@ export function AdminSheetsView() {
         });
       }
     } catch (err) {
-      setErrorBanner(err instanceof Error ? err.message : 'Failed to inspect Users tab.');
+      setErrorBanner(
+        err instanceof Error
+          ? err.message
+          : tr('Không thể kiểm tra tab Users.', 'Failed to inspect Users tab.')
+      );
     } finally {
       setBusyAction(null);
     }
@@ -370,7 +392,9 @@ export function AdminSheetsView() {
       });
     } catch (err) {
       setErrorBanner(
-        err instanceof Error ? err.message : 'Failed to inspect Vocab_Bank / Drills_Bank tabs.'
+        err instanceof Error
+          ? err.message
+          : tr('Không thể kiểm tra tab Vocab_Bank / Drills_Bank.', 'Failed to inspect Vocab_Bank / Drills_Bank tabs.')
       );
     } finally {
       setBusyAction(null);
@@ -403,7 +427,9 @@ export function AdminSheetsView() {
       }
     } catch (err) {
       setErrorBanner(
-        err instanceof Error ? err.message : 'Failed to read Learner_Analytics tab.'
+        err instanceof Error
+          ? err.message
+          : tr('Không thể đọc tab Learner_Analytics.', 'Failed to read Learner_Analytics tab.')
       );
     } finally {
       setBusyAction(null);
@@ -420,9 +446,18 @@ export function AdminSheetsView() {
         await updateUserAccessControl(confirmModal.targetUid, confirmModal.updates);
         setConfirmModal(null);
         await loadConsoleData();
-        showToast(`Updated ${confirmModal.displayName}: ${confirmModal.actionLabel}`);
+        showToast(
+          tr(
+            `Đã cập nhật ${confirmModal.displayName}: ${confirmModal.actionLabel}`,
+            `Updated ${confirmModal.displayName}: ${confirmModal.actionLabel}`
+          )
+        );
       } catch (err) {
-        setErrorBanner(err instanceof Error ? err.message : 'Failed to update user access.');
+        setErrorBanner(
+          err instanceof Error
+            ? err.message
+            : tr('Không thể cập nhật quyền truy cập học viên.', 'Failed to update user access.')
+        );
       } finally {
         setBusyAction(null);
       }
@@ -446,7 +481,10 @@ export function AdminSheetsView() {
           spreadsheetTitle: created.title,
           lastPushAt: '',
           lastPullAt: '',
-          lastSyncSummary: `Created master Google Sheet with ${KOTO_SHEET_TABS.length} KOTO tabs`,
+          lastSyncSummary: tr(
+            `Đã tạo Google Sheet chủ với ${KOTO_SHEET_TABS.length} tab KOTO`,
+            `Created master Google Sheet with ${KOTO_SHEET_TABS.length} KOTO tabs`
+          ),
           updatedByUid: firebaseUser.uid,
         };
         await saveAdminSheetConfig(nextConfig);
@@ -460,7 +498,11 @@ export function AdminSheetsView() {
           )
         );
       } catch (err) {
-        setErrorBanner(err instanceof Error ? err.message : 'Failed to create Google Sheet.');
+        setErrorBanner(
+          err instanceof Error
+            ? err.message
+            : tr('Không thể tạo Google Sheet.', 'Failed to create Google Sheet.')
+        );
       } finally {
         setBusyAction(null);
       }
@@ -478,7 +520,10 @@ export function AdminSheetsView() {
           spreadsheetTitle: confirmModal.spreadsheetTitle,
           lastPushAt: sheetConfig?.lastPushAt || '',
           lastPullAt: sheetConfig?.lastPullAt || '',
-          lastSyncSummary: `Connected & added ${confirmModal.missingTabs.length} missing tabs`,
+          lastSyncSummary: tr(
+            `Đã kết nối & bổ sung ${confirmModal.missingTabs.length} tab còn thiếu`,
+            `Connected & added ${confirmModal.missingTabs.length} missing tabs`
+          ),
           updatedByUid: firebaseUser.uid,
         };
         await saveAdminSheetConfig(nextConfig);
@@ -493,7 +538,11 @@ export function AdminSheetsView() {
           )
         );
       } catch (err) {
-        setErrorBanner(err instanceof Error ? err.message : 'Failed to add missing tabs.');
+        setErrorBanner(
+          err instanceof Error
+            ? err.message
+            : tr('Không thể thêm các tab còn thiếu.', 'Failed to add missing tabs.')
+        );
       } finally {
         setBusyAction(null);
       }
@@ -511,7 +560,10 @@ export function AdminSheetsView() {
           userEmail
         );
         const nowIso = new Date().toISOString();
-        const summary = `Pushed 13 tabs (${result.counts.users} users, ${result.counts.vocab} vocab, ${result.counts.grammar} grammar, ${result.counts.kanji} kanji, ${result.counts.listening} listening, ${result.counts.reading} reading, ${result.counts.drills} drills)`;
+        const summary = tr(
+          `Đã đẩy 13 tab (${result.counts.users} tài khoản, ${result.counts.vocab} từ vựng, ${result.counts.grammar} ngữ pháp, ${result.counts.kanji} kanji, ${result.counts.listening} nghe, ${result.counts.reading} đọc hiểu, ${result.counts.drills} bài tập)`,
+          `Pushed 13 tabs (${result.counts.users} users, ${result.counts.vocab} vocab, ${result.counts.grammar} grammar, ${result.counts.kanji} kanji, ${result.counts.listening} listening, ${result.counts.reading} reading, ${result.counts.drills} drills)`
+        );
         const nextConfig: Omit<WorkspaceSheetConfigRecord, 'updatedAt'> = {
           spreadsheetId: result.meta.spreadsheetId,
           spreadsheetUrl: result.meta.spreadsheetUrl,
@@ -531,7 +583,11 @@ export function AdminSheetsView() {
           )
         );
       } catch (err) {
-        setErrorBanner(err instanceof Error ? err.message : 'Failed to push database to Sheets.');
+        setErrorBanner(
+          err instanceof Error
+            ? err.message
+            : tr('Không thể đẩy cơ sở dữ liệu lên Sheets.', 'Failed to push database to Sheets.')
+        );
       } finally {
         setBusyAction(null);
       }
@@ -554,7 +610,10 @@ export function AdminSheetsView() {
           const nextConfig: Omit<WorkspaceSheetConfigRecord, 'updatedAt'> = {
             ...sheetConfig,
             lastPullAt: nowIso,
-            lastSyncSummary: `Pulled ${confirmModal.diffs.length} user governance updates from Sheets`,
+            lastSyncSummary: tr(
+              `Đã kéo ${confirmModal.diffs.length} cập nhật phân quyền học viên từ Sheets`,
+              `Pulled ${confirmModal.diffs.length} user governance updates from Sheets`
+            ),
             updatedByUid: firebaseUser.uid,
           };
           await saveAdminSheetConfig(nextConfig);
@@ -569,7 +628,11 @@ export function AdminSheetsView() {
           )
         );
       } catch (err) {
-        setErrorBanner(err instanceof Error ? err.message : 'Failed to apply user changes.');
+        setErrorBanner(
+          err instanceof Error
+            ? err.message
+            : tr('Không thể áp dụng thay đổi học viên.', 'Failed to apply user changes.')
+        );
       } finally {
         setBusyAction(null);
       }
@@ -591,7 +654,10 @@ export function AdminSheetsView() {
           const nextConfig: Omit<WorkspaceSheetConfigRecord, 'updatedAt'> = {
             ...sheetConfig,
             lastPullAt: nowIso,
-            lastSyncSummary: `Pulled ${saved.customVocab.length} custom vocab & ${saved.customDrills.length} custom drills from Sheets`,
+            lastSyncSummary: tr(
+              `Đã kéo ${saved.customVocab.length} từ vựng & ${saved.customDrills.length} bài tập tùy chỉnh từ Sheets`,
+              `Pulled ${saved.customVocab.length} custom vocab & ${saved.customDrills.length} custom drills from Sheets`
+            ),
             updatedByUid: firebaseUser.uid,
           };
           await saveAdminSheetConfig(nextConfig);
@@ -606,7 +672,12 @@ export function AdminSheetsView() {
         );
       } catch (err) {
         setErrorBanner(
-          err instanceof Error ? err.message : 'Failed to apply custom curriculum overrides.'
+          err instanceof Error
+            ? err.message
+            : tr(
+                'Không thể áp dụng bản tùy chỉnh giáo trình.',
+                'Failed to apply custom curriculum overrides.'
+              )
         );
       } finally {
         setBusyAction(null);
@@ -620,9 +691,15 @@ export function AdminSheetsView() {
     try {
       await updateUserAccessControl(row.account.uid, { status: 'active' });
       await loadConsoleData();
-      showToast(`Approved ${row.account.displayName}`);
+      showToast(
+        tr(`Đã phê duyệt ${row.account.displayName}`, `Approved ${row.account.displayName}`)
+      );
     } catch (err) {
-      setErrorBanner(err instanceof Error ? err.message : 'Failed to approve user.');
+      setErrorBanner(
+        err instanceof Error
+          ? err.message
+          : tr('Không thể phê duyệt tài khoản.', 'Failed to approve user.')
+      );
     } finally {
       setBusyAction(null);
     }
@@ -737,7 +814,7 @@ export function AdminSheetsView() {
               onClick={() =>
                 setConfirmModal({
                   type: 'create-sheet',
-                  title: 'KOTO — Minna Database & Learner Ledger',
+                  title: tr('KOTO — Cơ sở dữ liệu Minna & Học viên', 'KOTO — Minna Database & Learner Ledger'),
                 })
               }
               disabled={!hasToken || busyAction !== null}
@@ -1072,7 +1149,7 @@ export function AdminSheetsView() {
                       : '—'}
                   </td>
                   <td className="py-2.5 text-right font-mono tabular-nums">
-                    {row.weeklyMinutesTotal}m · {row.streakDays}d
+                    {row.weeklyMinutesTotal}{tr('ph', 'm')} · {row.streakDays}{tr('n', 'd')}
                   </td>
                 </tr>
               ))}
@@ -1120,12 +1197,12 @@ export function AdminSheetsView() {
                   }`}
                 >
                   {st === 'all'
-                    ? tr('Tất cả', 'all')
+                    ? tr('Tất cả', 'All')
                     : st === 'pending'
-                      ? tr('Chờ duyệt', 'pending')
+                      ? tr('Chờ duyệt', 'Pending')
                       : st === 'active'
-                        ? tr('Hoạt động', 'active')
-                        : tr('Tạm khóa', 'suspended')}
+                        ? tr('Hoạt động', 'Active')
+                        : tr('Tạm khóa', 'Suspended')}
                 </button>
               ))}
             </div>
@@ -1184,14 +1261,14 @@ export function AdminSheetsView() {
                             : 'bg-surface-container text-on-surface-variant'
                         }`}
                       >
-                        {row.account.role}
+                        {localizeAccountRole(row.account.role, uiLocale)}
                       </span>
                     </td>
                     <td className="py-2.5 pr-3">
                       <span
                         className={`px-2 py-0.5 rounded-xs font-mono text-[10px] font-bold uppercase ${statusBadge}`}
                       >
-                        {row.account.status}
+                        {localizeAccountStatus(row.account.status, uiLocale)}
                       </span>
                     </td>
                     <td className="py-2.5 pr-3 text-right font-mono tabular-nums">
@@ -1274,8 +1351,8 @@ export function AdminSheetsView() {
                             className="px-2.5 py-1 rounded-xs bg-surface-container-low border border-on-surface/15 text-[11px] font-medium text-on-surface hover:border-primary/40 cursor-pointer"
                           >
                             {row.account.role === 'admin'
-                              ? tr('Đặt Student', 'Set Student')
-                              : tr('Cấp Admin', 'Make Admin')}
+                              ? tr('Đặt Học viên', 'Set Student')
+                              : tr('Cấp Quản trị', 'Make Admin')}
                           </button>
                         )}
                       </div>
@@ -1401,7 +1478,8 @@ export function AdminSheetsView() {
                       <div key={d.uid} className="flex justify-between gap-2">
                         <span className="truncate text-on-surface">{d.email || d.uid}</span>
                         <span className="text-primary shrink-0">
-                          {d.role} · {d.status}
+                          {localizeAccountRole(d.role, uiLocale)} ·{' '}
+                          {localizeAccountStatus(d.status, uiLocale)}
                         </span>
                       </div>
                     ))}

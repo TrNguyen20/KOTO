@@ -34,10 +34,12 @@ export interface DynamicExamQuestion {
   lesson: number;
   kind: DynamicExamQuestionKind;
   sectionLabel: string;
+  sectionLabelVi?: string;
   prompt: string;
   promptEn: string;
   promptVi?: string;
   options: string[];
+  optionsVi?: string[];
   optionsClean: string[];
   correctIdx: number;
   explanation: string;
@@ -356,13 +358,16 @@ export async function generateN5ExamQuestions(options: {
         lesson: pack.lessonNumber,
         kind: 'drill',
         sectionLabel: `${lessonCode} · 語彙・表現 (Vocab & Usage)`,
+        sectionLabelVi: `${lessonCode} · 語彙・表現 (Từ vựng & Cách dùng)`,
         prompt: d.prompt,
         promptEn: `${meta.titleEn} — ${d.en}`,
-        promptVi: `${meta.titleVi} — ${d.en}`,
+        promptVi: `${meta.titleVi} — ${d.vi || d.en}`,
         options: d.options,
+        optionsVi: d.optionsVi ?? d.options.map((opt) => stripOptionEnglishGloss(opt)),
         optionsClean: d.options.map((opt) => stripOptionEnglishGloss(opt)),
         correctIdx: d.correctIdx,
         explanation: d.explanation,
+        explanationVi: d.explanationVi || d.explanation,
       });
     }
 
@@ -377,13 +382,16 @@ export async function generateN5ExamQuestions(options: {
           lesson: pack.lessonNumber,
           kind: 'grammar',
           sectionLabel: `${lessonCode} · 文法 (${g.shortLabel})`,
+          sectionLabelVi: `${lessonCode} · 文法 (${g.shortLabel})`,
           prompt: `${q.promptBefore}（ ＿＿＿ ）${q.promptAfter}`,
           promptEn: q.en,
-          promptVi: q.en,
+          promptVi: q.vi || q.en,
           options: q.options.map((o) => `${o.label}${o.sub ? ` — ${o.sub}` : ''}`),
+          optionsVi: q.options.map((o) => `${o.label}${o.subVi || o.sub ? ` — ${o.subVi || o.sub}` : ''}`),
           optionsClean: q.options.map((o) => o.label),
           correctIdx,
           explanation: q.explanation,
+          explanationVi: q.explanationVi || q.explanation,
           grammarId: g.id,
         });
       }
@@ -418,10 +426,12 @@ export async function generateN5ExamQuestions(options: {
           lesson: pack.lessonNumber,
           kind: 'reading',
           sectionLabel: `${lessonCode} · 読解 (Dokkai Reading)`,
-          prompt: rq.promptVi || rq.prompt,
+          sectionLabelVi: `${lessonCode} · 読解 (Đọc hiểu)`,
+          prompt: rq.prompt,
           promptEn: rq.prompt,
           promptVi: rq.promptVi || rq.prompt,
           options: rq.options.map((o) => o.label),
+          optionsVi: rq.options.map((o) => o.labelVi || stripOptionEnglishGloss(o.label)),
           optionsClean: rq.options.map((o) => stripOptionEnglishGloss(o.label)),
           correctIdx,
           explanation: rq.explanation,
@@ -449,10 +459,12 @@ export async function generateN5ExamQuestions(options: {
         lesson: pack.lessonNumber,
         kind: 'listening',
         sectionLabel: `${lessonCode} · 聴解 (${seg.title})`,
+        sectionLabelVi: `${lessonCode} · 聴解 (${seg.titleVi || seg.title})`,
         prompt: seg.comprehension.question,
         promptEn: `${seg.speaker} — Listen carefully and choose the best answer.`,
-        promptVi: `${seg.speaker} — Nghe đoạn hội thoại và chọn đáp án đúng nhất.`,
+        promptVi: `${seg.speaker} — ${seg.comprehension.questionVi || 'Nghe đoạn hội thoại và chọn đáp án đúng nhất.'}`,
         options: seg.comprehension.options.map((o) => o.label),
+        optionsVi: seg.comprehension.options.map((o) => o.labelVi || stripOptionEnglishGloss(o.label)),
         optionsClean: seg.comprehension.options.map((o) => stripOptionEnglishGloss(o.label)),
         correctIdx,
         explanation: `${seg.plain} (${seg.en})`,
@@ -572,6 +584,7 @@ export async function generateN5ExamQuestions(options: {
     return {
       ...q,
       options: indices.map((i) => q.options[i]),
+      optionsVi: q.optionsVi ? indices.map((i) => q.optionsVi![i]) : undefined,
       optionsClean: indices.map((i) => q.optionsClean[i] ?? q.options[i]),
       correctIdx: Math.max(0, indices.indexOf(q.correctIdx)),
     };

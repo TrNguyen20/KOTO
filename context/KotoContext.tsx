@@ -538,6 +538,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
   const lessonCoreTotalsRef = useRef<Record<number, LessonCoreTotals>>({});
   const lessonStatsRef = useRef<Record<string, LessonStatRecord>>({});
   const completedLessonsRef = useRef<number[]>([]);
+  const uiLocaleRef = useRef<UiLocale>(uiLocale);
 
   useEffect(() => {
     srsCardsRef.current = srsCards;
@@ -562,6 +563,14 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     completedLessonsRef.current = completedLessons;
   }, [completedLessons]);
+
+  // Sync HTML lang attribute dynamically with active uiLocale
+  useEffect(() => {
+    uiLocaleRef.current = uiLocale;
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang = uiLocale;
+    }
+  }, [uiLocale]);
 
   // Periodically refresh srsNowMs so 10-minute relearn cards become due automatically
   useEffect(() => {
@@ -946,10 +955,15 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
           await refreshPendingQueueCount(user.uid);
         } else {
           console.error('Failed to provision/hydrate user:', err);
+          const isViLocale = uiLocaleRef.current === 'vi';
           setAuthError(
             err instanceof Error
-              ? 'Không thể đồng bộ tài khoản học viên KOTO với Firestore. Vui lòng kiểm tra kết nối hoặc quyền truy cập rồi thử lại. / Unable to sync your KOTO learner account with Firestore.'
-              : 'Đồng bộ xác thực thất bại. / Authentication sync failed.'
+              ? isViLocale
+                ? 'Không thể đồng bộ tài khoản học viên KOTO với Firestore. Vui lòng kiểm tra kết nối hoặc quyền truy cập rồi thử lại.'
+                : 'Unable to sync your KOTO learner account with Firestore. Please check your connection or permissions and try again.'
+              : isViLocale
+                ? 'Đồng bộ xác thực thất bại.'
+                : 'Authentication sync failed.'
           );
         }
       } finally {
@@ -998,12 +1012,14 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         const msg =
           err instanceof Error
             ? err.message
-            : 'Đăng nhập Google đã bị hủy. / Google sign-in was cancelled.';
+            : uiLocale === 'vi'
+              ? 'Đăng nhập Google đã bị hủy.'
+              : 'Google sign-in was cancelled.';
         setAuthError(msg);
         setAuthLoading(false);
       }
     },
-    [hydrateFromUser]
+    [hydrateFromUser, uiLocale]
   );
 
   const signOut = useCallback(async () => {
@@ -2419,7 +2435,10 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
           uid,
           front: cleanFront.slice(0, 240),
           reading: (input.reading ?? '').slice(0, 300),
-          meaning: (input.meaning || 'Ôn tập từ lỗi sai luyện tập').slice(0, 500),
+          meaning: (
+            input.meaning ||
+            (uiLocale === 'vi' ? 'Ôn tập từ lỗi sai luyện tập' : 'Practice mistake review')
+          ).slice(0, 500),
           jlpt: inferredJlpt,
           context: (input.context ?? '').slice(0, 500),
           lesson: lessonNum,
@@ -2601,7 +2620,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
           uid,
           front: v.word,
           reading: v.reading,
-          meaning: `${v.meaningEn} · ${v.meaningVi}`,
+          meaning: uiLocale === 'vi' ? v.meaningVi : v.meaningEn,
           jlpt: getLessonMeta(lessonNumber).jlpt,
           context: v.example.romaji,
           lesson: lessonNumber,

@@ -153,6 +153,7 @@ export function LearningPathView() {
             l.titleEn.toLowerCase().includes(q) ||
             l.titleVi.toLowerCase().includes(q) ||
             l.topicTag.toLowerCase().includes(q) ||
+            (l.topicTagVi?.toLowerCase().includes(q) ?? false) ||
             l.grammarSummary.some((g) => g.toLowerCase().includes(q)) ||
             String(l.lessonNumber).includes(q)
           );
@@ -275,7 +276,7 @@ export function LearningPathView() {
                 className={`text-left p-4 rounded-lg border transition-all cursor-pointer ${
                   isSelected
                     ? 'bg-surface-container-lowest border-primary'
-                    : lvl.status === 'locked'
+                    : (lvl.status as string) === 'locked'
                       ? 'bg-surface-container-low/70 border-outline-variant/20 opacity-80 hover:opacity-100'
                       : 'bg-surface-container-lowest border-on-surface/10 hover:border-secondary/40'
                 }`}
@@ -288,7 +289,7 @@ export function LearningPathView() {
                   >
                     {lvl.id} · {lvl.kanjiNum}
                   </span>
-                  {lvl.status === 'locked' ? (
+                  {(lvl.status as string) === 'locked' ? (
                     <Lock className="w-3.5 h-3.5 text-outline" />
                   ) : (
                     <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-xs bg-primary-fixed text-primary tabular-nums">
@@ -600,9 +601,6 @@ export function LearningPathView() {
                         <h3 className="font-serif text-xl font-bold text-on-surface mt-1">
                           {uiLocale === 'vi' ? unit.titleVi : unit.titleEn}
                         </h3>
-                        <p className="text-xs text-outline mt-0.5">
-                          {uiLocale === 'vi' ? unit.titleEn : unit.titleVi}
-                        </p>
                       </div>
 
                       <div className="text-right">
@@ -616,7 +614,7 @@ export function LearningPathView() {
                     </div>
 
                     <p className="text-xs text-on-surface-variant leading-relaxed">
-                      {unit.description}
+                      {uiLocale === 'vi' ? unit.descriptionVi || unit.description : unit.description}
                     </p>
 
                     <div className="space-y-3">
@@ -706,13 +704,13 @@ export function LearningPathView() {
                                       >
                                         <Award className="w-3 h-3" />
                                         {isMastered
-                                          ? `${t('Đạt chuẩn', '習得済み')} ${scorePct}%`
+                                          ? `${t('Đạt chuẩn', 'Mastered')} ${scorePct}%`
                                           : `${scorePct}% / 70%`}
                                       </span>
                                     )}
                                   </div>
                                   <div className="text-xs text-on-surface-variant mt-0.5">
-                                    {uiLocale === 'vi' ? lesson.titleEn : lesson.titleVi}
+                                    {uiLocale === 'vi' ? lesson.topicTagVi || lesson.topicTag : lesson.topicTag}
                                   </div>
                                   <div className="flex flex-wrap items-center gap-1.5 mt-2">
                                     {lesson.grammarSummary.map((g, gi) => (
@@ -783,7 +781,10 @@ export function LearningPathView() {
               <div className="p-5 rounded-lg bg-secondary-fixed/25 border border-secondary/25 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
                   <div className="text-xs font-mono font-bold text-secondary uppercase">
-                    {t('Chế độ Xem trước', 'Preview Mode')} · {selectedLevel.remaining}
+                    {t('Chế độ Xem trước', 'Preview Mode')} ·{' '}
+                    {uiLocale === 'vi'
+                      ? selectedLevel.remainingVi || selectedLevel.remaining
+                      : selectedLevel.remaining}
                   </div>
                   <p className="text-sm text-on-surface mt-1">
                     {t(
@@ -808,7 +809,7 @@ export function LearningPathView() {
                 >
                   <div className="flex items-center justify-between">
                     <h3 className="font-serif text-lg font-bold text-on-surface">
-                      {unit.unitNum} · {unit.titleEn}
+                      {unit.unitNum} · {uiLocale === 'vi' ? unit.titleVi || unit.titleEn : unit.titleEn}
                     </h3>
                     <button
                       type="button"
@@ -825,7 +826,9 @@ export function LearningPathView() {
                       {t('Tham khảo giáo trình', 'Syllabus Reference')}
                     </button>
                   </div>
-                  <p className="text-xs text-outline">{unit.description}</p>
+                  <p className="text-xs text-outline">
+                    {uiLocale === 'vi' ? unit.descriptionVi || unit.description : unit.description}
+                  </p>
                 </div>
               ))}
             </>

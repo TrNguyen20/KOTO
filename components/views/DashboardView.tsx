@@ -351,7 +351,6 @@ export function DashboardView() {
                 {uiLocale === 'vi' ? activeMeta.titleVi : activeMeta.titleEn}
               </h2>
               <p className="text-sm text-on-surface-variant mt-2 leading-relaxed max-w-2xl">
-                {uiLocale === 'vi' ? activeMeta.titleEn : activeMeta.titleVi} ·{' '}
                 {t('Mẫu câu trọng tâm:', 'Core patterns:')}{' '}
                 <span className="font-serif font-semibold text-primary">
                   {activeMeta.grammarSummary.join(' / ')}
@@ -400,10 +399,18 @@ export function DashboardView() {
               </div>
               <div className="w-16 h-16 rounded-xs border-2 border-primary/80 flex flex-col items-center justify-center text-primary font-serif rotate-[-4deg] bg-surface-container-lowest shrink-0">
                 <span className="text-lg font-bold leading-none">
-                  {activeMeta.jlpt === 'N3' ? '応用' : '基礎'}
+                  {activeMeta.jlpt === 'N1' || activeMeta.jlpt === 'N2'
+                    ? '極意'
+                    : activeMeta.jlpt === 'N3'
+                      ? '応用'
+                      : '基礎'}
                 </span>
                 <span className="text-lg font-bold leading-none mt-0.5">
-                  {activeMeta.jlpt === 'N3' ? '中級' : '初級'}
+                  {activeMeta.jlpt === 'N1' || activeMeta.jlpt === 'N2'
+                    ? '上級'
+                    : activeMeta.jlpt === 'N3'
+                      ? '中級'
+                      : '初級'}
                 </span>
               </div>
             </div>
