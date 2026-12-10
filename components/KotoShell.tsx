@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import Image from 'next/image';
+import Link from 'next/link';
 import {
   LayoutDashboard,
   Map,
@@ -667,10 +668,36 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
       </header>
 
       {/* Main Content Canvas */}
-      <main className="lg:pl-[260px] pt-16 min-h-screen">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 md:py-8">
+      <main className="lg:pl-[260px] pt-16 min-h-screen flex flex-col">
+        <div className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 md:py-8">
           {children}
         </div>
+
+        <footer className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-4 border-t border-on-surface/10 flex flex-wrap items-center justify-between gap-3 text-[11px] text-outline">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-serif font-semibold text-on-surface-variant">
+              KOTO (KOTO&apos;s Apps) · 言登
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>{t('Hệ sinh thái Làm chủ Tiếng Nhật', 'Japanese Language Mastery Ecosystem')}</span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <Link
+              href="/privacy"
+              className="hover:text-primary hover:underline underline-offset-4 transition-colors"
+            >
+              {t('Chính sách bảo mật', 'Privacy Policy')}
+            </Link>
+            <span aria-hidden="true">·</span>
+            <a
+              href="mailto:trung.persie96@gmail.com"
+              className="font-mono hover:text-primary hover:underline underline-offset-4 transition-colors"
+            >
+              trung.persie96@gmail.com
+            </a>
+          </div>
+        </footer>
       </main>
 
       {/* ⌘K Global Dictionary & N5 Corpus Search Modal */}

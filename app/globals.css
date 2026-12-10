@@ -174,3 +174,12 @@ select:focus-visible {
     transition-duration: 0.01ms !important;
   }
 }
+
+.privacy-lang-root[data-privacy-lang='en'] .privacy-lang-vi {
+  display: none;
+}
+
+.privacy-lang-root[data-privacy-lang='vi'] .privacy-lang-en {
+  display: none;
+}
+

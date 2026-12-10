@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import Image from 'next/image';
+import Link from 'next/link';
 import {
   ShieldCheck,
   Clock,
@@ -45,7 +46,7 @@ export function LoginGateView() {
     userEmail.toLowerCase() !== BOOTSTRAP_ADMIN_EMAIL.toLowerCase();
 
   return (
-    <div className="min-h-screen bg-surface text-on-surface flex items-center justify-center p-4 sm:p-8">
+    <div className="min-h-screen bg-surface text-on-surface flex flex-col items-center justify-center p-4 sm:p-8 gap-5">
       <div className="w-full max-w-4xl bg-surface-container-lowest rounded-lg border border-on-surface/15 overflow-hidden grid grid-cols-1 lg:grid-cols-12">
         {/* Left Editorial Curriculum Column */}
         <div className="lg:col-span-6 p-7 sm:p-9 bg-surface-container-low border-b lg:border-b-0 lg:border-r border-on-surface/10 flex flex-col justify-between space-y-8">
@@ -488,10 +489,40 @@ export function LoginGateView() {
                   'New student registrations enter Pending status until approved by the workspace administrator. Progress begins at 0% for all accounts.'
                 )}
               </div>
+
+              <p className="text-[11px] text-outline leading-relaxed">
+                {t('Khi đăng nhập bằng Google, bạn đồng ý với ', 'By signing in with Google, you acknowledge our ')}
+                <Link
+                  href="/privacy"
+                  className="font-medium text-primary hover:underline underline-offset-4"
+                >
+                  {t('Chính sách bảo mật của KOTO', 'KOTO Privacy Policy')}
+                </Link>
+                {t('.', '.')}
+              </p>
             </div>
           )}
         </div>
       </div>
+
+      <footer className="w-full max-w-4xl flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-outline">
+        <span>KOTO (KOTO&apos;s Apps) · 言登</span>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Link
+            href="/privacy"
+            className="hover:text-primary hover:underline underline-offset-4 transition-colors"
+          >
+            {t('Chính sách bảo mật / Privacy Policy', 'Privacy Policy / Chính sách bảo mật')}
+          </Link>
+          <span aria-hidden="true">·</span>
+          <a
+            href="mailto:trung.persie96@gmail.com"
+            className="font-mono hover:text-primary hover:underline underline-offset-4 transition-colors"
+          >
+            trung.persie96@gmail.com
+          </a>
+        </div>
+      </footer>
     </div>
   );
 }
