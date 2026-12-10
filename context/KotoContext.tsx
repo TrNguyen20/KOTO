@@ -20,8 +20,11 @@ import { MinnaVocabEntry } from '@/lib/minna-types';
 import { KaiwaTurn, parseKaiwaDialogue } from '@/lib/pitch-accent';
 import type { AudioClipData } from '@/lib/audio-cache';
 import {
+  authorizeGoogleSheets,
+  clearSheetsAccessToken,
   deleteCurrentAuthUser,
   getAccessToken,
+  getSheetsTokenMeta,
   googleSignIn,
   initAuth,
   signOutUser,
@@ -169,9 +172,12 @@ interface KotoContextValue {
   userEmail: string;
   userPhotoUrl: string;
   hasOAuthToken: boolean;
+  oauthTokenExpiresAtMs: number | null;
   authError: string | null;
   isSavingCloud: boolean;
   signInWithGoogle: (forceConsent?: boolean) => Promise<void>;
+  authorizeSheetsOAuth: () => Promise<{ ok: boolean; error?: string; errorCode?: string }>;
+  invalidateSheetsToken: () => void;
   signOut: () => Promise<void>;
   refreshAccountStatus: () => Promise<void>;
   deleteMyAccount: () => Promise<void>;
@@ -435,6 +441,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
   const [userEmail, setUserEmail] = useState('');
   const [userPhotoUrl, setUserPhotoUrl] = useState('');
   const [hasOAuthToken, setHasOAuthToken] = useState(false);
+  const [oauthTokenExpiresAtMs, setOAuthTokenExpiresAtMs] = useState<number | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
   const [isSavingCloud, setIsSavingCloud] = useState(false);
 
@@ -821,7 +828,9 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
           setUserAccount(account);
           setUserEmail(privateProfile.email);
           setUserPhotoUrl(privateProfile.photoURL);
-          setHasOAuthToken(Boolean(accessToken || getAccessToken()));
+          const tokenMeta = getSheetsTokenMeta();
+          setHasOAuthToken(Boolean(accessToken || tokenMeta.token));
+          setOAuthTokenExpiresAtMs(tokenMeta.expiresAtMs);
           setSrsCards([]);
           setExamAttempts([]);
           setSenseiSessions([]);
@@ -893,7 +902,9 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         setUserAccount(account);
         setUserEmail(privateProfile.email);
         setUserPhotoUrl(privateProfile.photoURL);
-        setHasOAuthToken(Boolean(accessToken || getAccessToken()));
+        const tokenMeta = getSheetsTokenMeta();
+        setHasOAuthToken(Boolean(accessToken || tokenMeta.token));
+        setOAuthTokenExpiresAtMs(tokenMeta.expiresAtMs);
         setSrsCards(effectiveCards);
         setSrsNowMs(Date.now());
         setExamAttempts(effectiveAttempts);
@@ -998,6 +1009,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         setUserEmail('');
         setUserPhotoUrl('');
         setHasOAuthToken(false);
+        setOAuthTokenExpiresAtMs(null);
         setRoute('dashboard');
         setSrsCards([]);
         setExamAttempts([]);
@@ -1019,7 +1031,9 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
       try {
         const { user, accessToken } = await googleSignIn(forceConsent);
         await hydrateFromUser(user, accessToken);
-        setHasOAuthToken(Boolean(accessToken || getAccessToken()));
+        const tokenMeta = getSheetsTokenMeta();
+        setHasOAuthToken(Boolean(accessToken || tokenMeta.token));
+        setOAuthTokenExpiresAtMs(tokenMeta.expiresAtMs);
       } catch (err) {
         const msg =
           err instanceof Error
@@ -1034,6 +1048,37 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
     [hydrateFromUser, uiLocale]
   );
 
+  const authorizeSheetsOAuth = useCallback(async (): Promise<{
+    ok: boolean;
+    error?: string;
+    errorCode?: string;
+  }> => {
+    const res = await authorizeGoogleSheets();
+    if (res.ok && res.accessToken) {
+      setHasOAuthToken(true);
+      setOAuthTokenExpiresAtMs(res.expiresAtMs);
+      showToast(
+        uiLocale === 'vi'
+          ? 'Đã cấp quyền Google Sheets (~55 phút trong bộ nhớ).'
+          : 'Google Sheets OAuth authorized (~55 min in memory).'
+      );
+      return { ok: true };
+    }
+    setHasOAuthToken(false);
+    setOAuthTokenExpiresAtMs(null);
+    return {
+      ok: false,
+      errorCode: res.errorCode,
+      error: res.errorMessage,
+    };
+  }, [showToast, uiLocale]);
+
+  const invalidateSheetsToken = useCallback(() => {
+    clearSheetsAccessToken();
+    setHasOAuthToken(false);
+    setOAuthTokenExpiresAtMs(null);
+  }, []);
+
   const signOut = useCallback(async () => {
     const currentLocale = uiLocale;
     if (saveTimerRef.current) {
@@ -1047,6 +1092,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
     setUserEmail('');
     setUserPhotoUrl('');
     setHasOAuthToken(false);
+    setOAuthTokenExpiresAtMs(null);
     setRoute('dashboard');
     applyProgressState(createZeroProgressPayload(''));
     showToast(
@@ -3540,6 +3586,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
     setUserEmail('');
     setUserPhotoUrl('');
     setHasOAuthToken(false);
+    setOAuthTokenExpiresAtMs(null);
     setSrsCards([]);
     setExamAttempts([]);
     setSenseiSessions([]);
@@ -3593,9 +3640,12 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         userEmail,
         userPhotoUrl,
         hasOAuthToken,
+        oauthTokenExpiresAtMs,
         authError,
         isSavingCloud,
         signInWithGoogle,
+        authorizeSheetsOAuth,
+        invalidateSheetsToken,
         signOut,
         refreshAccountStatus,
         deleteMyAccount,

@@ -1,12 +1,13 @@
 import {
   AdminUserRow,
+  CurriculumOverridesRecord,
   CustomDrillOverride,
   CustomVocabOverride,
   LearnerAnalyticsRow,
   UserAccessStatus,
   UserRole,
 } from '@/lib/koto-db-types';
-import { isSrsCardMastered } from '@/lib/koto-srs';
+import { computeKanaLesson00Metrics, isSrsCardMastered } from '@/lib/koto-srs';
 import { AVAILABLE_LESSONS_COUNT, MINNA_LESSONS_META } from '@/lib/minna-index';
 import { getActiveCurriculumOverrides } from '@/lib/minna/loader';
 import { loadAllN5Lessons, loadBaseN5Lessons } from '@/lib/minna/n5-engine';
@@ -76,20 +77,66 @@ export function extractSpreadsheetId(rawInput: string): string | null {
 }
 
 interface GoogleApiErrorShape {
-  error?: string | { message?: string; code?: number; status?: string };
+  error?:
+    | string
+    | {
+        message?: string;
+        code?: number;
+        status?: string;
+        errors?: { reason?: string; message?: string }[];
+      };
+}
+
+export class GoogleWorkspaceTokenError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'GoogleWorkspaceTokenError';
+    this.status = status;
+  }
+}
+
+export function isGoogleTokenInvalidError(err: unknown): boolean {
+  if (err instanceof GoogleWorkspaceTokenError) {
+    return err.status === 401;
+  }
+  const msg = err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase();
+  return msg.includes('oauth token expired') || msg.includes('invalid credentials');
 }
 
 function extractGoogleErrorMessage(data: GoogleApiErrorShape, status: number, fallback: string): string {
   if (status === 401) {
-    return 'Google OAuth token expired or missing. Please click Re-authorize Workspace & sign in again.';
+    return 'Google OAuth token expired or missing. Please click "Re-authorize Google Sheets Session" again.';
   }
-  if (typeof data.error === 'string' && data.error.trim()) {
-    return data.error;
+  const rawMessage =
+    typeof data.error === 'string' && data.error.trim()
+      ? data.error
+      : data.error && typeof data.error === 'object' && typeof data.error.message === 'string'
+        ? data.error.message
+        : fallback;
+  const reasons =
+    data.error && typeof data.error === 'object' && Array.isArray(data.error.errors)
+      ? data.error.errors.map((e) => (e.reason || '').toLowerCase())
+      : [];
+
+  if (status === 403) {
+    if (
+      reasons.some((r) => r.includes('insufficientpermissions')) ||
+      rawMessage.toLowerCase().includes('insufficient authentication scopes')
+    ) {
+      return 'Token lacks required drive.file or spreadsheets permission. Click "Re-authorize Google Sheets Session" and check all consent boxes.';
+    }
+    return `HTTP 403 Permission Denied: ${rawMessage}. Note: With drive.file scope, KOTO can access sheets created by KOTO or bound spreadsheets your signed-in Google account owns/has Editor access to.`;
   }
-  if (data.error && typeof data.error === 'object' && typeof data.error.message === 'string') {
-    return data.error.message;
+  return rawMessage;
+}
+
+function throwGoogleApiError(data: GoogleApiErrorShape, status: number, fallback: string): never {
+  const msg = extractGoogleErrorMessage(data, status, fallback);
+  if (status === 401) {
+    throw new GoogleWorkspaceTokenError(msg, status);
   }
-  return fallback;
+  throw new Error(msg);
 }
 
 async function safeReadJson<T = Record<string, unknown>>(res: Response): Promise<T> {
@@ -124,9 +171,7 @@ export async function listDriveSpreadsheets(
     } & GoogleApiErrorShape
   >(res);
   if (!res.ok) {
-    throw new Error(
-      extractGoogleErrorMessage(data, res.status, 'Failed to list Google Drive spreadsheets.')
-    );
+    throwGoogleApiError(data, res.status, 'Failed to list Google Drive spreadsheets.');
   }
   return Array.isArray(data.files) ? data.files : [];
 }
@@ -154,9 +199,7 @@ export async function inspectSpreadsheet(
     } & GoogleApiErrorShape
   >(res);
   if (!res.ok) {
-    throw new Error(
-      extractGoogleErrorMessage(data, res.status, 'Unable to inspect Google Sheet.')
-    );
+    throwGoogleApiError(data, res.status, 'Unable to inspect Google Sheet.');
   }
   const sheetTitles: string[] = Array.isArray(data.sheets)
     ? data.sheets
@@ -200,9 +243,7 @@ export async function createMasterSpreadsheet(
     } & GoogleApiErrorShape
   >(res);
   if (!res.ok) {
-    throw new Error(
-      extractGoogleErrorMessage(data, res.status, 'Unable to create Google Sheet.')
-    );
+    throwGoogleApiError(data, res.status, 'Unable to create Google Sheet.');
   }
   const spreadsheetId = data.spreadsheetId as string;
   return {
@@ -238,13 +279,7 @@ export async function ensureKotoTabs(
   );
   const data = await safeReadJson<GoogleApiErrorShape>(res);
   if (!res.ok) {
-    throw new Error(
-      extractGoogleErrorMessage(
-        data,
-        res.status,
-        'Unable to create missing KOTO sheet tabs.'
-      )
-    );
+    throwGoogleApiError(data, res.status, 'Unable to create missing KOTO sheet tabs.');
   }
 }
 
@@ -252,14 +287,20 @@ export function computeLearnerAnalyticsRows(users: AdminUserRow[]): LearnerAnaly
   const now = Date.now();
   return users.map((u) => {
     const p = u.progress;
-    const statsList = Object.values(p?.lessonStats ?? {});
-    const masteredLessonsCount = statsList.filter((s) => s.mastered).length;
+    const lessonEntries = Object.entries(p?.lessonStats ?? {});
+    const minnaStatsList = lessonEntries
+      .filter(([key]) => key !== '0')
+      .map(([, val]) => val);
+    const masteredLessonsCount = minnaStatsList.filter((s) => s.mastered).length;
     const avg4PillarPct =
-      statsList.length > 0
+      minnaStatsList.length > 0
         ? Math.round(
-            statsList.reduce((acc, s) => acc + (s.overallScore || 0), 0) / statsList.length
+            minnaStatsList.reduce((acc, s) => acc + (s.overallScore || 0), 0) /
+              minnaStatsList.length
           )
         : 0;
+
+    const kanaMetrics = computeKanaLesson00Metrics(p?.lessonStats?.['0']);
 
     const attempts = u.examAttempts ?? [];
     const bestFromAttempts =
@@ -303,6 +344,9 @@ export function computeLearnerAnalyticsRows(users: AdminUserRow[]): LearnerAnaly
       completedLessonsCount: u.account.completedLessonsCount,
       masteredLessonsCount,
       avg4PillarPct,
+      kanaMastered: kanaMetrics.mastered,
+      kanaQuizPct: kanaMetrics.quizPct,
+      kanaTracedCount: kanaMetrics.tracedCount,
       bestMockScore,
       examAttemptsCount: attempts.length,
       avgExamPct,
@@ -403,6 +447,9 @@ export async function buildFullSheetPayload(
       'completedLessonsCount',
       'masteredLessonsCount',
       'avg4PillarPct',
+      'kanaMastered',
+      'kanaQuizPct',
+      'kanaTracedCount',
       'bestMockScore',
       'examAttemptsCount',
       'avgExamPct',
@@ -423,6 +470,9 @@ export async function buildFullSheetPayload(
       a.completedLessonsCount,
       a.masteredLessonsCount,
       a.avg4PillarPct,
+      a.kanaMastered,
+      a.kanaQuizPct,
+      a.kanaTracedCount,
       a.bestMockScore,
       a.examAttemptsCount,
       a.avgExamPct,
@@ -447,6 +497,17 @@ export async function buildFullSheetPayload(
       'topicTag',
       'grammarSummary',
       'status',
+    ],
+    [
+      0,
+      'Pre-N5',
+      0,
+      'ひらがな・カタカナ',
+      'Kana Alphabet & Pronunciation',
+      'Bảng chữ cái & Phát âm chuẩn (Kana)',
+      'Kana Foundation · Bài 00',
+      'Gojūon 46 | Dakuten & Handakuten | Yōon | Sokuon & Chōonpu | 20Q Quiz',
+      'available',
     ],
     ...MINNA_LESSONS_META.map((m) => [
       m.lessonNumber,
@@ -697,7 +758,7 @@ export async function buildFullSheetPayload(
   const counts: SheetPushCounts = {
     users: users.length,
     analytics: analyticsComputed.length,
-    curriculum: MINNA_LESSONS_META.length,
+    curriculum: curriculumRows.length - 1,
     vocab: vocabRows.length - 1,
     grammar: grammarRows.length - 1,
     kanji: kanjiRows.length - 1,
@@ -766,9 +827,7 @@ export async function pushAllToGoogleSheets(
   );
   if (!clearRes.ok) {
     const err = await safeReadJson<GoogleApiErrorShape>(clearRes);
-    throw new Error(
-      extractGoogleErrorMessage(err, clearRes.status, 'Failed to clear existing Google Sheet tabs.')
-    );
+    throwGoogleApiError(err, clearRes.status, 'Failed to clear existing Google Sheet tabs.');
   }
 
   const { valueRanges, counts } = await buildFullSheetPayload(users, actorEmail);
@@ -789,9 +848,7 @@ export async function pushAllToGoogleSheets(
   );
   const writeJson = await safeReadJson<GoogleApiErrorShape>(writeRes);
   if (!writeRes.ok) {
-    throw new Error(
-      extractGoogleErrorMessage(writeJson, writeRes.status, 'Failed to push rows to Google Sheets.')
-    );
+    throwGoogleApiError(writeJson, writeRes.status, 'Failed to push rows to Google Sheets.');
   }
 
   const logEntry = valueRanges.find((vr) => vr.range === 'Sync_Logs!A1')?.values?.[1] ?? [
@@ -818,30 +875,10 @@ export async function pushAllToGoogleSheets(
   return { meta, counts };
 }
 
-export async function pullUsersFromGoogleSheets(
-  accessToken: string,
-  spreadsheetId: string,
+export function diffUsersFromRows(
+  rows: (string | number | boolean)[][],
   currentUsers: AdminUserRow[]
-): Promise<SheetUserPullDiff[]> {
-  const res = await fetch(
-    `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
-      spreadsheetId
-    )}/values:batchGet?ranges=${encodeURIComponent('Users!A1:H500')}`,
-    {
-      headers: { Authorization: `Bearer ${accessToken}` },
-      cache: 'no-store',
-    }
-  );
-  const data = await safeReadJson<{ valueRanges?: { values?: string[][] }[] } & GoogleApiErrorShape>(
-    res
-  );
-  if (!res.ok) {
-    throw new Error(
-      extractGoogleErrorMessage(data, res.status, 'Failed to read Users tab from Google Sheets.')
-    );
-  }
-
-  const rows: string[][] = data?.valueRanges?.[0]?.values ?? [];
+): SheetUserPullDiff[] {
   if (rows.length <= 1) return [];
 
   const header = rows[0].map((h) => String(h).trim());
@@ -889,6 +926,31 @@ export async function pullUsersFromGoogleSheets(
   return diffs;
 }
 
+export async function pullUsersFromGoogleSheets(
+  accessToken: string,
+  spreadsheetId: string,
+  currentUsers: AdminUserRow[]
+): Promise<SheetUserPullDiff[]> {
+  const res = await fetch(
+    `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
+      spreadsheetId
+    )}/values:batchGet?ranges=${encodeURIComponent('Users!A1:H500')}`,
+    {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      cache: 'no-store',
+    }
+  );
+  const data = await safeReadJson<{ valueRanges?: { values?: string[][] }[] } & GoogleApiErrorShape>(
+    res
+  );
+  if (!res.ok) {
+    throwGoogleApiError(data, res.status, 'Failed to read Users tab from Google Sheets.');
+  }
+
+  const rows: string[][] = data?.valueRanges?.[0]?.values ?? [];
+  return diffUsersFromRows(rows, currentUsers);
+}
+
 function parseOptionsCell(raw: string): string[] {
   const trimmed = raw.trim();
   if (!trimmed) return [];
@@ -908,39 +970,36 @@ function parseOptionsCell(raw: string): string[] {
     .filter(Boolean);
 }
 
-export async function pullCurriculumFromGoogleSheets(
-  accessToken: string,
-  spreadsheetId: string
+export async function diffCurriculumFromRows(
+  vocabRows: (string | number | boolean)[][],
+  drillRows: (string | number | boolean)[][]
 ): Promise<SheetCurriculumPullDiff> {
-  const query = ['Vocab_Bank!A1:K3000', 'Drills_Bank!A1:H3000']
-    .map((r) => `ranges=${encodeURIComponent(r)}`)
-    .join('&');
-
-  const res = await fetch(
-    `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
-      spreadsheetId
-    )}/values:batchGet?${query}`,
-    {
-      headers: { Authorization: `Bearer ${accessToken}` },
-      cache: 'no-store',
-    }
-  );
-  const data = await safeReadJson<{ valueRanges?: { values?: string[][] }[] } & GoogleApiErrorShape>(
-    res
-  );
-  if (!res.ok) {
-    throw new Error(
-      extractGoogleErrorMessage(
-        data,
-        res.status,
-        'Failed to read Vocab_Bank / Drills_Bank from Google Sheets.'
-      )
-    );
-  }
-
   const baseLessons = await loadBaseN5Lessons();
-  const baseVocabMap = new Map<string, { lesson: number; word: string; reading: string; romaji: string; pos: string; meaningEn: string; meaningVi: string; pitchType: string; audioUrl: string }>();
-  const baseDrillMap = new Map<string, { lesson: number; prompt: string; en: string; options: string[]; correctIdx: number; explanation: string }>();
+  const baseVocabMap = new Map<
+    string,
+    {
+      lesson: number;
+      word: string;
+      reading: string;
+      romaji: string;
+      pos: string;
+      meaningEn: string;
+      meaningVi: string;
+      pitchType: string;
+      audioUrl: string;
+    }
+  >();
+  const baseDrillMap = new Map<
+    string,
+    {
+      lesson: number;
+      prompt: string;
+      en: string;
+      options: string[];
+      correctIdx: number;
+      explanation: string;
+    }
+  >();
 
   for (const pack of baseLessons) {
     for (const v of pack.vocab) {
@@ -968,7 +1027,6 @@ export async function pullCurriculumFromGoogleSheets(
     }
   }
 
-  const vocabRows: string[][] = data?.valueRanges?.[0]?.values ?? [];
   const customVocab: CustomVocabOverride[] = [];
   let addedVocabCount = 0;
   let modifiedVocabCount = 0;
@@ -1030,7 +1088,6 @@ export async function pullCurriculumFromGoogleSheets(
     }
   }
 
-  const drillRows: string[][] = data?.valueRanges?.[1]?.values ?? [];
   const customDrills: CustomDrillOverride[] = [];
   let addedDrillsCount = 0;
   let modifiedDrillsCount = 0;
@@ -1114,14 +1171,18 @@ export async function pullCurriculumFromGoogleSheets(
   };
 }
 
-export async function pullLearnerAnalyticsFromGoogleSheets(
+export async function pullCurriculumFromGoogleSheets(
   accessToken: string,
   spreadsheetId: string
-): Promise<LearnerAnalyticsRow[]> {
+): Promise<SheetCurriculumPullDiff> {
+  const query = ['Vocab_Bank!A1:K3000', 'Drills_Bank!A1:H3000']
+    .map((r) => `ranges=${encodeURIComponent(r)}`)
+    .join('&');
+
   const res = await fetch(
     `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
       spreadsheetId
-    )}/values:batchGet?ranges=${encodeURIComponent('Learner_Analytics!A1:R500')}`,
+    )}/values:batchGet?${query}`,
     {
       headers: { Authorization: `Bearer ${accessToken}` },
       cache: 'no-store',
@@ -1131,12 +1192,39 @@ export async function pullLearnerAnalyticsFromGoogleSheets(
     res
   );
   if (!res.ok) {
-    throw new Error(
-      extractGoogleErrorMessage(
-        data,
-        res.status,
-        'Failed to read Learner_Analytics tab from Google Sheets.'
-      )
+    throwGoogleApiError(
+      data,
+      res.status,
+      'Failed to read Vocab_Bank / Drills_Bank from Google Sheets.'
+    );
+  }
+
+  const vocabRows: string[][] = data?.valueRanges?.[0]?.values ?? [];
+  const drillRows: string[][] = data?.valueRanges?.[1]?.values ?? [];
+  return diffCurriculumFromRows(vocabRows, drillRows);
+}
+
+export async function pullLearnerAnalyticsFromGoogleSheets(
+  accessToken: string,
+  spreadsheetId: string
+): Promise<LearnerAnalyticsRow[]> {
+  const res = await fetch(
+    `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
+      spreadsheetId
+    )}/values:batchGet?ranges=${encodeURIComponent('Learner_Analytics!A1:U500')}`,
+    {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      cache: 'no-store',
+    }
+  );
+  const data = await safeReadJson<{ valueRanges?: { values?: string[][] }[] } & GoogleApiErrorShape>(
+    res
+  );
+  if (!res.ok) {
+    throwGoogleApiError(
+      data,
+      res.status,
+      'Failed to read Learner_Analytics tab from Google Sheets.'
     );
   }
 
@@ -1158,6 +1246,10 @@ export async function pullLearnerAnalyticsFromGoogleSheets(
     const i = col(name);
     return i === -1 ? '' : String(row[i] ?? '').trim();
   };
+  const boolAt = (row: string[], name: string) => {
+    const raw = strAt(row, name).toLowerCase();
+    return raw === 'true' || raw === '1' || raw === 'yes';
+  };
 
   const out: LearnerAnalyticsRow[] = [];
   for (let i = 1; i < rows.length; i += 1) {
@@ -1176,6 +1268,9 @@ export async function pullLearnerAnalyticsFromGoogleSheets(
       completedLessonsCount: numAt(row, 'completedLessonsCount'),
       masteredLessonsCount: numAt(row, 'masteredLessonsCount'),
       avg4PillarPct: numAt(row, 'avg4PillarPct'),
+      kanaMastered: boolAt(row, 'kanaMastered'),
+      kanaQuizPct: numAt(row, 'kanaQuizPct'),
+      kanaTracedCount: numAt(row, 'kanaTracedCount'),
       bestMockScore: numAt(row, 'bestMockScore'),
       examAttemptsCount: numAt(row, 'examAttemptsCount'),
       avgExamPct: numAt(row, 'avgExamPct'),
@@ -1189,4 +1284,291 @@ export async function pullLearnerAnalyticsFromGoogleSheets(
     });
   }
   return out;
+}
+
+/* ============================================================================
+ * Zero-OAuth Offline Multi-Table Export & Import (Excel .xls XML / JSON / CSV)
+ * ========================================================================== */
+
+function escapeXml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+export function generateExcelSpreadsheetMl(
+  valueRanges: { range: string; values: (string | number | boolean)[][] }[]
+): string {
+  const sheetsXml = valueRanges
+    .map((vr) => {
+      const sheetName = vr.range.split('!')[0].slice(0, 31) || 'Sheet';
+      const rowsXml = vr.values
+        .map((row, rowIdx) => {
+          const styleAttr = rowIdx === 0 ? ' ss:StyleID="sHeader"' : '';
+          const cellsXml = row
+            .map((cell) => {
+              if (typeof cell === 'number' && Number.isFinite(cell)) {
+                return `<Cell${styleAttr}><Data ss:Type="Number">${cell}</Data></Cell>`;
+              }
+              if (typeof cell === 'boolean') {
+                return `<Cell${styleAttr}><Data ss:Type="Boolean">${cell ? 1 : 0}</Data></Cell>`;
+              }
+              return `<Cell${styleAttr}><Data ss:Type="String">${escapeXml(String(cell ?? ''))}</Data></Cell>`;
+            })
+            .join('');
+          return `<Row>${cellsXml}</Row>`;
+        })
+        .join('');
+      return `<Worksheet ss:Name="${escapeXml(sheetName)}"><Table>${rowsXml}</Table></Worksheet>`;
+    })
+    .join('\n');
+
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<?mso-application progid="Excel.Sheet"?>',
+    '<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet"',
+    ' xmlns:o="urn:schemas-microsoft-com:office:office"',
+    ' xmlns:x="urn:schemas-microsoft-com:office:excel"',
+    ' xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">',
+    '<Styles>',
+    '<Style ss:ID="Default" ss:Name="Normal"><Alignment ss:Vertical="Center"/></Style>',
+    '<Style ss:ID="sHeader"><Font ss:Bold="1" ss:Color="#1F1C18"/><Interior ss:Color="#F3ECE3" ss:Pattern="Solid"/></Style>',
+    '</Styles>',
+    sheetsXml,
+    '</Workbook>',
+  ].join('\n');
+}
+
+export interface KotoJsonBackupPayload {
+  schemaVersion: number;
+  exportedAt: string;
+  actorEmail: string;
+  counts: SheetPushCounts;
+  overrides: CurriculumOverridesRecord | null;
+  tables: Record<string, (string | number | boolean)[][]>;
+}
+
+export async function buildJsonBackupPayload(
+  users: AdminUserRow[],
+  actorEmail: string
+): Promise<KotoJsonBackupPayload> {
+  const { valueRanges, counts } = await buildFullSheetPayload(users, actorEmail);
+  const tables: Record<string, (string | number | boolean)[][]> = {};
+  for (const vr of valueRanges) {
+    const tabName = vr.range.split('!')[0];
+    tables[tabName] = vr.values;
+  }
+  return {
+    schemaVersion: 2,
+    exportedAt: new Date().toISOString(),
+    actorEmail,
+    counts,
+    overrides: getActiveCurriculumOverrides(),
+    tables,
+  };
+}
+
+function parseCsvOrTsv(text: string): string[][] {
+  const cleaned = text.replace(/^\uFEFF/, '');
+  const firstLine = cleaned.split(/\r?\n/)[0] || '';
+  const commaCount = (firstLine.match(/,/g) || []).length;
+  const tabCount = (firstLine.match(/\t/g) || []).length;
+  const delimiter = tabCount > commaCount ? '\t' : ',';
+
+  const rows: string[][] = [];
+  let currentRow: string[] = [];
+  let currentCell = '';
+  let inQuotes = false;
+
+  for (let i = 0; i < cleaned.length; i += 1) {
+    const ch = cleaned[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (cleaned[i + 1] === '"') {
+          currentCell += '"';
+          i += 1;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        currentCell += ch;
+      }
+      continue;
+    }
+
+    if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === delimiter) {
+      currentRow.push(currentCell);
+      currentCell = '';
+    } else if (ch === '\r') {
+      if (cleaned[i + 1] === '\n') i += 1;
+      currentRow.push(currentCell);
+      rows.push(currentRow);
+      currentRow = [];
+      currentCell = '';
+    } else if (ch === '\n') {
+      currentRow.push(currentCell);
+      rows.push(currentRow);
+      currentRow = [];
+      currentCell = '';
+    } else {
+      currentCell += ch;
+    }
+  }
+
+  if (currentCell.length > 0 || currentRow.length > 0) {
+    currentRow.push(currentCell);
+    rows.push(currentRow);
+  }
+
+  return rows.filter((r) => r.some((cell) => cell.trim() !== ''));
+}
+
+function parseSpreadsheetMlWorksheets(xmlText: string): Record<string, string[][]> {
+  if (typeof DOMParser === 'undefined') return {};
+  const doc = new DOMParser().parseFromString(xmlText, 'application/xml');
+  if (doc.querySelector('parsererror')) {
+    throw new Error('Invalid Excel XML (.xls) workbook file.');
+  }
+  const tables: Record<string, string[][]> = {};
+  const worksheets = Array.from(doc.getElementsByTagNameNS('*', 'Worksheet'));
+  const fallbackWorksheets =
+    worksheets.length > 0 ? worksheets : Array.from(doc.getElementsByTagName('Worksheet'));
+
+  for (const ws of fallbackWorksheets) {
+    const name =
+      ws.getAttribute('ss:Name') ||
+      ws.getAttributeNS('urn:schemas-microsoft-com:office:spreadsheet', 'Name') ||
+      ws.getAttribute('Name') ||
+      '';
+    if (!name) continue;
+    const rows: string[][] = [];
+    const rowEls = Array.from(ws.getElementsByTagName('*')).filter(
+      (el) => el.localName === 'Row'
+    );
+    for (const rowEl of rowEls) {
+      const cells: string[] = [];
+      let colCursor = 0;
+      const cellEls = Array.from(rowEl.children).filter((el) => el.localName === 'Cell');
+      for (const cellEl of cellEls) {
+        const idxAttr =
+          cellEl.getAttribute('ss:Index') ||
+          cellEl.getAttributeNS('urn:schemas-microsoft-com:office:spreadsheet', 'Index');
+        if (idxAttr) {
+          const targetIdx = Math.max(0, Number(idxAttr) - 1);
+          while (colCursor < targetIdx) {
+            cells.push('');
+            colCursor += 1;
+          }
+        }
+        const dataEl = Array.from(cellEl.children).find((el) => el.localName === 'Data');
+        cells.push(dataEl?.textContent ?? cellEl.textContent ?? '');
+        colCursor += 1;
+      }
+      if (cells.length > 0) rows.push(cells);
+    }
+    tables[name] = rows;
+  }
+  return tables;
+}
+
+export interface OfflineImportAnalysisResult {
+  userDiffs: SheetUserPullDiff[];
+  curriculumDiff: SheetCurriculumPullDiff | null;
+  hasUsersTable: boolean;
+  hasCurriculumTables: boolean;
+}
+
+export async function parseOfflineImportFile(
+  rawText: string,
+  fileName: string,
+  currentUsers: AdminUserRow[]
+): Promise<OfflineImportAnalysisResult> {
+  const trimmed = rawText.trim();
+  const lowerName = fileName.toLowerCase();
+
+  let tables: Record<string, (string | number | boolean)[][]> = {};
+  let parsedJsonOverrides: CurriculumOverridesRecord | null = null;
+
+  if (lowerName.endsWith('.json') || trimmed.startsWith('{')) {
+    const parsed = JSON.parse(trimmed) as Partial<KotoJsonBackupPayload> & {
+      customVocab?: CustomVocabOverride[];
+      customDrills?: CustomDrillOverride[];
+    };
+    if (parsed.tables && typeof parsed.tables === 'object') {
+      tables = parsed.tables;
+    } else if (Array.isArray(parsed.customVocab) || Array.isArray(parsed.customDrills)) {
+      parsedJsonOverrides = {
+        id: 'n5_custom',
+        customVocab: parsed.customVocab ?? [],
+        customDrills: parsed.customDrills ?? [],
+        updatedByUid: '',
+      };
+    } else {
+      throw new Error('JSON file does not contain KOTO "tables" or curriculum override arrays.');
+    }
+    if (!parsedJsonOverrides && parsed.overrides) {
+      parsedJsonOverrides = parsed.overrides;
+    }
+  } else if (
+    lowerName.endsWith('.xls') ||
+    lowerName.endsWith('.xml') ||
+    trimmed.startsWith('<?xml') ||
+    trimmed.includes('<Workbook')
+  ) {
+    tables = parseSpreadsheetMlWorksheets(trimmed);
+  } else {
+    const rows = parseCsvOrTsv(trimmed);
+    if (rows.length <= 1) {
+      throw new Error('CSV/TSV file has no data rows.');
+    }
+    const header = rows[0].map((c) => c.trim());
+    if (header.includes('uid') && header.includes('role') && header.includes('status')) {
+      tables.Users = rows;
+    } else if (header.includes('word') && header.includes('lesson') && header.includes('id')) {
+      tables.Vocab_Bank = rows;
+    } else if (
+      header.includes('prompt') &&
+      header.includes('optionsJson') &&
+      header.includes('id')
+    ) {
+      tables.Drills_Bank = rows;
+    } else {
+      throw new Error(
+        'Unrecognized CSV/TSV headers. Expected Users, Vocab_Bank, or Drills_Bank columns.'
+      );
+    }
+  }
+
+  const hasUsersTable = Array.isArray(tables.Users) && tables.Users.length > 1;
+  const userDiffs = hasUsersTable ? diffUsersFromRows(tables.Users, currentUsers) : [];
+
+  const vocabRows = tables.Vocab_Bank ?? [];
+  const drillRows = tables.Drills_Bank ?? [];
+  const hasCurriculumTables = vocabRows.length > 1 || drillRows.length > 1;
+
+  let curriculumDiff: SheetCurriculumPullDiff | null = null;
+  if (hasCurriculumTables) {
+    curriculumDiff = await diffCurriculumFromRows(vocabRows, drillRows);
+  } else if (parsedJsonOverrides) {
+    curriculumDiff = {
+      customVocab: parsedJsonOverrides.customVocab ?? [],
+      customDrills: parsedJsonOverrides.customDrills ?? [],
+      addedVocabCount: parsedJsonOverrides.customVocab?.length ?? 0,
+      modifiedVocabCount: 0,
+      addedDrillsCount: parsedJsonOverrides.customDrills?.length ?? 0,
+      modifiedDrillsCount: 0,
+    };
+  }
+
+  return {
+    userDiffs,
+    curriculumDiff,
+    hasUsersTable,
+    hasCurriculumTables: hasCurriculumTables || Boolean(parsedJsonOverrides),
+  };
 }

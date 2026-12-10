@@ -305,6 +305,9 @@ export interface LearnerAnalyticsRow {
   completedLessonsCount: number;
   masteredLessonsCount: number;
   avg4PillarPct: number;
+  kanaMastered: boolean;
+  kanaQuizPct: number;
+  kanaTracedCount: number;
   bestMockScore: number;
   examAttemptsCount: number;
   avgExamPct: number;

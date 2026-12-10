@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Database,
   ExternalLink,
@@ -19,10 +19,16 @@ import {
   Link2,
   BarChart3,
   BookMarked,
+  FileSpreadsheet,
+  FileJson,
+  Upload,
+  Clock,
+  SlidersHorizontal,
+  Info,
 } from 'lucide-react';
 import { useKoto } from '@/context/KotoContext';
 import { AVAILABLE_LESSONS_COUNT } from '@/lib/minna-index';
-import { getAccessToken } from '@/lib/firebase';
+import { getAccessToken, getSheetsTokenMeta } from '@/lib/firebase';
 import {
   fetchAdminSheetConfig,
   fetchAdminUsersPage,
@@ -34,6 +40,8 @@ import {
 import {
   AdminUserRow,
   BOOTSTRAP_ADMIN_EMAIL,
+  CustomDrillOverride,
+  CustomVocabOverride,
   LearnerAnalyticsRow,
   UserAccessStatus,
   UserRole,
@@ -41,13 +49,17 @@ import {
 } from '@/lib/koto-db-types';
 import {
   buildFullSheetPayload,
+  buildJsonBackupPayload,
   computeLearnerAnalyticsRows,
   createMasterSpreadsheet,
   ensureKotoTabs,
   extractSpreadsheetId,
+  generateExcelSpreadsheetMl,
   inspectSpreadsheet,
+  isGoogleTokenInvalidError,
   KOTO_SHEET_TABS,
   listDriveSpreadsheets,
+  parseOfflineImportFile,
   pullCurriculumFromGoogleSheets,
   pullLearnerAnalyticsFromGoogleSheets,
   pullUsersFromGoogleSheets,
@@ -57,6 +69,7 @@ import {
   SheetUserPullDiff,
 } from '@/lib/sheets-sync';
 import { localizeAccountRole, localizeAccountStatus } from '@/lib/koto-i18n';
+import { CurriculumOverridesEditor } from '@/components/admin/CurriculumOverridesEditor';
 
 type ConfirmModalState =
   | {
@@ -88,6 +101,12 @@ type ConfirmModalState =
       diff: SheetCurriculumPullDiff;
     }
   | {
+      type: 'offline-import';
+      fileName: string;
+      userDiffs: SheetUserPullDiff[];
+      curriculumDiff: SheetCurriculumPullDiff | null;
+    }
+  | {
       type: 'user-mutation';
       targetUid: string;
       email: string;
@@ -97,13 +116,27 @@ type ConfirmModalState =
     }
   | null;
 
+function triggerBlobDownload(content: string, filename: string, mimeType: string): void {
+  const blob = new Blob(['\uFEFF', content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export function AdminSheetsView() {
   const {
     firebaseUser,
     userAccount,
     userEmail,
     hasOAuthToken,
-    signInWithGoogle,
+    oauthTokenExpiresAtMs,
+    authorizeSheetsOAuth,
+    invalidateSheetsToken,
     setRoute,
     showToast,
     t: tr,
@@ -117,13 +150,18 @@ export function AdminSheetsView() {
   const [loadingData, setLoadingData] = useState(true);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
+  const [oauthErrorCode, setOauthErrorCode] = useState<string | null>(null);
+  const [tokenRemainingMin, setTokenRemainingMin] = useState<number>(0);
 
-  // Sheet Link / Drive Picker State
+  // Sheet Link / Drive Picker / Inline Editor State
   const [sheetUrlInput, setSheetUrlInput] = useState('');
   const [driveFiles, setDriveFiles] = useState<
     { id: string; name: string; webViewLink?: string; modifiedTime?: string }[]
   >([]);
   const [showDrivePicker, setShowDrivePicker] = useState(false);
+  const [showOverridesEditor, setShowOverridesEditor] = useState(false);
+  const [savingOverrides, setSavingOverrides] = useState(false);
+  const offlineFileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Classroom Analytics (Firestore live vs Google Sheets pulled snapshot)
   const [analyticsSource, setAnalyticsSource] = useState<'firestore' | 'sheets'>('firestore');
@@ -144,7 +182,20 @@ export function AdminSheetsView() {
 
   const isAdmin = userAccount?.role === 'admin' && userAccount?.status === 'active';
   const token = getAccessToken();
-  const hasToken = Boolean(token || hasOAuthToken);
+  const hasToken = Boolean(token && (hasOAuthToken || oauthTokenExpiresAtMs !== null));
+
+  useEffect(() => {
+    const syncMeta = () => {
+      const meta = getSheetsTokenMeta();
+      setTokenRemainingMin(meta.remainingMinutes);
+      if (meta.isExpired && hasOAuthToken) {
+        invalidateSheetsToken();
+      }
+    };
+    syncMeta();
+    const timer = setInterval(syncMeta, 15_000);
+    return () => clearInterval(timer);
+  }, [hasOAuthToken, oauthTokenExpiresAtMs, invalidateSheetsToken]);
 
   const loadConsoleData = useCallback(
     async (
@@ -198,16 +249,91 @@ export function AdminSheetsView() {
   const requireToken = useCallback((): string | null => {
     const activeTok = getAccessToken();
     if (!activeTok) {
+      if (hasOAuthToken) invalidateSheetsToken();
+      setOauthErrorCode('missing-token');
       setErrorBanner(
         tr(
-          'Token phiên Google Drive & Sheets chưa kích hoạt trong bộ nhớ. Hãy bấm "Cấp lại quyền Google Sheets" trước.',
-          'Google Drive & Sheets session token is not active in memory. Click "Re-authorize Google Sheets Session" first.'
+          'Token phiên Google Drive & Sheets chưa kích hoạt hoặc đã hết hạn (~55 phút). Hãy bấm "Cấp lại quyền Google Sheets" hoặc dùng bộ Xuất/Nhập ngoại tuyến bên dưới.',
+          'Google Drive & Sheets session token is not active or expired (~55 min). Click "Re-authorize Google Sheets Session" or use the Zero-OAuth Offline Export/Import tools below.'
         )
       );
       return null;
     }
     return activeTok;
-  }, [tr]);
+  }, [hasOAuthToken, invalidateSheetsToken, tr]);
+
+  const handleGoogleApiFailure = useCallback(
+    (err: unknown, fallbackVi: string, fallbackEn: string) => {
+      if (isGoogleTokenInvalidError(err)) {
+        invalidateSheetsToken();
+        setOauthErrorCode('token-expired');
+      } else {
+        setOauthErrorCode(null);
+      }
+      setErrorBanner(err instanceof Error ? err.message : tr(fallbackVi, fallbackEn));
+    },
+    [invalidateSheetsToken, tr]
+  );
+
+  const handleAuthorizeSheets = async () => {
+    setBusyAction('oauth-sheets');
+    setErrorBanner(null);
+    setOauthErrorCode(null);
+    try {
+      const res = await authorizeSheetsOAuth();
+      if (!res.ok) {
+        const code = res.errorCode || 'oauth-error';
+        setOauthErrorCode(code);
+        const host = typeof window !== 'undefined' ? window.location.hostname : '';
+        if (code === 'access_denied') {
+          setErrorBanner(
+            tr(
+              `Google OAuth trả về Lỗi 403 (access_denied). Khi ứng dụng đang ở trạng thái Testing, Google chỉ cho phép các email nằm trong danh sách Test Users (Audience) cấp quyền. Hãy kiểm tra tài khoản ${userEmail || 'đang đăng nhập'} trong Test Users hoặc dùng tính năng Xuất Excel/JSON ngoại tuyến (không cần OAuth) bên dưới.`,
+              `Google OAuth returned 403 (access_denied). While the app is in Testing status, only emails listed under Test Users (Audience) can authorize Sheets scopes. Verify ${userEmail || 'your Google email'} is added, or use the Zero-OAuth Excel/JSON tools below.`
+            )
+          );
+        } else if (code === 'auth/unauthorized-domain') {
+          setErrorBanner(
+            tr(
+              `Tên miền "${host}" chưa được thêm vào Authorized Domains trong Firebase Authentication → Settings. Thêm "${host}" để bật popup OAuth trên domain này.`,
+              `Domain "${host}" is not listed in Firebase Authentication → Settings → Authorized domains.`
+            )
+          );
+        } else if (code === 'auth/popup-blocked') {
+          setErrorBanner(
+            tr(
+              'Trình duyệt đang chặn cửa sổ popup cấp quyền Google. Vui lòng cho phép popup cho trang này rồi bấm thử lại.',
+              'Browser blocked the Google OAuth popup. Please allow popups for this site and retry.'
+            )
+          );
+        } else if (code === 'auth/user-mismatch') {
+          setErrorBanner(
+            tr(
+              `Tài khoản Google bạn vừa chọn trong popup khác với phiên đăng nhập hiện tại (${userEmail}). Vui lòng chọn đúng tài khoản ${userEmail}.`,
+              `The Google account chosen in the popup does not match your signed-in account (${userEmail}). Please authorize with ${userEmail}.`
+            )
+          );
+        } else if (code === 'auth/popup-closed-by-user') {
+          setErrorBanner(
+            tr(
+              'Bạn đã đóng cửa sổ cấp quyền Google Sheets trước khi hoàn tất.',
+              'Google Sheets authorization popup was closed before completing.'
+            )
+          );
+        } else {
+          setErrorBanner(
+            res.error ||
+              tr(
+                'Không thể hoàn tất cấp quyền Google Sheets.',
+                'Unable to authorize Google Sheets OAuth.'
+              )
+          );
+        }
+      }
+    } finally {
+      setBusyAction(null);
+    }
+  };
 
   const filteredUsers = useMemo(() => {
     const q = userSearch.trim().toLowerCase();
@@ -250,15 +376,16 @@ export function AdminSheetsView() {
     if (!tok) return;
     setBusyAction('drive-list');
     setErrorBanner(null);
+    setOauthErrorCode(null);
     try {
       const files = await listDriveSpreadsheets(tok);
       setDriveFiles(files);
       setShowDrivePicker(true);
     } catch (err) {
-      setErrorBanner(
-        err instanceof Error
-          ? err.message
-          : tr('Không thể tải danh sách tệp Google Drive.', 'Failed to list Google Drive files.')
+      handleGoogleApiFailure(
+        err,
+        'Không thể tải danh sách tệp Google Drive.',
+        'Failed to list Google Drive files.'
       );
     } finally {
       setBusyAction(null);
@@ -309,10 +436,10 @@ export function AdminSheetsView() {
         );
       }
     } catch (err) {
-      setErrorBanner(
-        err instanceof Error
-          ? err.message
-          : tr('Không thể kiểm tra Google Sheet.', 'Failed to inspect Google Sheet.')
+      handleGoogleApiFailure(
+        err,
+        'Không thể kiểm tra Google Sheet.',
+        'Failed to inspect Google Sheet.'
       );
     } finally {
       setBusyAction(null);
@@ -367,108 +494,391 @@ export function AdminSheetsView() {
           diffs,
         });
       }
-    } catch (err) {
-      setErrorBanner(
-        err instanceof Error
-          ? err.message
-          : tr('Không thể kiểm tra tab Users.', 'Failed to inspect Users tab.')
-      );
-    } finally {
-      setBusyAction(null);
-    }
-  };
-
-  const handlePreparePullCurriculum = async () => {
-    const tok = requireToken();
-    if (!tok || !sheetConfig?.spreadsheetId) return;
-    setBusyAction('prepare-pull-curriculum');
-    setErrorBanner(null);
-    try {
-      const diff = await pullCurriculumFromGoogleSheets(tok, sheetConfig.spreadsheetId);
-      setConfirmModal({
-        type: 'pull-curriculum',
-        spreadsheetId: sheetConfig.spreadsheetId,
-        diff,
-      });
-    } catch (err) {
-      setErrorBanner(
-        err instanceof Error
-          ? err.message
-          : tr('Không thể kiểm tra tab Vocab_Bank / Drills_Bank.', 'Failed to inspect Vocab_Bank / Drills_Bank tabs.')
-      );
-    } finally {
-      setBusyAction(null);
-    }
-  };
-
-  const handlePullAnalyticsSnapshot = async () => {
-    const tok = requireToken();
-    if (!tok || !sheetConfig?.spreadsheetId) return;
-    setBusyAction('pull-analytics');
-    setErrorBanner(null);
-    try {
-      const rows = await pullLearnerAnalyticsFromGoogleSheets(tok, sheetConfig.spreadsheetId);
-      if (rows.length === 0) {
-        showToast(
-          tr(
-            'Tab Learner_Analytics chưa có dữ liệu. Hãy bấm "Đẩy toàn bộ DB → Sheets" trước.',
-            'Learner_Analytics tab is empty. Run "Push All DB → Sheets" first.'
-          )
+      } catch (err) {
+        handleGoogleApiFailure(
+          err,
+          'Không thể kiểm tra tab Users.',
+          'Failed to inspect Users tab.'
         );
-      } else {
-        setPulledSheetAnalytics(rows);
-        setAnalyticsSource('sheets');
-        showToast(
-          tr(
-            `Đã đọc ${rows.length} dòng Learner_Analytics từ Google Sheets.`,
-            `Loaded ${rows.length} Learner_Analytics rows from Google Sheets.`
-          )
-        );
+      } finally {
+        setBusyAction(null);
       }
-    } catch (err) {
-      setErrorBanner(
-        err instanceof Error
-          ? err.message
-          : tr('Không thể đọc tab Learner_Analytics.', 'Failed to read Learner_Analytics tab.')
-      );
-    } finally {
-      setBusyAction(null);
-    }
-  };
+    };
 
-  const executeConfirmedAction = async () => {
-    if (!confirmModal || !firebaseUser) return;
-
-    if (confirmModal.type === 'user-mutation') {
-      setBusyAction('user-mutation');
+    const handlePreparePullCurriculum = async () => {
+      const tok = requireToken();
+      if (!tok || !sheetConfig?.spreadsheetId) return;
+      setBusyAction('prepare-pull-curriculum');
       setErrorBanner(null);
       try {
-        await updateUserAccessControl(confirmModal.targetUid, confirmModal.updates);
-        setConfirmModal(null);
-        await loadConsoleData();
+        const diff = await pullCurriculumFromGoogleSheets(tok, sheetConfig.spreadsheetId);
+        setConfirmModal({
+          type: 'pull-curriculum',
+          spreadsheetId: sheetConfig.spreadsheetId,
+          diff,
+        });
+      } catch (err) {
+        handleGoogleApiFailure(
+          err,
+          'Không thể kiểm tra tab Vocab_Bank / Drills_Bank.',
+          'Failed to inspect Vocab_Bank / Drills_Bank tabs.'
+        );
+      } finally {
+        setBusyAction(null);
+      }
+    };
+
+    const handlePullAnalyticsSnapshot = async () => {
+      const tok = requireToken();
+      if (!tok || !sheetConfig?.spreadsheetId) return;
+      setBusyAction('pull-analytics');
+      setErrorBanner(null);
+      try {
+        const rows = await pullLearnerAnalyticsFromGoogleSheets(tok, sheetConfig.spreadsheetId);
+        if (rows.length === 0) {
+          showToast(
+            tr(
+              'Tab Learner_Analytics chưa có dữ liệu. Hãy bấm "Đẩy toàn bộ DB → Sheets" trước.',
+              'Learner_Analytics tab is empty. Run "Push All DB → Sheets" first.'
+            )
+          );
+        } else {
+          setPulledSheetAnalytics(rows);
+          setAnalyticsSource('sheets');
+          showToast(
+            tr(
+              `Đã đọc ${rows.length} dòng Learner_Analytics từ Google Sheets.`,
+              `Loaded ${rows.length} Learner_Analytics rows from Google Sheets.`
+            )
+          );
+        }
+      } catch (err) {
+        handleGoogleApiFailure(
+          err,
+          'Không thể đọc tab Learner_Analytics.',
+          'Failed to read Learner_Analytics tab.'
+        );
+      } finally {
+        setBusyAction(null);
+      }
+    };
+
+    const handleExportExcel = async () => {
+      setBusyAction('export-excel');
+      setErrorBanner(null);
+      try {
+        const fullUsers = await fetchAllUsersForAdmin();
+        const { valueRanges, counts } = await buildFullSheetPayload(fullUsers, userEmail);
+        const xml = generateExcelSpreadsheetMl(valueRanges);
+        const dateTag = new Date().toISOString().slice(0, 10);
+        triggerBlobDownload(
+          xml,
+          `koto-database-13tabs-${dateTag}.xls`,
+          'application/vnd.ms-excel;charset=utf-8'
+        );
         showToast(
           tr(
-            `Đã cập nhật ${confirmModal.displayName}: ${confirmModal.actionLabel}`,
-            `Updated ${confirmModal.displayName}: ${confirmModal.actionLabel}`
+            `Đã tải xuống file Excel 13 bảng (${counts.users} tài khoản, ${counts.vocab} từ vựng, ${counts.drills} bài tập)!`,
+            `Downloaded 13-tab Excel workbook (${counts.users} users, ${counts.vocab} vocab, ${counts.drills} drills)!`
           )
         );
       } catch (err) {
         setErrorBanner(
           err instanceof Error
             ? err.message
-            : tr('Không thể cập nhật quyền truy cập học viên.', 'Failed to update user access.')
+            : tr('Không thể xuất file Excel.', 'Failed to export Excel workbook.')
         );
       } finally {
         setBusyAction(null);
       }
-      return;
-    }
+    };
 
-    const tok = requireToken();
-    if (!tok) {
-      setConfirmModal(null);
-      return;
-    }
+    const handleExportJson = async () => {
+      setBusyAction('export-json');
+      setErrorBanner(null);
+      try {
+        const fullUsers = await fetchAllUsersForAdmin();
+        const payload = await buildJsonBackupPayload(fullUsers, userEmail);
+        const dateTag = new Date().toISOString().slice(0, 10);
+        triggerBlobDownload(
+          JSON.stringify(payload, null, 2),
+          `koto-backup-${dateTag}.json`,
+          'application/json;charset=utf-8'
+        );
+        showToast(
+          tr(
+            `Đã xuất bản sao lưu JSON đầy đủ 13 bảng (${payload.counts.vocab} từ vựng).`,
+            `Exported full 13-table JSON backup (${payload.counts.vocab} vocab).`
+          )
+        );
+      } catch (err) {
+        setErrorBanner(
+          err instanceof Error
+            ? err.message
+            : tr('Không thể xuất JSON backup.', 'Failed to export JSON backup.')
+        );
+      } finally {
+        setBusyAction(null);
+      }
+    };
+
+    const handleOfflineFileSelected = async (
+      e: React.ChangeEvent<HTMLInputElement>
+    ) => {
+      const file = e.target.files?.[0];
+      e.target.value = '';
+      if (!file) return;
+      setBusyAction('offline-import-parse');
+      setErrorBanner(null);
+      try {
+        const text = await file.text();
+        const fullUsers = await fetchAllUsersForAdmin();
+        const result = await parseOfflineImportFile(text, file.name, fullUsers);
+        const hasCurriculumDiff =
+          Boolean(result.curriculumDiff) &&
+          ((result.curriculumDiff?.addedVocabCount ?? 0) > 0 ||
+            (result.curriculumDiff?.modifiedVocabCount ?? 0) > 0 ||
+            (result.curriculumDiff?.addedDrillsCount ?? 0) > 0 ||
+            (result.curriculumDiff?.modifiedDrillsCount ?? 0) > 0 ||
+            (result.curriculumDiff?.customVocab.length ?? 0) !==
+              (curriculumOverrides?.customVocab.length ?? 0) ||
+            (result.curriculumDiff?.customDrills.length ?? 0) !==
+              (curriculumOverrides?.customDrills.length ?? 0));
+
+        if (result.userDiffs.length === 0 && !hasCurriculumDiff) {
+          showToast(
+            tr(
+              'Tệp sao lưu đã khớp hoàn toàn với Firestore hiện tại (không có thay đổi mới).',
+              'Imported file matches current Firestore data (no pending changes).'
+            )
+          );
+          return;
+        }
+
+        setConfirmModal({
+          type: 'offline-import',
+          fileName: file.name,
+          userDiffs: result.userDiffs,
+          curriculumDiff: hasCurriculumDiff ? result.curriculumDiff : null,
+        });
+      } catch (err) {
+        setErrorBanner(
+          err instanceof Error
+            ? err.message
+            : tr('Không thể đọc tệp nhập.', 'Failed to parse import file.')
+        );
+      } finally {
+        setBusyAction(null);
+      }
+    };
+
+    const handleSaveInlineOverrides = async (
+      nextVocab: CustomVocabOverride[],
+      nextDrills: CustomDrillOverride[]
+    ) => {
+      if (!firebaseUser) return;
+      setSavingOverrides(true);
+      setErrorBanner(null);
+      try {
+        const saved = await saveCurriculumOverrides(
+          firebaseUser.uid,
+          nextVocab,
+          nextDrills
+        );
+        await refreshCurriculumOverrides(saved);
+        showToast(
+          tr(
+            `Đã lưu ${saved.customVocab.length} từ vựng & ${saved.customDrills.length} bài tập tùy chỉnh lên Firestore!`,
+            `Saved ${saved.customVocab.length} custom vocab & ${saved.customDrills.length} custom drills to Firestore!`
+          )
+        );
+      } catch (err) {
+        setErrorBanner(
+          err instanceof Error
+            ? err.message
+            : tr(
+                'Không thể lưu bản tùy chỉnh giáo trình.',
+                'Failed to save curriculum overrides.'
+              )
+        );
+      } finally {
+        setSavingOverrides(false);
+      }
+    };
+
+    const executeConfirmedAction = async () => {
+      if (!confirmModal || !firebaseUser) return;
+
+      if (confirmModal.type === 'user-mutation') {
+        setBusyAction('user-mutation');
+        setErrorBanner(null);
+        try {
+          await updateUserAccessControl(confirmModal.targetUid, confirmModal.updates);
+          setConfirmModal(null);
+          await loadConsoleData();
+          showToast(
+            tr(
+              `Đã cập nhật ${confirmModal.displayName}: ${confirmModal.actionLabel}`,
+              `Updated ${confirmModal.displayName}: ${confirmModal.actionLabel}`
+            )
+          );
+        } catch (err) {
+          setErrorBanner(
+            err instanceof Error
+              ? err.message
+              : tr('Không thể cập nhật quyền truy cập học viên.', 'Failed to update user access.')
+          );
+        } finally {
+          setBusyAction(null);
+        }
+        return;
+      }
+
+      if (confirmModal.type === 'pull-users') {
+        setBusyAction('pull-users');
+        setErrorBanner(null);
+        try {
+          for (const diff of confirmModal.diffs) {
+            await updateUserAccessControl(diff.uid, {
+              role: diff.role,
+              status: diff.status,
+              displayName: diff.displayName,
+            });
+          }
+          const nowIso = new Date().toISOString();
+          if (sheetConfig) {
+            const nextConfig: Omit<WorkspaceSheetConfigRecord, 'updatedAt'> = {
+              ...sheetConfig,
+              lastPullAt: nowIso,
+              lastSyncSummary: tr(
+                `Đã kéo ${confirmModal.diffs.length} cập nhật phân quyền học viên từ Sheets`,
+                `Pulled ${confirmModal.diffs.length} user governance updates from Sheets`
+              ),
+              updatedByUid: firebaseUser.uid,
+            };
+            await saveAdminSheetConfig(nextConfig);
+            setSheetConfig(nextConfig);
+          }
+          setConfirmModal(null);
+          await loadConsoleData();
+          showToast(
+            tr(
+              `Đã cập nhật ${confirmModal.diffs.length} học viên từ Google Sheets.`,
+              `Applied ${confirmModal.diffs.length} user changes from Google Sheets.`
+            )
+          );
+        } catch (err) {
+          setErrorBanner(
+            err instanceof Error
+              ? err.message
+              : tr('Không thể áp dụng thay đổi học viên.', 'Failed to apply user changes.')
+          );
+        } finally {
+          setBusyAction(null);
+        }
+        return;
+      }
+
+      if (confirmModal.type === 'pull-curriculum') {
+        setBusyAction('pull-curriculum');
+        setErrorBanner(null);
+        try {
+          const saved = await saveCurriculumOverrides(
+            firebaseUser.uid,
+            confirmModal.diff.customVocab,
+            confirmModal.diff.customDrills
+          );
+          await refreshCurriculumOverrides(saved);
+          const nowIso = new Date().toISOString();
+          if (sheetConfig) {
+            const nextConfig: Omit<WorkspaceSheetConfigRecord, 'updatedAt'> = {
+              ...sheetConfig,
+              lastPullAt: nowIso,
+              lastSyncSummary: tr(
+                `Đã kéo ${saved.customVocab.length} từ vựng & ${saved.customDrills.length} bài tập tùy chỉnh từ Sheets`,
+                `Pulled ${saved.customVocab.length} custom vocab & ${saved.customDrills.length} custom drills from Sheets`
+              ),
+              updatedByUid: firebaseUser.uid,
+            };
+            await saveAdminSheetConfig(nextConfig);
+            setSheetConfig(nextConfig);
+          }
+          setConfirmModal(null);
+          showToast(
+            tr(
+              `Đã đồng bộ ${saved.customVocab.length} từ vựng & ${saved.customDrills.length} bài tập tùy chỉnh vào Firestore!`,
+              `Synced ${saved.customVocab.length} custom vocab & ${saved.customDrills.length} custom drills to Firestore!`
+            )
+          );
+        } catch (err) {
+          setErrorBanner(
+            err instanceof Error
+              ? err.message
+              : tr(
+                  'Không thể áp dụng bản tùy chỉnh giáo trình.',
+                  'Failed to apply custom curriculum overrides.'
+                )
+          );
+        } finally {
+          setBusyAction(null);
+        }
+        return;
+      }
+
+      if (confirmModal.type === 'offline-import') {
+        setBusyAction('offline-import');
+        setErrorBanner(null);
+        try {
+          let appliedUsers = 0;
+          if (confirmModal.userDiffs.length > 0) {
+            for (const diff of confirmModal.userDiffs) {
+              await updateUserAccessControl(diff.uid, {
+                role: diff.role,
+                status: diff.status,
+                displayName: diff.displayName,
+              });
+              appliedUsers += 1;
+            }
+          }
+          let vocabCount = 0;
+          let drillCount = 0;
+          if (confirmModal.curriculumDiff) {
+            const saved = await saveCurriculumOverrides(
+              firebaseUser.uid,
+              confirmModal.curriculumDiff.customVocab,
+              confirmModal.curriculumDiff.customDrills
+            );
+            await refreshCurriculumOverrides(saved);
+            vocabCount = saved.customVocab.length;
+            drillCount = saved.customDrills.length;
+          }
+          setConfirmModal(null);
+          if (appliedUsers > 0) {
+            await loadConsoleData();
+          }
+          showToast(
+            tr(
+              `Đã nhập từ ${confirmModal.fileName}: ${appliedUsers} học viên, ${vocabCount} từ vựng, ${drillCount} bài tập.`,
+              `Imported ${confirmModal.fileName}: ${appliedUsers} users, ${vocabCount} vocab, ${drillCount} drills.`
+            )
+          );
+        } catch (err) {
+          setErrorBanner(
+            err instanceof Error
+              ? err.message
+              : tr('Không thể áp dụng dữ liệu từ tệp nhập.', 'Failed to apply offline import.')
+          );
+        } finally {
+          setBusyAction(null);
+        }
+        return;
+      }
+
+      const tok = requireToken();
+      if (!tok) {
+        setConfirmModal(null);
+        return;
+      }
 
     if (confirmModal.type === 'create-sheet') {
       setBusyAction('create-sheet');
@@ -498,10 +908,10 @@ export function AdminSheetsView() {
           )
         );
       } catch (err) {
-        setErrorBanner(
-          err instanceof Error
-            ? err.message
-            : tr('Không thể tạo Google Sheet.', 'Failed to create Google Sheet.')
+        handleGoogleApiFailure(
+          err,
+          'Không thể tạo Google Sheet.',
+          'Failed to create Google Sheet.'
         );
       } finally {
         setBusyAction(null);
@@ -538,10 +948,10 @@ export function AdminSheetsView() {
           )
         );
       } catch (err) {
-        setErrorBanner(
-          err instanceof Error
-            ? err.message
-            : tr('Không thể thêm các tab còn thiếu.', 'Failed to add missing tabs.')
+        handleGoogleApiFailure(
+          err,
+          'Không thể thêm các tab còn thiếu.',
+          'Failed to add missing tabs.'
         );
       } finally {
         setBusyAction(null);
@@ -583,105 +993,15 @@ export function AdminSheetsView() {
           )
         );
       } catch (err) {
-        setErrorBanner(
-          err instanceof Error
-            ? err.message
-            : tr('Không thể đẩy cơ sở dữ liệu lên Sheets.', 'Failed to push database to Sheets.')
+        handleGoogleApiFailure(
+          err,
+          'Không thể đẩy cơ sở dữ liệu lên Sheets.',
+          'Failed to push database to Sheets.'
         );
       } finally {
         setBusyAction(null);
       }
       return;
-    }
-
-    if (confirmModal.type === 'pull-users') {
-      setBusyAction('pull-users');
-      setErrorBanner(null);
-      try {
-        for (const diff of confirmModal.diffs) {
-          await updateUserAccessControl(diff.uid, {
-            role: diff.role,
-            status: diff.status,
-            displayName: diff.displayName,
-          });
-        }
-        const nowIso = new Date().toISOString();
-        if (sheetConfig) {
-          const nextConfig: Omit<WorkspaceSheetConfigRecord, 'updatedAt'> = {
-            ...sheetConfig,
-            lastPullAt: nowIso,
-            lastSyncSummary: tr(
-              `Đã kéo ${confirmModal.diffs.length} cập nhật phân quyền học viên từ Sheets`,
-              `Pulled ${confirmModal.diffs.length} user governance updates from Sheets`
-            ),
-            updatedByUid: firebaseUser.uid,
-          };
-          await saveAdminSheetConfig(nextConfig);
-          setSheetConfig(nextConfig);
-        }
-        setConfirmModal(null);
-        await loadConsoleData();
-        showToast(
-          tr(
-            `Đã cập nhật ${confirmModal.diffs.length} học viên từ Google Sheets.`,
-            `Applied ${confirmModal.diffs.length} user changes from Google Sheets.`
-          )
-        );
-      } catch (err) {
-        setErrorBanner(
-          err instanceof Error
-            ? err.message
-            : tr('Không thể áp dụng thay đổi học viên.', 'Failed to apply user changes.')
-        );
-      } finally {
-        setBusyAction(null);
-      }
-      return;
-    }
-
-    if (confirmModal.type === 'pull-curriculum') {
-      setBusyAction('pull-curriculum');
-      setErrorBanner(null);
-      try {
-        const saved = await saveCurriculumOverrides(
-          firebaseUser.uid,
-          confirmModal.diff.customVocab,
-          confirmModal.diff.customDrills
-        );
-        await refreshCurriculumOverrides(saved);
-        const nowIso = new Date().toISOString();
-        if (sheetConfig) {
-          const nextConfig: Omit<WorkspaceSheetConfigRecord, 'updatedAt'> = {
-            ...sheetConfig,
-            lastPullAt: nowIso,
-            lastSyncSummary: tr(
-              `Đã kéo ${saved.customVocab.length} từ vựng & ${saved.customDrills.length} bài tập tùy chỉnh từ Sheets`,
-              `Pulled ${saved.customVocab.length} custom vocab & ${saved.customDrills.length} custom drills from Sheets`
-            ),
-            updatedByUid: firebaseUser.uid,
-          };
-          await saveAdminSheetConfig(nextConfig);
-          setSheetConfig(nextConfig);
-        }
-        setConfirmModal(null);
-        showToast(
-          tr(
-            `Đã đồng bộ ${saved.customVocab.length} từ vựng & ${saved.customDrills.length} bài tập tùy chỉnh vào Firestore!`,
-            `Synced ${saved.customVocab.length} custom vocab & ${saved.customDrills.length} custom drills to Firestore!`
-          )
-        );
-      } catch (err) {
-        setErrorBanner(
-          err instanceof Error
-            ? err.message
-            : tr(
-                'Không thể áp dụng bản tùy chỉnh giáo trình.',
-                'Failed to apply custom curriculum overrides.'
-              )
-        );
-      } finally {
-        setBusyAction(null);
-      }
     }
   };
 
@@ -760,17 +1080,27 @@ export function AdminSheetsView() {
           </button>
           <button
             type="button"
-            onClick={() => void signInWithGoogle(true)}
-            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-md text-xs font-semibold cursor-pointer border ${
+            onClick={() => void handleAuthorizeSheets()}
+            disabled={busyAction === 'oauth-sheets'}
+            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-md text-xs font-semibold cursor-pointer border disabled:opacity-60 ${
               hasToken
                 ? 'bg-tertiary-fixed/40 border-tertiary/30 text-tertiary'
                 : 'bg-primary text-on-primary border-primary'
             }`}
           >
-            <KeyRound className="w-3.5 h-3.5" />
+            {busyAction === 'oauth-sheets' ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : hasToken ? (
+              <Clock className="w-3.5 h-3.5" />
+            ) : (
+              <KeyRound className="w-3.5 h-3.5" />
+            )}
             <span>
               {hasToken
-                ? tr('OAuth Sheets đang hoạt động', 'Sheets OAuth Active')
+                ? tr(
+                    `OAuth Sheets · còn ~${Math.max(1, tokenRemainingMin)} phút`,
+                    `Sheets OAuth · ~${Math.max(1, tokenRemainingMin)}m left`
+                  )
                 : tr('Cấp lại quyền Google Sheets', 'Re-authorize Google Sheets Session')}
             </span>
           </button>
@@ -778,18 +1108,51 @@ export function AdminSheetsView() {
       </div>
 
       {errorBanner && (
-        <div className="p-3.5 rounded-md bg-error-container/60 border border-error/30 text-xs text-on-error-container flex items-start justify-between gap-3">
-          <div className="flex items-start gap-2">
-            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-            <span>{errorBanner}</span>
+        <div className="p-3.5 rounded-md bg-error-container/60 border border-error/30 text-xs text-on-error-container space-y-2">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span className="leading-relaxed">{errorBanner}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setErrorBanner(null);
+                setOauthErrorCode(null);
+              }}
+              className="font-mono text-[11px] underline shrink-0 cursor-pointer"
+            >
+              {tr('Đóng', 'Dismiss')}
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={() => setErrorBanner(null)}
-            className="font-mono text-[11px] underline shrink-0 cursor-pointer"
-          >
-            {tr('Đóng', 'Dismiss')}
-          </button>
+          {oauthErrorCode === 'access_denied' && (
+            <div className="pl-6 pt-1 border-t border-error/20 text-[11px] space-y-1 opacity-90">
+              <div className="font-semibold">
+                {tr(
+                  'Checklist khắc phục nhanh Google Cloud Console (khi app đang ở Testing):',
+                  'Quick Google Cloud Console Checklist (while app is in Testing):'
+                )}
+              </div>
+              <div>
+                • Scopes KOTO yêu cầu: <span className="font-mono">drive.file</span> &{' '}
+                <span className="font-mono">spreadsheets</span> (khớp 100% Data Access không cần Restricted verification).
+              </div>
+              <div>
+                •{' '}
+                {tr(
+                  'Audience → Test users: đảm bảo email đang đăng nhập KOTO có mặt trong danh sách Test users.',
+                  'Audience → Test users: verify your signed-in Google email is listed under Test users.'
+                )}
+              </div>
+              <div>
+                •{' '}
+                {tr(
+                  'Gợi ý: Bạn vẫn có thể xuất Excel 13 bảng, sao lưu JSON và biên tập từ vựng/bài tập trực tiếp bên dưới mà không cần OAuth.',
+                  'Tip: Zero-OAuth Excel/JSON Export & Inline Curriculum Editor below work immediately without Sheets OAuth.'
+                )}
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -836,22 +1199,117 @@ export function AdminSheetsView() {
           </div>
         </div>
 
-        {/* Custom Curriculum Overrides Status Badge */}
-        <div className="p-3 rounded-md bg-surface-container-low border border-on-surface/10 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="flex items-center gap-2">
-            <BookMarked className="w-4 h-4 text-primary shrink-0" />
-            <span className="font-semibold text-on-surface">
-              {tr('Bản ghi Tùy chỉnh Chương trình (Firestore Override):', 'Active Curriculum Overrides (Firestore):')}
-            </span>
+        {/* Custom Curriculum Overrides Status Badge + Inline Editor Toggle */}
+        <div className="space-y-2">
+          <div className="p-3 rounded-md bg-surface-container-low border border-on-surface/10 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2">
+              <BookMarked className="w-4 h-4 text-primary shrink-0" />
+              <span className="font-semibold text-on-surface">
+                {tr('Bản ghi Tùy chỉnh Chương trình (Firestore Override):', 'Active Curriculum Overrides (Firestore):')}
+              </span>
+              <span className="font-mono text-[11px] text-on-surface-variant tabular-nums">
+                {curriculumOverrides
+                  ? tr(
+                      `${curriculumOverrides.customVocab.length} từ vựng · ${curriculumOverrides.customDrills.length} bài tập`,
+                      `${curriculumOverrides.customVocab.length} vocab · ${curriculumOverrides.customDrills.length} drills`
+                    )
+                  : tr('0 bản ghi (đang dùng 100% kho chuẩn)', '0 overrides (100% core bank)')}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowOverridesEditor((v) => !v)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xs bg-surface-container-lowest border border-primary/30 text-xs font-semibold text-primary hover:bg-primary-fixed/30 cursor-pointer"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <span>
+                {showOverridesEditor
+                  ? tr('Thu gọn Trình biên tập', 'Close Inline Editor')
+                  : tr('Biên tập Từ vựng / Bài tập trực tiếp', 'Open Inline Vocab & Drills Editor')}
+              </span>
+            </button>
           </div>
-          <span className="font-mono text-[11px] text-on-surface-variant tabular-nums">
-            {curriculumOverrides
-              ? tr(
-                  `${curriculumOverrides.customVocab.length} từ vựng tùy chỉnh · ${curriculumOverrides.customDrills.length} câu bài tập tùy chỉnh`,
-                  `${curriculumOverrides.customVocab.length} custom vocab · ${curriculumOverrides.customDrills.length} custom drills`
-                )
-              : tr('Chưa có tùy chỉnh (đang dùng 100% kho chuẩn)', 'None applied (100% core bank)')}
-          </span>
+
+          {showOverridesEditor && (
+            <CurriculumOverridesEditor
+              overrides={curriculumOverrides}
+              saving={savingOverrides}
+              tr={tr}
+              onSave={handleSaveInlineOverrides}
+            />
+          )}
+        </div>
+
+        {/* Zero-OAuth Offline Export & Import Bar (Always Active) */}
+        <div className="p-3.5 rounded-md bg-surface-container-low border border-on-surface/10 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="space-y-0.5">
+            <div className="text-xs font-bold text-on-surface flex items-center gap-1.5">
+              <FileSpreadsheet className="w-4 h-4 text-secondary" />
+              <span>
+                {tr(
+                  'Sao lưu & Nhập liệu Ngoại tuyến (Không cần Google OAuth)',
+                  'Offline Backup & Restore (Zero-OAuth Fallback)'
+                )}
+              </span>
+            </div>
+            <p className="text-[11px] text-outline">
+              {tr(
+                'Tải trọn bộ 13 bảng dữ liệu (bao gồm Bài 00 Kana & N5–N1) về Excel/JSON hoặc nạp lại tệp đã chỉnh sửa thẳng vào Firestore.',
+                'Download all 13 relational tables (incl. Lesson 00 Kana & N5–N1) as Excel/JSON, or import edited files straight to Firestore.'
+              )}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => void handleExportExcel()}
+              disabled={busyAction !== null}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md bg-surface-container-lowest border border-on-surface/15 text-xs font-semibold text-on-surface hover:border-secondary cursor-pointer disabled:opacity-50"
+            >
+              {busyAction === 'export-excel' ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <FileSpreadsheet className="w-3.5 h-3.5 text-tertiary" />
+              )}
+              <span>{tr('Xuất Excel 13 Bảng (.xls)', 'Export 13-Tab Excel (.xls)')}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void handleExportJson()}
+              disabled={busyAction !== null}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md bg-surface-container-lowest border border-on-surface/15 text-xs font-semibold text-on-surface hover:border-secondary cursor-pointer disabled:opacity-50"
+            >
+              {busyAction === 'export-json' ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <FileJson className="w-3.5 h-3.5 text-secondary" />
+              )}
+              <span>{tr('Xuất JSON Backup', 'Export JSON Backup')}</span>
+            </button>
+
+            <input
+              ref={offlineFileInputRef}
+              type="file"
+              accept=".json,.xls,.xml,.csv,.tsv"
+              onChange={(e) => void handleOfflineFileSelected(e)}
+              className="hidden"
+            />
+            <button
+              type="button"
+              onClick={() => offlineFileInputRef.current?.click()}
+              disabled={busyAction !== null}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md bg-secondary text-on-secondary text-xs font-semibold hover:opacity-90 cursor-pointer disabled:opacity-50"
+            >
+              {busyAction === 'offline-import-parse' ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Upload className="w-3.5 h-3.5" />
+              )}
+              <span>{tr('Nhập JSON / Excel / CSV', 'Import JSON / Excel / CSV')}</span>
+            </button>
+          </div>
         </div>
 
         {/* Paste Existing Sheet URL / ID */}
@@ -895,8 +1353,14 @@ export function AdminSheetsView() {
               </button>
             </div>
             {driveFiles.length === 0 ? (
-              <div className="text-xs text-outline">
-                {tr('Không tìm thấy bảng tính nào trên Google Drive.', 'No spreadsheets found in your Google Drive.')}
+              <div className="text-xs text-outline flex items-start gap-2">
+                <Info className="w-4 h-4 shrink-0 mt-0.5 text-secondary" />
+                <span>
+                  {tr(
+                    'Không tìm thấy bảng tính do KOTO tạo trên Google Drive (quyền tối giản drive.file chỉ hiển thị các file được KOTO tạo hoặc mở qua ứng dụng). Hãy bấm "Tạo Google Sheet chủ" hoặc dán trực tiếp URL/ID bảng tính vào ô phía trên.',
+                    'No KOTO-created spreadsheets found in Drive (minimal drive.file scope only lists files created or opened by KOTO). Click "Create Master Google Sheet" or paste an existing Sheet URL/ID above.'
+                  )}
+                </span>
               </div>
             ) : (
               <div className="max-h-48 overflow-y-auto divide-y divide-on-surface/10">
@@ -1116,6 +1580,7 @@ export function AdminSheetsView() {
             <thead>
               <tr className="border-b border-on-surface/15 text-[10px] font-mono uppercase tracking-wider text-outline">
                 <th className="py-2 pr-3">{tr('Học viên', 'Learner')}</th>
+                <th className="py-2 pr-3 text-right">{tr('Bài 00 Kana', 'Lesson 00 Kana')}</th>
                 <th className="py-2 pr-3 text-right">{tr('Đạt chuẩn', 'Mastered')}</th>
                 <th className="py-2 pr-3 text-right">{tr('TB 4 Trụ cột', 'Avg 4-Pillar')}</th>
                 <th className="py-2 pr-3 text-right">{tr('Thi JLPT', 'Best / Avg Exam')}</th>
@@ -1130,6 +1595,18 @@ export function AdminSheetsView() {
                   <td className="py-2.5 pr-3">
                     <div className="font-semibold text-on-surface">{row.displayName}</div>
                     <div className="text-[10px] font-mono text-outline">{row.email}</div>
+                  </td>
+                  <td className="py-2.5 pr-3 text-right font-mono tabular-nums">
+                    <span
+                      className={`inline-flex items-center gap-1 ${
+                        row.kanaMastered ? 'text-tertiary font-semibold' : 'text-on-surface-variant'
+                      }`}
+                    >
+                      {row.kanaMastered && <CheckCircle2 className="w-3 h-3 shrink-0" />}
+                      <span>
+                        {row.kanaQuizPct}% · {row.kanaTracedCount}/92
+                      </span>
+                    </span>
                   </td>
                   <td className="py-2.5 pr-3 text-right font-mono tabular-nums">
                     {row.masteredLessonsCount}/{AVAILABLE_LESSONS_COUNT} · L{String(row.activeLessonNumber).padStart(2, '0')}
@@ -1155,7 +1632,7 @@ export function AdminSheetsView() {
               ))}
               {displayedAnalytics.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="py-6 text-center text-xs text-outline">
+                  <td colSpan={8} className="py-6 text-center text-xs text-outline">
                     {tr('Chưa có dữ liệu thống kê học viên.', 'No learner analytics records yet.')}
                   </td>
                 </tr>
@@ -1425,6 +1902,7 @@ export function AdminSheetsView() {
                 {confirmModal.type === 'push-sheets' && tr('Xác nhận đẩy 13 bảng CSDL lên Sheets', 'Confirm Pushing 13 Tabs to Google Sheets')}
                 {confirmModal.type === 'pull-users' && tr('Xác nhận kéo thay đổi học viên từ Sheets', 'Confirm Pulling User Changes from Sheets')}
                 {confirmModal.type === 'pull-curriculum' && tr('Xác nhận kéo Từ vựng & Bài tập từ Sheets', 'Confirm Pulling Custom Vocab & Drills')}
+                {confirmModal.type === 'offline-import' && tr('Xác nhận nhập dữ liệu ngoại tuyến vào Firestore', 'Confirm Offline File Import into Firestore')}
                 {confirmModal.type === 'user-mutation' && tr('Xác nhận thay đổi quyền học viên', 'Confirm Learner Access Change')}
               </span>
             </div>
@@ -1507,6 +1985,37 @@ export function AdminSheetsView() {
                         `Total overrides to store: ${confirmModal.diff.customVocab.length} vocab, ${confirmModal.diff.customDrills.length} drills.`
                       )}
                     </div>
+                  </div>
+                </>
+              )}
+              {confirmModal.type === 'offline-import' && (
+                <>
+                  <p>
+                    {tr('Áp dụng thay đổi phát hiện từ tệp', 'Apply changes detected from')}{' '}
+                    <strong className="font-mono text-on-surface">{confirmModal.fileName}</strong>{' '}
+                    {tr('vào Firestore?', 'to Firestore?')}
+                  </p>
+                  <div className="p-3 rounded-md bg-surface-container-low border border-on-surface/10 font-mono text-[11px] space-y-1.5 tabular-nums">
+                    <div>
+                      Users: {confirmModal.userDiffs.length}{' '}
+                      {tr('thay đổi phân quyền/tên', 'account updates')}
+                    </div>
+                    {confirmModal.curriculumDiff ? (
+                      <>
+                        <div>
+                          Vocab_Bank: +{confirmModal.curriculumDiff.addedVocabCount}{' '}
+                          {tr('từ mới', 'added')} · {confirmModal.curriculumDiff.modifiedVocabCount}{' '}
+                          {tr('từ đã sửa', 'modified')} ({confirmModal.curriculumDiff.customVocab.length} total)
+                        </div>
+                        <div>
+                          Drills_Bank: +{confirmModal.curriculumDiff.addedDrillsCount}{' '}
+                          {tr('câu mới', 'added')} · {confirmModal.curriculumDiff.modifiedDrillsCount}{' '}
+                          {tr('câu đã sửa', 'modified')} ({confirmModal.curriculumDiff.customDrills.length} total)
+                        </div>
+                      </>
+                    ) : (
+                      <div>{tr('Giáo trình: không thay đổi.', 'Curriculum: unchanged.')}</div>
+                    )}
                   </div>
                 </>
               )}
