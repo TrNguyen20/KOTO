@@ -46,6 +46,10 @@ const KanjiStudioView = dynamic(
   () => import('@/components/views/KanjiStudioView').then((m) => m.KanjiStudioView),
   { ssr: false, loading: ViewLoadingFallback }
 );
+const KanaFoundationView = dynamic(
+  () => import('@/components/views/KanaFoundationView').then((m) => m.KanaFoundationView),
+  { ssr: false, loading: ViewLoadingFallback }
+);
 const GrammarStudioView = dynamic(
   () => import('@/components/views/GrammarStudioView').then((m) => m.GrammarStudioView),
   { ssr: false, loading: ViewLoadingFallback }
@@ -149,6 +153,8 @@ function KotoRouteViewport() {
         return <VocabularyLabView />;
       case 'kanji-studio':
         return <KanjiStudioView />;
+      case 'kana-foundation':
+        return <KanaFoundationView />;
       case 'grammar-studio':
         return <GrammarStudioView />;
       case 'listening-and-shadowing':

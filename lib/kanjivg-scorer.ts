@@ -5,6 +5,7 @@ import {
 } from '@/lib/offline-db';
 
 export type KanjiVgPackId =
+  | 'kana'
   | 'n5'
   | 'u6'
   | 'u7'
@@ -25,6 +26,7 @@ export type KanjiVgPackId =
   | 'u22';
 
 const ALL_PACK_IDS: KanjiVgPackId[] = [
+  'kana',
   'n5',
   'u6',
   'u7',
@@ -45,11 +47,94 @@ const ALL_PACK_IDS: KanjiVgPackId[] = [
   'u22',
 ];
 
+const KANA_DIACRITIC_MAP: Record<
+  string,
+  { base: string; type: 'dakuten' | 'handakuten' }
+> = {
+  が: { base: 'か', type: 'dakuten' },
+  ぎ: { base: 'き', type: 'dakuten' },
+  ぐ: { base: 'く', type: 'dakuten' },
+  げ: { base: 'け', type: 'dakuten' },
+  ご: { base: 'こ', type: 'dakuten' },
+  ざ: { base: 'さ', type: 'dakuten' },
+  じ: { base: 'し', type: 'dakuten' },
+  ず: { base: 'す', type: 'dakuten' },
+  ぜ: { base: 'せ', type: 'dakuten' },
+  ぞ: { base: 'そ', type: 'dakuten' },
+  だ: { base: 'た', type: 'dakuten' },
+  ぢ: { base: 'ち', type: 'dakuten' },
+  づ: { base: 'つ', type: 'dakuten' },
+  で: { base: 'て', type: 'dakuten' },
+  ど: { base: 'と', type: 'dakuten' },
+  ば: { base: 'は', type: 'dakuten' },
+  び: { base: 'ひ', type: 'dakuten' },
+  ぶ: { base: 'ふ', type: 'dakuten' },
+  べ: { base: 'へ', type: 'dakuten' },
+  ぼ: { base: 'ほ', type: 'dakuten' },
+  ぱ: { base: 'は', type: 'handakuten' },
+  ぴ: { base: 'ひ', type: 'handakuten' },
+  ぷ: { base: 'ふ', type: 'handakuten' },
+  ぺ: { base: 'へ', type: 'handakuten' },
+  ぽ: { base: 'ほ', type: 'handakuten' },
+  ガ: { base: 'カ', type: 'dakuten' },
+  ギ: { base: 'キ', type: 'dakuten' },
+  グ: { base: 'ク', type: 'dakuten' },
+  ゲ: { base: 'ケ', type: 'dakuten' },
+  ゴ: { base: 'コ', type: 'dakuten' },
+  ザ: { base: 'サ', type: 'dakuten' },
+  ジ: { base: 'シ', type: 'dakuten' },
+  ズ: { base: 'ス', type: 'dakuten' },
+  ゼ: { base: 'セ', type: 'dakuten' },
+  ゾ: { base: 'ソ', type: 'dakuten' },
+  ダ: { base: 'タ', type: 'dakuten' },
+  ヂ: { base: 'チ', type: 'dakuten' },
+  ヅ: { base: 'ツ', type: 'dakuten' },
+  デ: { base: 'テ', type: 'dakuten' },
+  ド: { base: 'ト', type: 'dakuten' },
+  バ: { base: 'ハ', type: 'dakuten' },
+  ビ: { base: 'ヒ', type: 'dakuten' },
+  ブ: { base: 'フ', type: 'dakuten' },
+  ベ: { base: 'ヘ', type: 'dakuten' },
+  ボ: { base: 'ホ', type: 'dakuten' },
+  パ: { base: 'ハ', type: 'handakuten' },
+  ピ: { base: 'ヒ', type: 'handakuten' },
+  プ: { base: 'フ', type: 'handakuten' },
+  ペ: { base: 'ヘ', type: 'handakuten' },
+  ポ: { base: 'ホ', type: 'handakuten' },
+};
+
+const DAKUTEN_STROKES = [
+  'M83,16c2,3,4,7,5,11',
+  'M92,13c2,3,4,7,5,11',
+];
+
+const HANDAKUTEN_STROKES = [
+  'M89,14c4,0,7,3,7,7c0,4-3,7-7,7c-4,0-7-3-7-7c0-4,3-7,7-7',
+];
+
+function resolveDerivedKanaStrokes(char: string): string[] | null {
+  const direct = strokeMemoryMap[char];
+  if (Array.isArray(direct) && direct.length > 0) return direct;
+
+  const diacriticInfo = KANA_DIACRITIC_MAP[char];
+  if (diacriticInfo) {
+    const baseStrokes = strokeMemoryMap[diacriticInfo.base];
+    if (Array.isArray(baseStrokes) && baseStrokes.length > 0) {
+      return [
+        ...baseStrokes,
+        ...(diacriticInfo.type === 'dakuten' ? DAKUTEN_STROKES : HANDAKUTEN_STROKES),
+      ];
+    }
+  }
+  return null;
+}
+
 const strokeMemoryMap: Record<string, string[]> = {};
 const loadedPacks = new Set<KanjiVgPackId>();
 const inFlightPacks = new Map<KanjiVgPackId, Promise<Record<string, string[]>>>();
 
 export function getKanjiVgPackIdForLesson(lessonNumber: number): KanjiVgPackId {
+  if (lessonNumber === 0) return 'kana';
   if (lessonNumber <= 25) return 'n5';
   const unitNum = getLessonMeta(Math.max(1, lessonNumber)).unitNumber;
   return `u${Math.max(6, Math.min(22, unitNum))}` as KanjiVgPackId;
@@ -59,6 +144,10 @@ async function importKanjiVgJson(
   packId: KanjiVgPackId
 ): Promise<Record<string, string[]>> {
   switch (packId) {
+    case 'kana': {
+      const mod = await import('@/lib/kanjivg-kana.json');
+      return mod.default as Record<string, string[]>;
+    }
     case 'n5': {
       const mod = await import('@/lib/kanjivg-n5.json');
       return mod.default as Record<string, string[]>;
@@ -175,34 +264,38 @@ export async function preloadKanjiVgForLesson(lessonNumber: number): Promise<voi
   await loadKanjiVgPack(packId);
 }
 
+export async function preloadKanjiVgForKana(): Promise<void> {
+  await loadKanjiVgPack('kana');
+}
+
 export async function ensureKanjiVgForChar(
   char: string,
   lessonNumber?: number
 ): Promise<string[] | null> {
   if (!char) return null;
-  const cached = strokeMemoryMap[char];
-  if (Array.isArray(cached) && cached.length > 0) {
+  const cached = resolveDerivedKanaStrokes(char);
+  if (cached) {
     return cached;
   }
 
-  const preferredOrder: KanjiVgPackId[] = lessonNumber
-    ? [
-        getKanjiVgPackIdForLesson(lessonNumber),
-        ...ALL_PACK_IDS.filter((id) => id !== getKanjiVgPackIdForLesson(lessonNumber)),
-      ]
-    : ALL_PACK_IDS;
+  const preferredOrder: KanjiVgPackId[] =
+    typeof lessonNumber === 'number'
+      ? [
+          getKanjiVgPackIdForLesson(lessonNumber),
+          ...ALL_PACK_IDS.filter((id) => id !== getKanjiVgPackIdForLesson(lessonNumber)),
+        ]
+      : ALL_PACK_IDS;
 
   for (const packId of preferredOrder) {
     if (loadedPacks.has(packId)) continue;
     await loadKanjiVgPack(packId);
-    const found = strokeMemoryMap[char];
-    if (Array.isArray(found) && found.length > 0) {
+    const found = resolveDerivedKanaStrokes(char);
+    if (found) {
       return found;
     }
   }
 
-  const finalCheck = strokeMemoryMap[char];
-  return Array.isArray(finalCheck) && finalCheck.length > 0 ? finalCheck : null;
+  return resolveDerivedKanaStrokes(char);
 }
 
 export interface CanvasPoint {
@@ -224,8 +317,7 @@ export interface KanjiScoreResult {
 }
 
 export function getKanjiVgStrokes(char: string): string[] | null {
-  const strokes = strokeMemoryMap[char];
-  return Array.isArray(strokes) && strokes.length > 0 ? strokes : null;
+  return resolveDerivedKanaStrokes(char);
 }
 
 export function getKanjiVgCoverageCount(): number {

@@ -68,6 +68,7 @@ import {
 } from '@/lib/koto-db-types';
 import {
   buildDeterministicSrsId,
+  computeKanaLesson00Metrics,
   computeLessonCoreProgress,
   computeLessonMasteryBreakdown,
   computeSm2Next,
@@ -266,11 +267,15 @@ interface KotoContextValue {
   activateGeminiKey: (rawKey: string) => Promise<{ ok: boolean; error?: string }>;
   clearGeminiKey: () => void;
 
-  // Selected Entity Deep Links
+  // Selected Entity Deep Links & Kana Quick Drawer
   selectedVocabId: string;
   openVocab: (id: string, lessonNumber?: number) => void;
   selectedKanjiChar: string;
   openKanji: (char: string, lessonNumber?: number) => void;
+  selectedKanaChar: string;
+  openKana: (char?: string) => void;
+  kanaDrawerOpen: boolean;
+  setKanaDrawerOpen: (open: boolean | ((prev: boolean) => boolean)) => void;
   selectedGrammarId: string;
   openGrammar: (id: string, lessonNumber?: number) => void;
 
@@ -343,6 +348,11 @@ interface KotoContextValue {
     forceCompleted?: boolean
   ) => void;
   recordLessonSkillProgress: (lessonNumber: number, patch: LessonSkillPatch) => void;
+  recordKanaQuizResult: (
+    correctCount: number,
+    totalCount: number,
+    confusedMistakes: Record<string, number>
+  ) => void;
   weeklyMinutes: number[];
   weeklyWeekKey: string;
   streakDays: number;
@@ -432,6 +442,8 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
   const [route, setRoute] = useState<KotoRoute>('dashboard');
   const [selectedVocabId, setSelectedVocabId] = useState('kissaten');
   const [selectedKanjiChar, setSelectedKanjiChar] = useState('時');
+  const [selectedKanaChar, setSelectedKanaChar] = useState('あ');
+  const [kanaDrawerOpen, setKanaDrawerOpen] = useState(false);
   const [selectedGrammarId, setSelectedGrammarId] = useState('ni-vs-de');
   const [commandOpen, setCommandOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -1994,12 +2006,29 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
     ]
   );
 
-  // Global keyboard accelerators: ⌘K / Ctrl+K, Escape, Space audio replay
+  // Global keyboard accelerators: ⌘K / Ctrl+K, Alt+K (Kana Drawer), Escape, Space audio replay
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
+        setKanaDrawerOpen(false);
         setCommandOpen((prev) => !prev);
+        return;
+      }
+      if (
+        e.altKey &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        (e.code === 'KeyK' || e.key.toLowerCase() === 'k')
+      ) {
+        e.preventDefault();
+        setCommandOpen(false);
+        setKanaDrawerOpen((prev) => !prev);
+        return;
+      }
+      if (e.key === 'Escape' && kanaDrawerOpen) {
+        e.preventDefault();
+        setKanaDrawerOpen(false);
         return;
       }
       if (e.key === 'Escape' && commandOpen) {
@@ -2010,6 +2039,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
       if (
         e.code === 'Space' &&
         !commandOpen &&
+        !kanaDrawerOpen &&
         route !== 'review-center' &&
         userAccount?.status === 'active'
       ) {
@@ -2031,7 +2061,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [commandOpen, route, lastAudioText, speakJapanese, userAccount?.status]);
+  }, [commandOpen, kanaDrawerOpen, route, lastAudioText, speakJapanese, userAccount?.status]);
 
   const setActiveLessonNumber = useCallback((lessonNumber: number) => {
     const clamped = Math.max(1, Math.min(AVAILABLE_LESSONS_COUNT, lessonNumber));
@@ -2060,6 +2090,14 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
     },
     [setActiveLessonNumber]
   );
+
+  const openKana = useCallback((char?: string) => {
+    if (char) {
+      setSelectedKanaChar(char);
+    }
+    setKanaDrawerOpen(false);
+    setRoute('kana-foundation');
+  }, []);
 
   const openGrammar = useCallback(
     (id: string, lessonNumber?: number) => {
@@ -3027,12 +3065,13 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         }
       }
 
+      const maxKanjiChars = lessonNumber === 0 ? 120 : 40;
       const nextKanjiPracticedChars = Array.from(
         new Set([
           ...(curr.kanjiPracticedChars ?? []),
           ...(patch.kanjiPracticedChar ? [patch.kanjiPracticedChar] : []),
         ])
-      ).slice(0, 40);
+      ).slice(0, maxKanjiChars);
 
       const nextSpeakingCompletedIds = Array.from(
         new Set([
@@ -3108,13 +3147,21 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         coreCompleted: false,
       };
 
-      const breakdown = computeLessonMasteryBreakdown(draftStat);
-      draftStat.overallScore = breakdown.overallScore;
-      draftStat.mastered = breakdown.mastered;
+      if (lessonNumber === 0) {
+        const kanaMetrics = computeKanaLesson00Metrics(draftStat);
+        draftStat.overallScore = kanaMetrics.overallPct;
+        draftStat.mastered = kanaMetrics.mastered;
+        draftStat.coreCompletionPct = kanaMetrics.overallPct;
+        draftStat.coreCompleted = kanaMetrics.mastered;
+      } else {
+        const breakdown = computeLessonMasteryBreakdown(draftStat);
+        draftStat.overallScore = breakdown.overallScore;
+        draftStat.mastered = breakdown.mastered;
 
-      const core = computeLessonCoreProgress(draftStat, knownTotals);
-      draftStat.coreCompletionPct = core.coreCompletionPct;
-      draftStat.coreCompleted = core.coreCompleted;
+        const core = computeLessonCoreProgress(draftStat, knownTotals);
+        draftStat.coreCompletionPct = core.coreCompletionPct;
+        draftStat.coreCompleted = core.coreCompleted;
+      }
 
       const nextStatsMap = { ...lessonStatsRef.current, [key]: draftStat };
       lessonStatsRef.current = nextStatsMap;
@@ -3123,7 +3170,11 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
       recordStudyActivity(2);
 
       let completedJustNow = false;
-      if (core.coreCompleted && !completedLessonsRef.current.includes(lessonNumber)) {
+      if (
+        lessonNumber >= 1 &&
+        draftStat.coreCompleted &&
+        !completedLessonsRef.current.includes(lessonNumber)
+      ) {
         const nextCompleted = [...completedLessonsRef.current, lessonNumber].sort((a, b) => a - b);
         completedLessonsRef.current = nextCompleted;
         setCompletedLessons(nextCompleted);
@@ -3139,9 +3190,68 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         );
       } else if (draftStat.mastered && !wasMastered) {
         showToast(
+          lessonNumber === 0
+            ? uiLocale === 'vi'
+              ? `Bài 00 Kana đạt ${draftStat.overallScore}% — Đã làm chủ bảng chữ cái!`
+              : `Lesson 00 Kana reached ${draftStat.overallScore}% — Kana Foundation Mastered!`
+            : uiLocale === 'vi'
+              ? `Bài ${String(lessonNumber).padStart(2, '0')} đạt ${draftStat.overallScore}% — Đạt chuẩn Thành thạo (習得済み)!`
+              : `Lesson ${String(lessonNumber).padStart(2, '0')} reached ${draftStat.overallScore}% — Mastered (習得済み)!`
+        );
+      }
+    },
+    [recordStudyActivity, showToast, uiLocale]
+  );
+
+  const recordKanaQuizResult = useCallback(
+    (correctCount: number, totalCount: number, confusedMistakes: Record<string, number>) => {
+      const curr = lessonStatsRef.current['0'] ?? createEmptyLessonStat();
+      const wasMastered = curr.mastered;
+
+      const preservedDrillAnswers: Record<string, number> = {};
+      for (const [k, v] of Object.entries(curr.drillAnswers ?? {})) {
+        if (!k.startsWith('pair_')) {
+          preservedDrillAnswers[k] = v;
+        }
+      }
+      for (const [pairKey, count] of Object.entries(confusedMistakes)) {
+        if (pairKey.startsWith('pair_') && count > 0) {
+          preservedDrillAnswers[pairKey] = count;
+        }
+      }
+
+      const safeTotal = Math.max(1, totalCount);
+      const safeCorrect = Math.max(0, Math.min(safeTotal, correctCount));
+      const kanaSrsCount = srsCardsRef.current.filter(
+        (c) => c.lesson === 0 && c.kind === 'custom'
+      ).length;
+
+      const draftStat: LessonStatRecord = {
+        ...curr,
+        drillsTotal: Math.max(curr.drillsTotal, safeTotal),
+        drillsCorrect: Math.max(curr.drillsCorrect, safeCorrect),
+        kanjiTotal: Math.max(curr.kanjiTotal || 92, 92),
+        vocabQueuedCount: Math.max(curr.vocabQueuedCount ?? 0, kanaSrsCount),
+        drillAnswers: preservedDrillAnswers,
+      };
+
+      const kanaMetrics = computeKanaLesson00Metrics(draftStat);
+      draftStat.overallScore = kanaMetrics.overallPct;
+      draftStat.mastered = kanaMetrics.mastered;
+      draftStat.coreCompletionPct = kanaMetrics.overallPct;
+      draftStat.coreCompleted = kanaMetrics.mastered;
+
+      const nextStatsMap = { ...lessonStatsRef.current, '0': draftStat };
+      lessonStatsRef.current = nextStatsMap;
+      setLessonStats(nextStatsMap);
+
+      recordStudyActivity(3);
+
+      if (draftStat.mastered && !wasMastered) {
+        showToast(
           uiLocale === 'vi'
-            ? `Bài ${String(lessonNumber).padStart(2, '0')} đạt ${draftStat.overallScore}% — Đạt chuẩn Thành thạo (習得済み)!`
-            : `Lesson ${String(lessonNumber).padStart(2, '0')} reached ${draftStat.overallScore}% — Mastered (習得済み)!`
+            ? `Bài 00 Kana đạt ${kanaMetrics.quizPct}% — Sẵn sàng bước vào Bài 01!`
+            : `Lesson 00 Kana reached ${kanaMetrics.quizPct}% — Ready for Lesson 01!`
         );
       }
     },
@@ -3551,6 +3661,10 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         openVocab,
         selectedKanjiChar,
         openKanji,
+        selectedKanaChar,
+        openKana,
+        kanaDrawerOpen,
+        setKanaDrawerOpen,
         selectedGrammarId,
         openGrammar,
         srsCards,
@@ -3580,6 +3694,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         registerLessonCoreTotals,
         toggleCoreItemCompleted,
         recordLessonSkillProgress,
+        recordKanaQuizResult,
         weeklyMinutes,
         weeklyWeekKey,
         streakDays,

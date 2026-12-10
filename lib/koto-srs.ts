@@ -316,3 +316,40 @@ export function computeLessonMasteryBreakdown(stat: LessonStatRecord): {
     mastered: overallScore >= 70,
   };
 }
+
+export function computeKanaLesson00Metrics(stat: LessonStatRecord | undefined): {
+  tracedCount: number;
+  tracedTarget: number;
+  queuedCount: number;
+  quizBestCorrect: number;
+  quizTotal: number;
+  quizPct: number;
+  overallPct: number;
+  mastered: boolean;
+} {
+  const s = stat ?? createEmptyLessonStat();
+  const tracedTarget = Math.max(92, s.kanjiTotal ?? 92);
+  const tracedCount = Math.min(tracedTarget, (s.kanjiPracticedChars ?? []).length);
+  const queuedCount = Math.max((s.vocabCompletedIds ?? []).length, s.vocabQueuedCount ?? 0);
+  const quizTotal = Math.max(20, s.drillsTotal || 20);
+  const quizBestCorrect = Math.min(quizTotal, Math.max(0, s.drillsCorrect ?? 0));
+  const quizPct = s.drillsTotal > 0 ? Math.min(100, Math.round((quizBestCorrect / quizTotal) * 100)) : 0;
+
+  const tracedPct = Math.min(100, Math.round((tracedCount / tracedTarget) * 100));
+  const srsPct = Math.min(100, Math.round((queuedCount / 46) * 100));
+  const overallPct = s.drillsTotal > 0
+    ? Math.min(100, Math.round(quizPct * 0.6 + tracedPct * 0.25 + srsPct * 0.15))
+    : Math.min(100, Math.round(tracedPct * 0.65 + srsPct * 0.35));
+  const mastered = s.drillsTotal > 0 && quizPct >= 75;
+
+  return {
+    tracedCount,
+    tracedTarget,
+    queuedCount,
+    quizBestCorrect,
+    quizTotal,
+    quizPct,
+    overallPct,
+    mastered,
+  };
+}

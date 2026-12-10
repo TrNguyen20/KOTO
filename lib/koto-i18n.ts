@@ -226,6 +226,15 @@ export const ROUTE_LABELS: Record<
     moduleEn: 'Mastery Path',
     jp: '道',
   },
+  'kana-foundation': {
+    vi: 'Bài 00 · Bảng chữ cái Kana',
+    en: 'Lesson 00 · Kana Foundation',
+    realmVi: 'NHẬP MÔN (入門)',
+    realmEn: 'PRE-N5 (入門)',
+    moduleVi: 'Bài 00 · Hiragana & Katakana',
+    moduleEn: 'Lesson 00 · Kana Studio',
+    jp: 'あ・ア',
+  },
   lesson: {
     vi: 'Bài học Minna',
     en: 'Minna Lesson',

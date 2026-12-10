@@ -8,7 +8,11 @@ import {
   UserProgressPayload,
   WritingSubmissionRecord,
 } from '@/lib/koto-db-types';
-import { computeLessonCoreProgress, computeLessonMasteryBreakdown } from '@/lib/koto-srs';
+import {
+  computeKanaLesson00Metrics,
+  computeLessonCoreProgress,
+  computeLessonMasteryBreakdown,
+} from '@/lib/koto-srs';
 import { AVAILABLE_LESSONS_COUNT } from '@/lib/minna-index';
 
 const DEVICE_ID_STORAGE_KEY = 'koto_device_id_v1';
@@ -70,7 +74,8 @@ export function getOrCreateSyncDeviceInfo(): SyncDeviceInfo {
 export function mergeLessonStatRecord(
   local: LessonStatRecord | undefined,
   remote: LessonStatRecord | undefined,
-  preferLocalOnSameKey: boolean
+  preferLocalOnSameKey: boolean,
+  lessonKey = ''
 ): LessonStatRecord | undefined {
   if (!local) return remote;
   if (!remote) return local;
@@ -97,7 +102,7 @@ export function mergeLessonStatRecord(
       ...(local.kanjiPracticedChars ?? []),
       ...(remote.kanjiPracticedChars ?? []),
     ])
-  ).slice(0, 40);
+  ).slice(0, lessonKey === '0' ? 120 : 40);
 
   const speakingCompletedIds = Array.from(
     new Set([
@@ -115,7 +120,7 @@ export function mergeLessonStatRecord(
 
   const vocabCompletedIds = Array.from(
     new Set([...(local.vocabCompletedIds ?? []), ...(remote.vocabCompletedIds ?? [])])
-  ).slice(0, 60);
+  ).slice(0, lessonKey === '0' ? 120 : 60);
 
   const grammarCompletedIds = Array.from(
     new Set([
@@ -177,6 +182,15 @@ export function mergeLessonStatRecord(
     coreCompleted: false,
   };
 
+  if (lessonKey === '0') {
+    const kanaMetrics = computeKanaLesson00Metrics(merged);
+    merged.overallScore = kanaMetrics.quizPct || kanaMetrics.overallPct;
+    merged.mastered = kanaMetrics.mastered;
+    merged.coreCompletionPct = kanaMetrics.overallPct;
+    merged.coreCompleted = kanaMetrics.mastered;
+    return merged;
+  }
+
   const breakdown = computeLessonMasteryBreakdown(merged);
   merged.overallScore = breakdown.overallScore;
   merged.mastered = breakdown.mastered;
@@ -222,7 +236,8 @@ export function mergeProgressPayloads(
     const mergedStat = mergeLessonStatRecord(
       local.lessonStats?.[key],
       remote.lessonStats?.[key],
-      preferLocal
+      preferLocal,
+      key
     );
     if (mergedStat) {
       lessonStats[key] = mergedStat;

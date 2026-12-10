@@ -25,6 +25,7 @@ import { useKoto } from '@/context/KotoContext';
 import { LEARNING_LEVELS, N5_UNITS } from '@/lib/koto-data';
 import { MINNA_LESSONS_META, MINNA_UNITS_META, getLessonMeta } from '@/lib/minna-index';
 import {
+  computeKanaLesson00Metrics,
   computeLessonCoreProgress,
   createEmptyLessonStat,
 } from '@/lib/koto-srs';
@@ -51,6 +52,7 @@ export function LearningPathView() {
     dueCount,
     toggleLessonComplete,
     setRoute,
+    setKanaDrawerOpen,
     studyGoal,
     placementProfile,
     setPlacementModalOpen,
@@ -127,6 +129,17 @@ export function LearningPathView() {
   const n3ProgressPct = Math.round((completedN3Count / 24) * 100);
   const n2ProgressPct = Math.round((completedN2Count / 16) * 100);
   const n1ProgressPct = Math.round((completedN1Count / 12) * 100);
+
+  const kana00Metrics = useMemo(() => {
+    const raw = computeKanaLesson00Metrics(lessonStats['0']);
+    const kanaSrsCount = srsCards.filter(
+      (c) => c.lesson === 0 && c.kind === 'custom'
+    ).length;
+    return {
+      ...raw,
+      queuedCount: Math.max(raw.queuedCount, kanaSrsCount),
+    };
+  }, [lessonStats, srsCards]);
 
   const selectedLevel =
     LEARNING_LEVELS.find((l) => l.id === activeJlpt) ?? LEARNING_LEVELS[0];
@@ -563,6 +576,77 @@ export function LearningPathView() {
                   >
                     {t('Xem lại N2 (Bài 75–90)', 'Review N2 (L75–90)')}
                   </button>
+                </div>
+              )}
+
+              {activeJlpt === 'N5' && selectedUnit === 'ALL' && !search.trim() && (
+                <div className="bg-surface-container-lowest rounded-lg border border-primary/25 p-5 sm:p-6 space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                    <div className="space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
+                        <span className="px-2 py-0.5 rounded-xs bg-primary text-on-primary font-semibold tabular-nums">
+                          {t('NHẬP MÔN · BÀI 00', 'PRE-N5 · LESSON 00')}
+                        </span>
+                        <span className="font-jp text-base font-bold text-on-surface">
+                          ひらがな・カタカナ
+                        </span>
+                        {kana00Metrics.mastered && (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-secondary">
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            {t('Đã đạt chuẩn', 'Mastered')}
+                          </span>
+                        )}
+                      </div>
+                      <h3 className="font-serif text-xl font-bold text-on-surface">
+                        {t(
+                          'Bài 00: Bảng chữ cái & Phát âm chuẩn (Kana)',
+                          'Lesson 00: Kana Alphabet & Pronunciation'
+                        )}
+                      </h3>
+                      <p className="text-xs text-on-surface-variant leading-relaxed max-w-2xl">
+                        {t(
+                          'Chặng khởi động Pre-N5 không khóa Bài 01: nắm vững 46 âm cơ bản, âm đục/bán đục, âm ghép Yōon, quy tắc trường âm/っ/ん, tập nét KanjiVG, nạp SRS và luyện phản xạ 20 câu.',
+                          'Optional Pre-N5 starter before Lesson 01: master Gojūon, Dakuten, Yōon, special phonetic rules, KanjiVG stroke tracing, SM-2 SRS, and a 20-question Kana Quiz.'
+                        )}
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap sm:flex-col items-end justify-between gap-2 shrink-0">
+                      <div className="text-right">
+                        <div className="text-sm font-mono font-bold text-primary tabular-nums">
+                          {kana00Metrics.overallPct}%
+                        </div>
+                        <div className="text-[11px] text-on-surface-variant font-mono tabular-nums whitespace-nowrap">
+                          {t('Nét', 'Traced')}: {kana00Metrics.tracedCount}/{kana00Metrics.tracedTarget} · Quiz: {kana00Metrics.quizPct}%
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setKanaDrawerOpen(true)}
+                          className="px-3 py-1.5 rounded-md bg-surface-container-low hover:bg-surface-container border border-on-surface/15 text-xs font-semibold text-on-surface cursor-pointer whitespace-nowrap"
+                        >
+                          {t('Tra nhanh あ/ア', 'Quick Chart あ/ア')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setRoute('kana-foundation')}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md bg-primary hover:bg-primary-container text-on-primary text-xs font-semibold cursor-pointer whitespace-nowrap"
+                        >
+                          <Play className="w-3 h-3 fill-current" />
+                          <span>{t('Mở Bài 00', 'Open Lesson 00')}</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="w-full h-1.5 rounded-full bg-surface-container-low overflow-hidden">
+                    <div
+                      className="h-full bg-primary transition-all"
+                      style={{ width: `${kana00Metrics.overallPct}%` }}
+                    />
+                  </div>
                 </div>
               )}
 

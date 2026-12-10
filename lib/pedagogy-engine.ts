@@ -6,7 +6,11 @@ import {
   SrsCardRecord,
   StudyGoalTrack,
 } from '@/lib/koto-db-types';
-import { computeLessonMasteryBreakdown } from '@/lib/koto-srs';
+import {
+  computeKanaLesson00Metrics,
+  computeLessonMasteryBreakdown,
+} from '@/lib/koto-srs';
+import { KANA_CONFUSED_PAIRS } from '@/lib/kana-data';
 import { AVAILABLE_LESSONS_COUNT, getLessonMeta } from '@/lib/minna-index';
 import { loadAllN5Lessons } from '@/lib/minna/n5-engine';
 import { UiLocale } from '@/lib/koto-i18n';
@@ -114,6 +118,23 @@ export function resolveLearnerDiagnosticInsight(params: {
   const activeCode = String(activeLessonNumber).padStart(2, '0');
   const activeMeta = getLessonMeta(activeLessonNumber);
 
+  // 0. Check Lesson 00 (Kana) confused pairs & quiz accuracy
+  const kanaStat = lessonStats['0'];
+  const kanaMetrics = computeKanaLesson00Metrics(kanaStat);
+  const topConfusedPairEntry = kanaStat
+    ? Object.entries(kanaStat.drillAnswers ?? {})
+        .filter(([k, val]) => k.startsWith('pair_') && Number(val) > 0)
+        .sort((a, b) => Number(b[1]) - Number(a[1]))[0]
+    : undefined;
+  const topConfusedGroup = topConfusedPairEntry
+    ? KANA_CONFUSED_PAIRS.find((g) => g.pairKey === topConfusedPairEntry[0])
+    : undefined;
+  const hasKanaWeakness = Boolean(
+    kanaStat &&
+      ((topConfusedPairEntry && Number(topConfusedPairEntry[1]) > 0) ||
+        (kanaStat.drillsTotal > 0 && kanaMetrics.quizPct < 75))
+  );
+
   // 1. Check for weakest answered lesson pillar (prioritize active lesson, then global)
   const lessonCandidates = Object.entries(lessonStats)
     .map(([key, stat]) => {
@@ -177,6 +198,41 @@ export function resolveLearnerDiagnosticInsight(params: {
     activeWeak ??
     lessonCandidates.sort((a, b) => (a.weakest?.pct ?? 100) - (b.weakest?.pct ?? 100))[0];
 
+  if (
+    hasKanaWeakness &&
+    (!pickedWeak?.weakest ||
+      kanaMetrics.quizPct < pickedWeak.weakest.pct ||
+      (topConfusedPairEntry && Number(topConfusedPairEntry[1]) >= 2))
+  ) {
+    const pairChars = topConfusedGroup
+      ? topConfusedGroup.chars.map((c) => `${c.char} (${c.romaji})`).join(' · ')
+      : '';
+    return {
+      badgeText: isVi ? 'NHẦM MẶT CHỮ · BÀI 00 KANA' : 'KANA CONFUSION · LESSON 00',
+      title: topConfusedGroup
+        ? isVi
+          ? `Hay nhầm nhóm ${pairChars}`
+          : `Confused Kana: ${pairChars}`
+        : isVi
+          ? `Phản xạ Kana Bài 00 đạt ${kanaMetrics.quizPct}%`
+          : `Lesson 00 Kana Quiz at ${kanaMetrics.quizPct}%`,
+      explanation: topConfusedGroup
+        ? isVi
+          ? `${topConfusedGroup.ruleVi} (Ghi nhận ${topConfusedPairEntry?.[1] ?? 1} lần nhầm trong Kana Quiz).`
+          : `${topConfusedGroup.ruleEn} (${topConfusedPairEntry?.[1] ?? 1} mistake(s) logged in Kana Quiz).`
+        : isVi
+          ? `Điểm Kana Quiz hiện tại là ${kanaMetrics.quizBestCorrect}/${kanaMetrics.quizTotal} (${kanaMetrics.quizPct}%), dưới ngưỡng chuẩn 75%.`
+          : `Current Kana Quiz best is ${kanaMetrics.quizBestCorrect}/${kanaMetrics.quizTotal} (${kanaMetrics.quizPct}%), below the 75% threshold.`,
+      prescription: isVi
+        ? 'Mở Bài 00 để tập viết nét từng cặp dễ nhầm và làm lại bài phản xạ 20 câu.'
+        : 'Open Lesson 00 to trace confusable pairs and retake the 20-question Kana Quiz.',
+      primaryCtaLabel: isVi ? 'Ôn Bài 00 Kana' : 'Fix Lesson 00 Kana',
+      primaryRoute: 'kana-foundation',
+      secondaryCtaLabel: isVi ? 'Mở Hàng đợi SRS' : 'Open SRS Queue',
+      secondaryRoute: 'review-center',
+    };
+  }
+
   if (pickedWeak?.weakest) {
     const w = pickedWeak.weakest;
     const code = String(pickedWeak.lessonNum).padStart(2, '0');
@@ -207,8 +263,13 @@ export function resolveLearnerDiagnosticInsight(params: {
 
   if (lapsedCards.length > 0) {
     const topCard = lapsedCards[0];
+    const isKanaCard = topCard.lesson === 0 && topCard.kind === 'custom';
     const cardCode =
-      topCard.lesson >= 1 ? `B${String(topCard.lesson).padStart(2, '0')}` : topCard.jlpt;
+      topCard.lesson >= 1
+        ? `B${String(topCard.lesson).padStart(2, '0')}`
+        : isKanaCard
+          ? 'B00'
+          : topCard.jlpt;
     return {
       badgeText: isVi ? `CẢNH BÁO QUÊN · ${lapsedCards.length} THẺ` : `LAPSE ALERT · ${lapsedCards.length}`,
       title: isVi
@@ -227,10 +288,19 @@ export function resolveLearnerDiagnosticInsight(params: {
           ? isVi
             ? `Mở Bài ${String(topCard.lesson).padStart(2, '0')}`
             : `Open L${String(topCard.lesson).padStart(2, '0')}`
-          : isVi
-            ? 'Mở Lộ trình'
-            : 'Open Path',
-      secondaryRoute: topCard.lesson >= 1 ? 'grammar-studio' : 'learning-path',
+          : isKanaCard
+            ? isVi
+              ? 'Mở Bài 00 Kana'
+              : 'Open Lesson 00'
+            : isVi
+              ? 'Mở Lộ trình'
+              : 'Open Path',
+      secondaryRoute:
+        topCard.lesson >= 1
+          ? 'grammar-studio'
+          : isKanaCard
+            ? 'kana-foundation'
+            : 'learning-path',
       primaryLessonNumber: topCard.lesson >= 1 ? topCard.lesson : undefined,
     };
   }

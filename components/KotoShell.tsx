@@ -38,8 +38,10 @@ import {
 import { useKoto } from '@/context/KotoContext';
 import { AiKeyModal } from '@/components/AiKeyModal';
 import { PlacementDiagnosticModal } from '@/components/PlacementDiagnosticModal';
+import { KanaQuickDrawer } from '@/components/KanaQuickDrawer';
 import { OfflineIndicator } from '@/components/PwaManager';
 import { KotoRoute } from '@/lib/koto-data';
+import { buildKanaSearchEntries } from '@/lib/kana-data';
 import {
   localizePos,
   NAV_SECTION_LABELS,
@@ -110,8 +112,10 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
     dueCount,
     commandOpen,
     setCommandOpen,
+    setKanaDrawerOpen,
     openVocab,
     openKanji,
+    openKana,
     openGrammar,
     speakJapanese,
     isOnline,
@@ -133,7 +137,7 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
 
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [searchKind, setSearchKind] = useState<'all' | 'vocab' | 'kanji' | 'grammar'>('all');
+  const [searchKind, setSearchKind] = useState<'all' | 'vocab' | 'kanji' | 'grammar' | 'kana'>('all');
   const [n5Index, setN5Index] = useState<N5SearchEntry[] | null>(null);
   const indexLoading = commandOpen && n5Index === null;
 
@@ -245,13 +249,35 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
     .map((part) => part[0]?.toUpperCase() || '')
     .join('') || 'K';
 
+  const kanaSearchIndex = useMemo(() => buildKanaSearchEntries(), []);
+
+  const kanaResults = useMemo(() => {
+    if (searchKind !== 'all' && searchKind !== 'kana') return [];
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) {
+      return searchKind === 'kana' ? kanaSearchIndex.slice(0, 36) : [];
+    }
+    return kanaSearchIndex
+      .filter(
+        (k) =>
+          k.hiragana.includes(q) ||
+          k.katakana.includes(q) ||
+          k.romaji.toLowerCase().includes(q) ||
+          k.rowLabel.toLowerCase().includes(q) ||
+          k.exampleVi.toLowerCase().includes(q) ||
+          k.exampleEn.toLowerCase().includes(q)
+      )
+      .slice(0, searchKind === 'kana' ? 36 : 8);
+  }, [kanaSearchIndex, searchQuery, searchKind]);
+
   const searchResults = useMemo(() => {
-    if (!n5Index) return [];
+    if (!n5Index || searchKind === 'kana') return [];
     return filterN5SearchIndex(n5Index, searchQuery, searchKind, 36);
   }, [n5Index, searchQuery, searchKind]);
 
   const indexCounts = useMemo(() => {
-    if (!n5Index) return { total: 0, vocab: 0, kanji: 0, grammar: 0 };
+    const kana = kanaSearchIndex.length;
+    if (!n5Index) return { total: kana, vocab: 0, kanji: 0, grammar: 0, kana };
     let vocab = 0;
     let kanji = 0;
     let grammar = 0;
@@ -260,8 +286,8 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
       else if (e.kind === 'kanji') kanji++;
       else grammar++;
     }
-    return { total: n5Index.length, vocab, kanji, grammar };
-  }, [n5Index]);
+    return { total: n5Index.length + kana, vocab, kanji, grammar, kana };
+  }, [n5Index, kanaSearchIndex.length]);
 
   const handleNavClick = (id: KotoRoute) => {
     setRoute(id);
@@ -278,7 +304,8 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
           const Icon = item.icon;
           const isActive =
             route === item.id ||
-            (item.id === 'learning-path' && route === 'lesson');
+            (item.id === 'learning-path' &&
+              (route === 'lesson' || route === 'kana-foundation'));
           const isAiLocked = item.id === 'ai-sensei-tutor' && !geminiKeyActive;
           const itemLabel = ROUTE_LABELS[item.id]?.[uiLocale] ?? item.id;
           return (
@@ -407,22 +434,33 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
           </div>
         </button>
 
-        <div className="flex items-center justify-between px-1 pt-0.5 text-xs text-on-surface-variant">
+        <div className="flex items-center justify-between gap-2 px-1 pt-0.5 text-xs text-on-surface-variant">
           <button
             type="button"
             onClick={() => handleNavClick('settings')}
-            className={`flex items-center gap-1.5 hover:text-primary transition-colors cursor-pointer ${
+            className={`flex items-center gap-1.5 hover:text-primary transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
               route === 'settings' ? 'text-primary font-semibold' : ''
             }`}
           >
             <Settings className="w-3.5 h-3.5" />
             <span>{t('Cài đặt', 'Preferences')}</span>
           </button>
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setKanaDrawerOpen(true);
+                setMobileNavOpen(false);
+              }}
+              className="flex items-center gap-1 hover:text-primary transition-colors cursor-pointer font-jp font-semibold whitespace-nowrap shrink-0"
+              title={t('Bảng chữ cái nhanh あ/ア (Alt+K)', 'Quick Kana Chart あ/ア (Alt+K)')}
+            >
+              <span>あ/ア</span>
+            </button>
             <button
               type="button"
               onClick={() => setCommandOpen(true)}
-              className="flex items-center gap-1 hover:text-primary transition-colors cursor-pointer font-serif"
+              className="flex items-center gap-1 hover:text-primary transition-colors cursor-pointer font-serif whitespace-nowrap shrink-0"
               title={t('Mở Từ điển & Tìm kiếm nhanh (⌘K)', 'Open Dictionary & Quick Search (⌘K)')}
             >
               <BookOpen className="w-3.5 h-3.5" />
@@ -431,7 +469,7 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
             <button
               type="button"
               onClick={() => void signOut()}
-              className="flex items-center gap-1 hover:text-error transition-colors cursor-pointer"
+              className="flex items-center gap-1 hover:text-error transition-colors cursor-pointer shrink-0"
               title={t('Đăng xuất', 'Sign Out')}
             >
               <LogOut className="w-3.5 h-3.5" />
@@ -732,10 +770,11 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
 
             {/* Category Filter Tabs */}
             <div className="px-4 py-2 bg-surface-container-low border-b border-on-surface/10 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-1">
+              <div className="flex flex-wrap items-center gap-1">
                 {(
                   [
                     { id: 'all', label: `${t('Tất cả', 'All')} (${indexCounts.total})` },
+                    { id: 'kana', label: `あ/ア Kana (${indexCounts.kana})` },
                     { id: 'vocab', label: `${t('Từ vựng', 'Vocab')} (${indexCounts.vocab})` },
                     { id: 'kanji', label: `Kanji (${indexCounts.kanji})` },
                     { id: 'grammar', label: `${t('Ngữ pháp', 'Grammar')} (${indexCounts.grammar})` },
@@ -756,12 +795,12 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
                 ))}
               </div>
               <span className="text-[10px] font-mono text-outline">
-                {t('Kho chỉ mục trọn bộ N5–N1 · Bài 01–102', 'Full N5–N1 Corpus Index · L01–102')}
+                {t('Kho chỉ mục trọn bộ N5–N1 · Bài 00–102', 'Full N5–N1 Corpus Index · L00–102')}
               </span>
             </div>
 
             <div className="max-h-[60vh] overflow-y-auto p-3 sm:p-4 space-y-1.5">
-              {indexLoading && !n5Index ? (
+              {indexLoading && !n5Index && searchKind !== 'kana' ? (
                 <div className="py-10 flex items-center justify-center gap-2 text-xs text-outline">
                   <Loader2 className="w-4 h-4 animate-spin text-primary" />
                   <span>
@@ -771,7 +810,7 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
                     )}
                   </span>
                 </div>
-              ) : searchResults.length === 0 ? (
+              ) : searchResults.length === 0 && kanaResults.length === 0 ? (
                 <div className="py-8 text-center text-xs text-outline">
                   {t(
                     `Không tìm thấy kết quả trong kho N5–N1 cho「${searchQuery}」. Hãy thử tiếng Nhật, romaji, tiếng Việt hoặc tiếng Anh.`,
@@ -779,7 +818,68 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
                   )}
                 </div>
               ) : (
-                searchResults.map((entry) => {
+                <>
+                  {kanaResults.map((k) => (
+                    <div
+                      key={`cmd-kana-${k.id}`}
+                      className="flex items-center justify-between gap-2 px-3 py-2 rounded-md hover:bg-surface-container-low border border-transparent hover:border-on-surface/10 transition-colors"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          openKana(k.hiragana);
+                          setCommandOpen(false);
+                        }}
+                        className="flex items-center gap-3 text-left flex-1 min-w-0 cursor-pointer"
+                      >
+                        <span className="text-[10px] font-jp font-bold px-1.5 py-0.5 rounded-xs shrink-0 bg-primary-fixed text-primary">
+                          あ/ア
+                        </span>
+                        <span className="text-[9px] font-mono font-bold px-1 py-0.5 rounded-xs shrink-0 bg-surface-container text-outline">
+                          L00
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-baseline gap-2">
+                            <span className="font-jp text-base font-bold text-on-surface">
+                              {k.hiragana} / {k.katakana}
+                            </span>
+                            <span className="text-[11px] font-mono text-primary font-semibold">
+                              /{k.romaji}/
+                            </span>
+                            <span className="text-[11px] text-outline">
+                              {k.rowLabel}
+                            </span>
+                          </div>
+                          <div className="text-xs text-on-surface-variant truncate">
+                            {uiLocale === 'vi' ? k.exampleVi : k.exampleEn}
+                          </div>
+                        </div>
+                      </button>
+
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => speakJapanese(k.ttsText)}
+                          className="p-1.5 rounded-sm text-secondary hover:bg-secondary-fixed/40 cursor-pointer"
+                          title={t('Nghe phát âm', 'Listen')}
+                        >
+                          <Volume2 className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            openKana(k.hiragana);
+                            setCommandOpen(false);
+                          }}
+                          className="p-1.5 rounded-sm text-outline hover:text-primary cursor-pointer"
+                          title={t('Mở trong Bài 00 Kana', 'Open in Lesson 00 Kana')}
+                        >
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                  {searchResults.map((entry) => {
                   const kindTag =
                     entry.kind === 'vocab'
                       ? { label: '語彙', cls: 'bg-secondary-fixed text-secondary' }
@@ -880,12 +980,16 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
                       </div>
                     </div>
                   );
-                })
+                })}
+                </>
               )}
             </div>
           </div>
         </div>
       )}
+
+      {/* Quick Kana Lookup Drawer (あ/ア · Alt+K) */}
+      <KanaQuickDrawer />
 
       {/* BYOK Gemini API Key Popup */}
       <AiKeyModal />
