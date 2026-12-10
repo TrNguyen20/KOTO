@@ -30,6 +30,8 @@ interface KanjiVgSandboxProps {
   lessonNumber?: number;
   expectedStrokesFallback?: number;
   compact?: boolean;
+  defaultBlind?: boolean;
+  selfTestMode?: boolean;
   onGraded?: (char: string, score: number, tier: KanjiScoreResult['tier']) => void;
 }
 
@@ -40,6 +42,8 @@ export function KanjiVgSandbox({
   lessonNumber,
   expectedStrokesFallback,
   compact = false,
+  defaultBlind = false,
+  selfTestMode = false,
   onGraded,
 }: KanjiVgSandboxProps) {
   const { activeLessonNumber, uiLocale, t } = useKoto();
@@ -83,7 +87,13 @@ export function KanjiVgSandbox({
 
   const [slowSpeed, setSlowSpeed] = useState(false);
   const [showNumbers, setShowNumbers] = useState(true);
-  const [showStencil, setShowStencil] = useState(true);
+  const [stencilOverride, setStencilOverride] = useState<{ forChar: string; value: boolean } | null>(null);
+  const [hintRevealedForChar, setHintRevealedForChar] = useState<string | null>(null);
+
+  const showStencil =
+    stencilOverride && stencilOverride.forChar === char
+      ? stencilOverride.value
+      : !defaultBlind;
 
   const visibleStep =
     animState.forChar === char && animState.step !== null
@@ -325,6 +335,30 @@ export function KanjiVgSandbox({
 
           <div className="flex justify-center">
             <div className="relative w-[240px] h-[240px] sm:w-[264px] sm:h-[264px] rounded-md bg-surface-container-low border border-outline-variant/40 overflow-hidden">
+              {selfTestMode && !scoreResult && hintRevealedForChar !== char && (
+                <div className="absolute inset-0 z-20 bg-surface-container-low/95 backdrop-blur-xs flex flex-col items-center justify-center p-4 text-center gap-3">
+                  <div className="text-xs font-semibold text-on-surface">
+                    {t(
+                      'Đang ở chế độ Tự kiểm tra viết mù',
+                      'Blind Recall Self-Test Active'
+                    )}
+                  </div>
+                  <p className="text-[11px] text-outline leading-relaxed">
+                    {t(
+                      'Hãy viết chữ ở khung bên phải rồi bấm "Chấm nét vẽ", hoặc xem gợi ý nếu quên.',
+                      'Draw the Kanji from memory on the right and check shape, or peek at strokes.'
+                    )}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setHintRevealedForChar(char)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-surface-container-lowest border border-on-surface/15 text-xs font-semibold text-primary hover:border-primary/40 cursor-pointer whitespace-nowrap"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    <span>{t('Xem gợi ý thứ tự nét', 'Reveal Stroke Order')}</span>
+                  </button>
+                </div>
+              )}
               {isLoadingStrokes && (
                 <div className="absolute inset-0 z-10 bg-surface-container-low/85 flex flex-col items-center justify-center gap-2 text-xs text-outline">
                   <Loader2 className="w-5 h-5 animate-spin text-primary" />
@@ -514,7 +548,7 @@ export function KanjiVgSandbox({
             </span>
             <button
               type="button"
-              onClick={() => setShowStencil((v) => !v)}
+              onClick={() => setStencilOverride({ forChar: char, value: !showStencil })}
               className="inline-flex items-center gap-1 text-[11px] font-medium text-outline hover:text-primary cursor-pointer"
             >
               {showStencil ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}

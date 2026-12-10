@@ -112,10 +112,10 @@ export const KANJI_VI_OVERRIDES: Record<
     mnemonicBodyVi:
       'Cấu tạo cân đối gồm hai phần: bên trái là 日 (Mặt trời, vòng tuần hoàn ngày đêm), bên phải là 寺 (Ngôi chùa, gồm đất 土 và đơn vị đo tấc 寸). Khi bóng nắng dịch chuyển qua sân chùa cổ, từng giờ trôi qua.',
     components: [
-      { badgeVi: 'Bộ thủ #72', readingVi: 'ひ・にち (Mặt trời / Ngày)', noteVi: 'Vị trí: bên trái (へん)' },
-      { badgeVi: 'Bộ gợi âm', readingVi: 'てら (Chùa)', noteVi: 'Gợi âm Hán-Nhật cổ "JI"' },
+      { badgeVi: 'Bộ thủ #72', readingVi: 'ひ・にち (Mặt trời / Ngày)', noteVi: 'Vị trí: bên trái (へん) · Biểu nghĩa' },
+      { badgeVi: 'Thành phần biểu âm', readingVi: 'ジ (Tự - Chùa · Kun: てら)', noteVi: 'Truyền âm On "JI" (寺 ジ → 時 ジ)' },
     ],
-    onyomi: { romajiVi: '[ji] · Âm đọc chính trong từ ghép', noteVi: 'Tần suất rất cao (頻出)' },
+    onyomi: { romajiVi: '[ji] · Âm đọc chính trong từ ghép', noteVi: 'Tần suất: Rất cao (頻出)' },
     kunyomi: { romajiVi: '[toki], -どき [-doki] (Biến âm)', noteVi: 'Từ thuần Nhật thông dụng' },
     compounds: [
       { meaningVi: 'Thời gian / Khoảng thời gian', breakdownVi: '時 [thời] + 間 [khoảng]', statusVi: 'Từ vựng đang học' },
@@ -163,8 +163,8 @@ export const KANJI_VI_OVERRIDES: Record<
       { badgeVi: 'Phần nắp trên', readingVi: 'ひとやね (Mái che)', noteVi: 'Hai nét phẩy mác mở rộng phía trên' },
       { badgeVi: 'Thân bát lõi', readingVi: 'りょう (Tốt, ngon)', noteVi: 'Bát cơm dưới nắp đậy' },
     ],
-    onyomi: { romajiVi: '[shoku] · Từ ghép bữa ăn', noteVi: 'Tần suất cao' },
-    kunyomi: { romajiVi: '[taberu] · Ăn', noteVi: 'Động từ cốt lõi N5' },
+    onyomi: { romajiVi: '[shoku] · Âm chính N5 (phụ: ジキ)', noteVi: 'Tần suất: Rất cao (頻出)' },
+    kunyomi: { romajiVi: '[taberu] · Âm chính N5 (phụ: くう)', noteVi: 'Động từ cốt lõi N5' },
     compounds: [
       { meaningVi: 'Bữa ăn / Dùng bữa', breakdownVi: '食 [ăn] + 事 [việc]', statusVi: 'Từ vựng đang học' },
       { meaningVi: 'Nhà ăn / Căn tin', breakdownVi: '食 [ăn] + 堂 [phòng lớn]', statusVi: 'Từ vựng đang học' },
@@ -184,9 +184,9 @@ export const KANJI_VI_OVERRIDES: Record<
       'Dưới mái hiên rộng của bộ 广 (nhà cửa), người bán đứng 占 bày biện hàng hóa phục vụ khách qua đường.',
     components: [
       { badgeVi: 'Bộ thủ #53', readingVi: 'まだれ (Mái nhà)', noteVi: 'Khung bao phía trên và bên trái' },
-      { badgeVi: 'Thành phần gợi âm', readingVi: 'セン (Chiếm chỗ)', noteVi: 'Truyền âm và tạo dáng đứng thẳng' },
+      { badgeVi: 'Thành phần biểu âm', readingVi: 'セン (Chiếm chỗ)', noteVi: 'Truyền âm On và tạo dáng đứng thẳng' },
     ],
-    onyomi: { romajiVi: '[ten] · Từ ghép cửa hiệu', noteVi: 'Tần suất cao' },
+    onyomi: { romajiVi: '[ten] · Âm chính từ ghép cửa hiệu', noteVi: 'Tần suất: Cao (頻出)' },
     kunyomi: { romajiVi: '[mise] · Cửa hàng, tiệm', noteVi: 'Từ thuần Nhật thông dụng' },
     compounds: [
       { meaningVi: 'Quán cà phê cổ điển', breakdownVi: '喫茶 [thưởng trà] + 店 [tiệm]', statusVi: 'Đã thành thạo' },

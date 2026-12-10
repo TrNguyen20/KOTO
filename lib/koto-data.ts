@@ -758,16 +758,16 @@ const RAW_KANJI_ITEMS: KanjiItem[] = [
     radicalNumber: 72,
     recall: 96,
     status: 'Mastered',
-    oracleChar: '𡇙',
-    sealChar: '𪚥',
+    oracleChar: '時',
+    sealChar: '時',
     lineageNote:
-      'The early graph combined the solar sign with a foot marking forward motion, later harmonized with the temple radical.',
+      'The early graph combined the solar sign (日) with a footstep (止) marking forward motion, later harmonized with the temple phonetic component 寺.',
     mnemonicHeadline: '"The Sun over the Temple Marks Time."',
     mnemonicBody:
-      'A visual assembly of two balanced elements: On the left, 日 (the Sun, daylight cycle). On the right, 寺 (temple or steady measure, itself made of ground 土 and sun-dial inch 寸). As shadows traverse the ancient temple stone, hours pass into memory.',
+      'A visual assembly of two balanced elements: On the left, 日 (the Sun, daylight cycle). On the right, 寺 (temple/measure, itself made of earth 土 and sun-dial inch 寸). As shadows traverse the ancient temple stone, hours pass into memory.',
     components: [
-      { glyph: '日', badge: 'Radical #72', reading: 'ひ・にち (Sun / Day)', note: 'Positional: left-side (へん)', accent: 'primary' },
-      { glyph: '寺', badge: 'Phonetic Primitive', reading: 'てら (Temple / Sanctuary)', note: 'Imparts the historical sound "JI"', accent: 'secondary' },
+      { glyph: '日', badge: 'Radical #72', reading: 'ひ・にち (Sun / Day)', note: 'Positional: left-side (へん) · Meaning', accent: 'primary' },
+      { glyph: '寺', badge: 'Phonetic Component', reading: 'ジ (Temple · Kun: てら)', note: 'Imparts On-yomi "JI" (寺 ジ → 時 ジ)', accent: 'secondary' },
     ],
     onyomi: {
       kana: 'ジ',
@@ -875,26 +875,26 @@ const RAW_KANJI_ITEMS: KanjiItem[] = [
     radicalNumber: 184,
     recall: 94,
     status: 'Mastered',
-    oracleChar: '𠊊',
+    oracleChar: '食',
     sealChar: '食',
     lineageNote:
       'Depicts a covered vessel brimming with grain: a roof-like lid over a bowl (良) of steamed rice.',
     mnemonicHeadline: '"A Roof Covering a Bowl of Good Grain."',
     mnemonicBody:
-      'The top sweeping roof 人 covers the phonetic element 良 (good). Together they form the quintessential symbol for nourishment and shared meals.',
+      'The top sweeping roof 人 covers the core vessel 良 (good). Together they form the quintessential symbol for nourishment and shared meals.',
     components: [
       { glyph: '𠆢', badge: 'Lid Component', reading: 'ひとやね (Cover)', note: 'Sweeping top roof strokes', accent: 'primary' },
       { glyph: '良', badge: 'Core Vessel', reading: 'りょう (Good)', note: 'Bowl of grain beneath the lid', accent: 'secondary' },
     ],
     onyomi: {
       kana: 'ショク',
-      romaji: '[shoku] · Meal compounds',
-      note: 'High Frequency',
+      romaji: '[shoku] · Primary N5 reading (also ジキ)',
+      note: 'High Frequency (頻出)',
       compounds: ['食事 (shoku-ji)', '食堂 (shoku-dou)', '和食 (wa-shoku)'],
     },
     kunyomi: {
       kana: 'た(べる)',
-      romaji: '[taberu] · To eat',
+      romaji: '[taberu] · Primary N5 reading (also くう)',
       note: 'Core N5 Verb',
       compounds: ['食べる (taberu)', '食べ物 (tabemono)'],
     },
