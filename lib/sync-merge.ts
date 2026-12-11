@@ -104,6 +104,30 @@ export function mergeLessonStatRecord(
     ])
   ).slice(0, lessonKey === '0' ? 120 : 40);
 
+  const kanjiTracedChars = Array.from(
+    new Set([
+      ...(local.kanjiTracedChars ?? []),
+      ...(remote.kanjiTracedChars ?? []),
+    ])
+  ).slice(0, lessonKey === '0' ? 120 : 40);
+
+  const kanjiBlindPassedChars = Array.from(
+    new Set([
+      ...(local.kanjiBlindPassedChars ?? []),
+      ...(remote.kanjiBlindPassedChars ?? []),
+    ])
+  ).slice(0, lessonKey === '0' ? 120 : 40);
+
+  const kanjiBestScores: Record<string, number> = {};
+  for (const [k, v] of Object.entries(local.kanjiBestScores ?? {})) {
+    if (typeof v === 'number') kanjiBestScores[k] = v;
+  }
+  for (const [k, v] of Object.entries(remote.kanjiBestScores ?? {})) {
+    if (typeof v === 'number') {
+      kanjiBestScores[k] = Math.max(kanjiBestScores[k] ?? 0, v);
+    }
+  }
+
   const speakingCompletedIds = Array.from(
     new Set([
       ...(local.speakingCompletedIds ?? []),
@@ -168,6 +192,9 @@ export function mergeLessonStatRecord(
     vocabQueuedCount: Math.max(local.vocabQueuedCount ?? 0, remote.vocabQueuedCount ?? 0),
     vocabTotal: Math.max(local.vocabTotal ?? 0, remote.vocabTotal ?? 0),
     kanjiPracticedChars,
+    kanjiTracedChars,
+    kanjiBlindPassedChars,
+    kanjiBestScores,
     kanjiTotal: Math.max(local.kanjiTotal ?? 0, remote.kanjiTotal ?? 0),
     speakingCompletedIds,
     speakingTotal: Math.max(local.speakingTotal ?? 0, remote.speakingTotal ?? 0),

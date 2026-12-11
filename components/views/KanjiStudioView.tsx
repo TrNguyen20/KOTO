@@ -15,40 +15,72 @@ import {
   AlertTriangle,
   PenTool,
   BookOpen,
+  ArrowLeft,
   ArrowRight,
   SlidersHorizontal,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import { useKoto } from '@/context/KotoContext';
-import { JlptLevel } from '@/lib/koto-data';
+import { JlptLevel, RubySegment } from '@/lib/koto-data';
 import { useMinnaLesson } from '@/hooks/use-minna-lesson';
 import { LessonSwitcherBar } from '@/components/LessonSwitcherBar';
 import { KanjiVgSandbox } from '@/components/KanjiVgSandbox';
 import { GuidedNextStepBar } from '@/components/GuidedNextStepBar';
-import { KanjiQuickSelfTest } from '@/components/KanjiQuickSelfTest';
+import { KanjiQuickSelfTest, WritingMasterySummary } from '@/components/KanjiQuickSelfTest';
 import { KanjiMindmapPanel } from '@/components/KanjiMindmapPanel';
+import { RubyText } from '@/components/RubyText';
 import { preloadKanjiVgForLesson } from '@/lib/kanjivg-scorer';
 import { loadMinnaLessonPack } from '@/lib/minna/loader';
 import { loadAllN5Lessons } from '@/lib/minna/n5-engine';
 import { MinnaLessonPack } from '@/lib/minna-types';
 import {
+  analyzeCompoundReadingTraits,
+  buildKanjiSrsIndex,
   buildMergedKanjiCatalog,
   getKanjiSrsStatus,
+  isKnownRadicalKey,
   RADICAL_FAMILIES,
+  RADICAL_OTHER_KEY,
   UnifiedKanjiEntry,
 } from '@/lib/kanji-knowledge';
 
 type KanjiTab = 'minna' | 'dissection' | 'strokes' | 'lexicon' | 'matrix' | 'mindmap';
 type JlptFilter = 'all' | JlptLevel;
-type SrsStatusFilter = 'all' | 'mastered' | 'learning' | 'unqueued';
+type SrsStatusFilter = 'all' | 'mastered' | 'learning' | 'unqueued' | 'needs-blind';
+type SortMode = 'lesson' | 'weakest' | 'strokes-asc' | 'jlpt';
 
 const ROSTER_PAGE_SIZE = 36;
 const MATRIX_PAGE_SIZE = 48;
+const SRS_BATCH_MAX = 25;
+const JLPT_ORDER: Record<JlptLevel, number> = { N5: 1, N4: 2, N3: 3, N2: 4, N1: 5 };
+
+function buildCompoundRubySegments(
+  word: string,
+  reading: string,
+  showRuby: boolean
+): RubySegment[] {
+  if (!showRuby || !reading || word === reading) {
+    return [{ text: word }];
+  }
+  const okuriMatch = word.match(/^([\u4e00-\u9faf々]+)([\u3040-\u309f]+)$/);
+  if (okuriMatch && reading.endsWith(okuriMatch[2])) {
+    const stemReading = reading.slice(0, reading.length - okuriMatch[2].length);
+    if (stemReading) {
+      return [{ text: okuriMatch[1], rt: stemReading }, { text: okuriMatch[2] }];
+    }
+  }
+  return [{ text: word, rt: reading }];
+}
 
 export function KanjiStudioView() {
   const {
     activeLessonNumber,
+    setActiveLessonNumber,
     selectedKanjiChar,
     openKanji,
+    returnRouteContext,
+    clearReturnRouteContext,
     setRoute,
     speakJapanese,
     bookmarkedKanji,
@@ -73,22 +105,18 @@ export function KanjiStudioView() {
     void preloadKanjiVgForLesson(activeLessonNumber);
   }, [activeLessonNumber]);
 
-  const [userTab, setUserTab] = useState<KanjiTab>('minna');
-  const [overriddenTabForChar, setOverriddenTabForChar] = useState<string | null>(null);
-  const [manualMinnaSelection, setManualMinnaSelection] = useState<{
-    lesson: number;
-    contextChar: string;
-    char: string;
-  } | null>(null);
-
+  const [activeTab, setActiveTab] = useState<KanjiTab>('minna');
   const [tierChoice, setTierChoice] = useState<'core' | 'deep' | 'all'>('core');
   const [tierOverrideForChar, setTierOverrideForChar] = useState<string | null>(null);
 
-  // Unified 576-Kanji N5-N1 Catalog Filters & Hydration
+  // Unified N5-N1 Catalog Filters, Sort & Hydration
   const [searchQuery, setSearchQuery] = useState('');
   const [jlptFilter, setJlptFilter] = useState<JlptFilter>('all');
   const [srsFilter, setSrsFilter] = useState<SrsStatusFilter>('all');
   const [radicalFilter, setRadicalFilter] = useState<string>('all');
+  const [sortMode, setSortMode] = useState<SortMode>('lesson');
+  const [showAllRadicalsRibbon, setShowAllRadicalsRibbon] = useState(false);
+  const [hideCompoundFurigana, setHideCompoundFurigana] = useState(false);
   const [rosterLimit, setRosterLimit] = useState(ROSTER_PAGE_SIZE);
   const [matrixLimit, setMatrixLimit] = useState(MATRIX_PAGE_SIZE);
   const [selfTestOpen, setSelfTestOpen] = useState(false);
@@ -106,17 +134,50 @@ export function KanjiStudioView() {
   const hydratedPacks = useMemo(() => Object.values(hydratedPacksMap), [hydratedPacksMap]);
   const catalog = useMemo(() => buildMergedKanjiCatalog(hydratedPacks), [hydratedPacks]);
 
+  const kanjiSrsIndex = useMemo(() => buildKanjiSrsIndex(srsCards), [srsCards]);
+  const vocabSrsFrontSet = useMemo(() => {
+    const set = new Set<string>();
+    for (const c of srsCards) {
+      if (c.kind === 'vocab') set.add(c.front);
+    }
+    return set;
+  }, [srsCards]);
+
+  // Build O(1) Writing Mastery Map across all lesson stats
+  const writingMasteryMap = useMemo(() => {
+    const map = new Map<string, WritingMasterySummary>();
+    for (const stat of Object.values(lessonStats)) {
+      for (const ch of stat.kanjiTracedChars ?? []) {
+        const curr = map.get(ch) ?? { traced: false, blindPassed: false, bestScore: 0 };
+        curr.traced = true;
+        map.set(ch, curr);
+      }
+      for (const ch of stat.kanjiBlindPassedChars ?? []) {
+        const curr = map.get(ch) ?? { traced: false, blindPassed: false, bestScore: 0 };
+        curr.blindPassed = true;
+        map.set(ch, curr);
+      }
+      for (const [ch, sc] of Object.entries(stat.kanjiBestScores ?? {})) {
+        const curr = map.get(ch) ?? { traced: false, blindPassed: false, bestScore: 0 };
+        curr.bestScore = Math.max(curr.bestScore, sc);
+        if (sc >= 60) curr.traced = true;
+        map.set(ch, curr);
+      }
+      for (const ch of stat.kanjiPracticedChars ?? []) {
+        const curr = map.get(ch) ?? { traced: false, blindPassed: false, bestScore: 0 };
+        if (curr.bestScore >= 60) curr.traced = true;
+        map.set(ch, curr);
+      }
+    }
+    return map;
+  }, [lessonStats]);
+
   const minnaKanjiList = pack?.kanji ?? [];
   const coreKanjiList = minnaKanjiList.filter((k) => (k.tier ?? 'core') === 'core');
   const deepKanjiList = minnaKanjiList.filter((k) => k.tier === 'deep');
   const hasDeepKanji = deepKanjiList.length > 0;
 
   const deepLinkedKanji = minnaKanjiList.find((k) => k.char === selectedKanjiChar) ?? null;
-  const hasDeepLinkedMinnaKanji = Boolean(deepLinkedKanji);
-  const activeTab: KanjiTab =
-    hasDeepLinkedMinnaKanji && overriddenTabForChar !== selectedKanjiChar
-      ? 'minna'
-      : userTab;
   const hydratingAll =
     !allPacksHydrated &&
     (activeTab === 'lexicon' || activeTab === 'mindmap' || activeTab === 'dissection');
@@ -135,68 +196,115 @@ export function KanjiStudioView() {
         ? deepKanjiList
         : coreKanjiList;
 
-  const selectedMinnaChar =
-    manualMinnaSelection &&
-    manualMinnaSelection.lesson === activeLessonNumber &&
-    manualMinnaSelection.contextChar === selectedKanjiChar
-      ? manualMinnaSelection.char
-      : hasDeepLinkedMinnaKanji
-        ? selectedKanjiChar
-        : '';
-
   const activeMinnaKanji =
-    tierScopedKanjiList.find((k) => k.char === selectedMinnaChar) ??
+    tierScopedKanjiList.find((k) => k.char === selectedKanjiChar) ??
     tierScopedKanjiList[0] ??
     null;
 
   const practicedLessonKanji =
     lessonStats[String(activeLessonNumber)]?.kanjiPracticedChars ?? [];
 
-  const markKanjiPracticed = (charToMark: string, lessonNum = activeLessonNumber, total?: number) => {
-    recordLessonSkillProgress(lessonNum, {
-      kanjiPracticedChar: charToMark,
-      kanjiTotal: total ?? (coreKanjiList.length || minnaKanjiList.length || undefined),
+  const handleKanjiGraded = (
+    gradedChar: string,
+    score: number,
+    meta: { isBlind: boolean; lessonNum: number; total?: number }
+  ) => {
+    const targetLesson = meta.lessonNum >= 1 ? meta.lessonNum : 0;
+    recordLessonSkillProgress(targetLesson, {
+      kanjiPracticedChar: score >= 60 ? gradedChar : undefined,
+      kanjiTracedChar: !meta.isBlind && score >= 60 ? gradedChar : undefined,
+      kanjiBlindPassedChar: meta.isBlind && score >= 75 ? gradedChar : undefined,
+      kanjiStrokeScore: { char: gradedChar, score },
+      kanjiTotal: meta.lessonNum >= 1 ? meta.total : undefined,
     });
   };
 
-  // Pre-filter by Search, JLPT, and SRS first so Radical counts remain accurate & meaningful
+  // Pre-filter by Search, standard JLPT (`officialJlpt`), and SRS/Writing Status
   const preRadicalCatalog = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return catalog.filter((entry) => {
-      if (jlptFilter !== 'all' && entry.jlpt !== jlptFilter) return false;
+      if (jlptFilter !== 'all' && entry.officialJlpt !== jlptFilter) return false;
       if (srsFilter !== 'all') {
-        const st = getKanjiSrsStatus(entry.char, srsCards, nowMs).status;
-        if (srsFilter === 'mastered' && st !== 'mastered') return false;
-        if (srsFilter === 'learning' && st !== 'learning' && st !== 'due') return false;
-        if (srsFilter === 'unqueued' && st !== 'unqueued') return false;
+        if (srsFilter === 'needs-blind') {
+          if (writingMasteryMap.get(entry.char)?.blindPassed) return false;
+        } else {
+          const st = getKanjiSrsStatus(entry.char, kanjiSrsIndex, nowMs).status;
+          if (srsFilter === 'mastered' && st !== 'mastered') return false;
+          if (srsFilter === 'learning' && st !== 'learning' && st !== 'due') return false;
+          if (srsFilter === 'unqueued' && st !== 'unqueued') return false;
+        }
       }
       if (!q) return true;
+      const matchesLesson = entry.appearances.some(
+        (app) =>
+          `l${String(app.lesson).padStart(2, '0')}` === q ||
+          `l${app.lesson}` === q ||
+          `bài ${app.lesson}` === q
+      );
       return (
         entry.char.includes(q) ||
         entry.meaningEn.toLowerCase().includes(q) ||
         entry.meaningVi.toLowerCase().includes(q) ||
+        entry.hanViet.toLowerCase().includes(q) ||
         entry.onyomi.toLowerCase().includes(q) ||
         entry.kunyomi.toLowerCase().includes(q) ||
         entry.radical.toLowerCase().includes(q) ||
-        `l${String(entry.lesson).padStart(2, '0')}` === q ||
-        `bài ${entry.lesson}` === q
+        matchesLesson
       );
     });
-  }, [catalog, searchQuery, jlptFilter, srsFilter, srsCards, nowMs]);
+  }, [catalog, searchQuery, jlptFilter, srsFilter, kanjiSrsIndex, writingMasteryMap, nowMs]);
 
-  const radicalCounts = useMemo(() => {
+  const { radicalCounts, otherRadicalCount } = useMemo(() => {
     const counts = new Map<string, number>();
+    let otherCount = 0;
     for (const entry of preRadicalCatalog) {
       const k = entry.radicalNormalized;
       counts.set(k, (counts.get(k) ?? 0) + 1);
+      if (!isKnownRadicalKey(k)) {
+        otherCount++;
+      }
     }
-    return counts;
+    return { radicalCounts: counts, otherRadicalCount: otherCount };
   }, [preRadicalCatalog]);
 
   const filteredCatalog = useMemo(() => {
-    if (radicalFilter === 'all') return preRadicalCatalog;
-    return preRadicalCatalog.filter((entry) => entry.radicalNormalized === radicalFilter);
-  }, [preRadicalCatalog, radicalFilter]);
+    const base =
+      radicalFilter === 'all'
+        ? preRadicalCatalog
+        : radicalFilter === RADICAL_OTHER_KEY
+          ? preRadicalCatalog.filter((entry) => !isKnownRadicalKey(entry.radicalNormalized))
+          : preRadicalCatalog.filter((entry) => entry.radicalNormalized === radicalFilter);
+
+    if (sortMode === 'lesson') {
+      return [...base].sort((a, b) => {
+        const la = a.lesson >= 1 ? a.lesson : 999;
+        const lb = b.lesson >= 1 ? b.lesson : 999;
+        return la - lb;
+      });
+    }
+    if (sortMode === 'strokes-asc') {
+      return [...base].sort((a, b) => a.strokes - b.strokes || a.lesson - b.lesson);
+    }
+    if (sortMode === 'jlpt') {
+      return [...base].sort(
+        (a, b) => JLPT_ORDER[a.officialJlpt] - JLPT_ORDER[b.officialJlpt] || a.lesson - b.lesson
+      );
+    }
+    // sortMode === 'weakest': due/overdue -> high lapses -> not blind passed -> lowest recall -> unqueued
+    return [...base].sort((a, b) => {
+      const sa = getKanjiSrsStatus(a.char, kanjiSrsIndex, nowMs);
+      const sb = getKanjiSrsStatus(b.char, kanjiSrsIndex, nowMs);
+      const wa = writingMasteryMap.get(a.char);
+      const wb = writingMasteryMap.get(b.char);
+      const scoreWeight = (s: typeof sa, w?: WritingMasterySummary): number => {
+        if (s.status === 'due') return -1000 - s.overdueDays * 20 - s.lapses * 10;
+        if (s.status === 'learning') return -500 + (s.recallPct ?? 50) - (w?.blindPassed ? 0 : 80);
+        if (s.status === 'unqueued') return w?.blindPassed ? 200 : -150;
+        return 500 + (s.recallPct ?? 90);
+      };
+      return scoreWeight(sa, wa) - scoreWeight(sb, wb);
+    });
+  }, [preRadicalCatalog, radicalFilter, sortMode, kanjiSrsIndex, writingMasteryMap, nowMs]);
 
   const activeEntry: UnifiedKanjiEntry =
     filteredCatalog.find((k) => k.char === selectedKanjiChar) ??
@@ -205,7 +313,6 @@ export function KanjiStudioView() {
     catalog[0];
 
   const selectCatalogKanji = (char: string) => {
-    setOverriddenTabForChar(char);
     openKanji(char);
   };
 
@@ -252,24 +359,32 @@ export function KanjiStudioView() {
   }, [activeTab, activeEntry?.lesson, hydratedPacksMap, allPacksHydrated]);
 
   const activeSrsMeta = useMemo(
-    () => getKanjiSrsStatus(activeEntry.char, srsCards, nowMs),
-    [activeEntry.char, srsCards, nowMs]
+    () => getKanjiSrsStatus(activeEntry.char, kanjiSrsIndex, nowMs),
+    [activeEntry.char, kanjiSrsIndex, nowMs]
   );
+
+  const activeWriting = writingMasteryMap.get(activeEntry.char);
 
   const matrixStats = useMemo(() => {
     let mastered = 0;
     let inReview = 0;
     let unqueued = 0;
+    let blindPassed = 0;
+    let traced = 0;
     for (const item of filteredCatalog) {
-      const st = getKanjiSrsStatus(item.char, srsCards, nowMs).status;
+      const st = getKanjiSrsStatus(item.char, kanjiSrsIndex, nowMs).status;
       if (st === 'mastered') mastered++;
       else if (st === 'unqueued') unqueued++;
       else inReview++;
+      const w = writingMasteryMap.get(item.char);
+      if (w?.blindPassed) blindPassed++;
+      if (w?.traced) traced++;
     }
     const total = filteredCatalog.length;
     const masteredPct = total > 0 ? Math.round((mastered / total) * 100) : 0;
-    return { total, mastered, inReview, unqueued, masteredPct };
-  }, [filteredCatalog, srsCards, nowMs]);
+    const blindPct = total > 0 ? Math.round((blindPassed / total) * 100) : 0;
+    return { total, mastered, inReview, unqueued, masteredPct, blindPassed, traced, blindPct };
+  }, [filteredCatalog, kanjiSrsIndex, writingMasteryMap, nowMs]);
 
   const isBookmarked = bookmarkedKanji.includes(activeEntry.char);
   const hasActiveFilters =
@@ -293,52 +408,181 @@ export function KanjiStudioView() {
       front: entry.char,
       reading: `${entry.onyomi} / ${entry.kunyomi}`,
       meaning: isVi ? entry.meaningVi : entry.meaningEn,
-      jlpt: entry.jlpt,
+      jlpt: entry.officialJlpt,
       context: isVi ? entry.mnemonicVi : entry.mnemonicEn,
       lesson: entry.lesson,
       kind: 'kanji',
     });
     if (entry.lesson >= 1) {
-      markKanjiPracticed(entry.char, entry.lesson);
+      recordLessonSkillProgress(entry.lesson, {
+        kanjiPracticedChar: entry.char,
+      });
     }
   };
 
-  const queueCompoundWordToSrs = (
-    comp: UnifiedKanjiEntry['compounds'][number],
+  const queueVocabItemToSrs = (
+    item: { word: string; reading: string; meaningVi: string; meaningEn: string; breakdown?: string; lesson?: number },
     entry: UnifiedKanjiEntry
   ) => {
     addSrsCard({
-      sourceId: `vocab_kanji_${entry.char}_${comp.word}`,
-      front: comp.word,
-      reading: comp.reading,
-      meaning: isVi ? comp.meaningVi : comp.meaningEn,
-      jlpt: entry.jlpt,
-      context: `${entry.char} · ${isVi ? comp.breakdownVi || comp.breakdownEn || '' : comp.breakdownEn || ''}`.trim(),
-      lesson: entry.lesson,
+      sourceId: `vocab_kanji_${entry.char}_${item.word}`,
+      front: item.word,
+      reading: item.reading,
+      meaning: isVi ? item.meaningVi : item.meaningEn,
+      jlpt: entry.officialJlpt,
+      context: `${entry.char} · ${item.breakdown ?? ''}`.trim(),
+      lesson: item.lesson ?? entry.lesson,
       kind: 'vocab',
     });
   };
 
-  const queueAllCompoundsToSrs = (entry: UnifiedKanjiEntry) => {
-    if (entry.compounds.length === 0) return;
-    const added = addSrsCardsBatch(
-      entry.compounds.map((comp) => ({
-        sourceId: `vocab_kanji_${entry.char}_${comp.word}`,
-        front: comp.word,
+  const combinedLexiconItems = useMemo(() => {
+    const items: {
+      word: string;
+      reading: string;
+      romaji: string;
+      meaningEn: string;
+      meaningVi: string;
+      breakdown?: string;
+      pitchType?: string;
+      pos?: string;
+      lesson: number;
+      isJukujikun: boolean;
+      hasRendaku: boolean;
+      okuriganaSplit?: { stem: string; okurigana: string };
+      source: 'core' | 'vocab';
+    }[] = [];
+    const seenWords = new Set<string>();
+
+    const linkByWord = new Map(activeEntry.vocabLinks.map((v) => [v.word, v]));
+    for (const comp of activeEntry.compounds) {
+      seenWords.add(comp.word);
+      const matchedLink = linkByWord.get(comp.word);
+      const traits = analyzeCompoundReadingTraits(comp.word, comp.reading, activeEntry);
+      items.push({
+        word: comp.word,
         reading: comp.reading,
-        meaning: isVi ? comp.meaningVi : comp.meaningEn,
-        jlpt: entry.jlpt,
-        context: `${entry.char} · ${isVi ? comp.breakdownVi || comp.breakdownEn || '' : comp.breakdownEn || ''}`.trim(),
-        lesson: entry.lesson,
+        romaji: comp.romaji,
+        meaningEn: comp.meaningEn,
+        meaningVi: comp.meaningVi,
+        breakdown: isVi ? comp.breakdownVi ?? comp.breakdownEn : comp.breakdownEn,
+        pitchType: matchedLink?.pitchType,
+        pos: matchedLink?.pos,
+        lesson: matchedLink?.lesson ?? activeEntry.lesson,
+        isJukujikun: matchedLink?.isJukujikun ?? traits.isJukujikun,
+        hasRendaku: matchedLink?.hasRendaku ?? traits.hasRendaku,
+        okuriganaSplit: matchedLink?.okuriganaSplit ?? traits.okuriganaSplit,
+        source: 'core',
+      });
+    }
+
+    for (const v of activeEntry.vocabLinks) {
+      if (seenWords.has(v.word)) continue;
+      seenWords.add(v.word);
+      items.push({
+        word: v.word,
+        reading: v.reading,
+        romaji: v.romaji,
+        meaningEn: v.meaningEn,
+        meaningVi: v.meaningVi,
+        pitchType: v.pitchType,
+        pos: v.pos,
+        lesson: v.lesson,
+        isJukujikun: v.isJukujikun,
+        hasRendaku: v.hasRendaku,
+        okuriganaSplit: v.okuriganaSplit,
+        source: 'vocab',
+      });
+    }
+
+    return items;
+  }, [activeEntry, isVi]);
+
+  const unqueuedLexiconItems = useMemo(
+    () => combinedLexiconItems.filter((item) => !vocabSrsFrontSet.has(item.word)),
+    [combinedLexiconItems, vocabSrsFrontSet]
+  );
+
+  const queueLexiconBatchToSrs = () => {
+    if (unqueuedLexiconItems.length === 0) return;
+    const batch = unqueuedLexiconItems.slice(0, SRS_BATCH_MAX);
+    const added = addSrsCardsBatch(
+      batch.map((item) => ({
+        sourceId: `vocab_kanji_${activeEntry.char}_${item.word}`,
+        front: item.word,
+        reading: item.reading,
+        meaning: isVi ? item.meaningVi : item.meaningEn,
+        jlpt: activeEntry.officialJlpt,
+        context: `${activeEntry.char} · ${item.breakdown ?? ''}`.trim(),
+        lesson: item.lesson,
         kind: 'vocab' as const,
       }))
     );
     showToast(
       added > 0
-        ? t(`Đã nạp ${added} từ ghép của 「${entry.char}」 vào SRS.`, `Added ${added} compounds for 「${entry.char}」 to SRS.`)
-        : t(`Tất cả từ ghép của 「${entry.char}」 đã có trong SRS.`, `All compounds for 「${entry.char}」 are already in SRS.`)
+        ? t(
+            `Đã nạp ${added} từ ghép của 「${activeEntry.char}」 vào SRS.`,
+            `Queued ${added} compounds for 「${activeEntry.char}」 in SRS.`
+          )
+        : t(
+            `Tất cả từ ghép của 「${activeEntry.char}」 đã có trong SRS.`,
+            `All compounds for 「${activeEntry.char}」 are already in SRS.`
+          )
     );
   };
+
+  const unqueuedMatrixKanji = useMemo(
+    () =>
+      filteredCatalog.filter(
+        (k) => getKanjiSrsStatus(k.char, kanjiSrsIndex, nowMs).status === 'unqueued'
+      ),
+    [filteredCatalog, kanjiSrsIndex, nowMs]
+  );
+
+  const queueMatrixBatchToSrs = () => {
+    if (unqueuedMatrixKanji.length === 0) return;
+    const batch = unqueuedMatrixKanji.slice(0, SRS_BATCH_MAX);
+    const added = addSrsCardsBatch(
+      batch.map((entry) => ({
+        sourceId: `kanji_l${entry.lesson}_${entry.char}`,
+        front: entry.char,
+        reading: `${entry.onyomi} / ${entry.kunyomi}`,
+        meaning: isVi ? entry.meaningVi : entry.meaningEn,
+        jlpt: entry.officialJlpt,
+        context: isVi ? entry.mnemonicVi : entry.mnemonicEn,
+        lesson: entry.lesson,
+        kind: 'kanji' as const,
+      }))
+    );
+    showToast(
+      added > 0
+        ? t(
+            `Đã nạp lô ${added} Kanji vào SRS (tối đa ${SRS_BATCH_MAX} thẻ/lượt).`,
+            `Batch queued ${added} Kanji to SRS (max ${SRS_BATCH_MAX}/batch).`
+          )
+        : t('Các chữ đang hiển thị đều đã có trong SRS.', 'Displayed Kanji are already in SRS.')
+    );
+  };
+
+  const activeRadicals = useMemo(() => {
+    const list = RADICAL_FAMILIES.filter((fam) => (radicalCounts.get(fam.key) ?? 0) > 0);
+    if (showAllRadicalsRibbon) return list;
+    const base = list.slice(0, 14);
+    if (
+      radicalFilter !== 'all' &&
+      radicalFilter !== RADICAL_OTHER_KEY &&
+      !base.some((r) => r.key === radicalFilter)
+    ) {
+      const selectedFam = list.find((r) => r.key === radicalFilter);
+      if (selectedFam) base.push(selectedFam);
+    }
+    return base;
+  }, [radicalCounts, showAllRadicalsRibbon, radicalFilter]);
+
+  const totalActiveRadicalCount = useMemo(
+    () => RADICAL_FAMILIES.filter((fam) => (radicalCounts.get(fam.key) ?? 0) > 0).length,
+    [radicalCounts]
+  );
 
   const renderRosterCard = () => {
     const visibleItems = filteredCatalog.slice(0, rosterLimit);
@@ -380,11 +624,13 @@ export function KanjiStudioView() {
             <div className="grid grid-cols-3 gap-2 max-h-[340px] overflow-y-auto pr-0.5">
               {visibleItems.map((k) => {
                 const selected = k.char === activeEntry.char;
-                const st = getKanjiSrsStatus(k.char, srsCards, nowMs).status;
+                const st = getKanjiSrsStatus(k.char, kanjiSrsIndex, nowMs).status;
+                const w = writingMasteryMap.get(k.char);
                 return (
                   <button
                     key={k.char}
                     type="button"
+                    title={`${k.char} — ${isVi ? k.meaningVi : k.meaningEn}`}
                     onClick={() => selectCatalogKanji(k.char)}
                     className={`relative p-2.5 rounded-md border text-center transition-colors cursor-pointer ${
                       selected
@@ -399,10 +645,11 @@ export function KanjiStudioView() {
                     )}
                     <div className="font-serif text-2xl font-bold">{k.char}</div>
                     <div className="text-[11px] text-on-surface-variant truncate mt-0.5">
-                      {(isVi ? k.meaningVi : k.meaningEn).split('/')[0]}
+                      {isVi ? k.shortMeaningVi : k.shortMeaningEn}
                     </div>
                     <div className="text-[10px] font-mono text-outline tabular-nums">
-                      {k.jlpt}
+                      {k.officialJlpt}
+                      {w?.blindPassed ? ' · 筆✓' : ''}
                     </div>
                   </button>
                 );
@@ -433,7 +680,7 @@ export function KanjiStudioView() {
       <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-4 sm:p-5 space-y-3">
         <div className="flex items-center justify-between gap-2 text-xs">
           <span className="font-semibold text-on-surface">
-            {t('Độ bền trí nhớ (SRS)', 'Memory Stability (SRS)')}
+            {t('Độ bền trí nhớ & Luyện viết', 'Memory Stability & Writing')}
           </span>
           <span
             className={`font-mono font-bold tabular-nums ${
@@ -457,7 +704,7 @@ export function KanjiStudioView() {
         </div>
 
         {!compactCard && (
-          <div className="grid grid-cols-2 gap-2 text-xs">
+          <div className="grid grid-cols-3 gap-2 text-xs">
             <div className="p-2.5 rounded-md bg-surface-container-low">
               <div className="text-[11px] text-outline">{t('Ước tính nhớ', 'Recall Est.')}</div>
               <div className="font-mono font-bold text-on-surface tabular-nums mt-0.5">
@@ -472,6 +719,16 @@ export function KanjiStudioView() {
                   : activeSrsMeta.dueInDays === 0
                     ? t('Hôm nay', 'Today')
                     : t(`Sau ${activeSrsMeta.dueInDays}n`, `In ${activeSrsMeta.dueInDays}d`)}
+              </div>
+            </div>
+            <div className="p-2.5 rounded-md bg-surface-container-low">
+              <div className="text-[11px] text-outline">{t('Viết mù', 'Blind Write')}</div>
+              <div className="font-mono font-bold text-on-surface tabular-nums mt-0.5">
+                {activeWriting?.blindPassed
+                  ? `✓ ${activeWriting.bestScore}%`
+                  : activeWriting?.bestScore
+                    ? `${activeWriting.bestScore}%`
+                    : '—'}
               </div>
             </div>
           </div>
@@ -505,15 +762,112 @@ export function KanjiStudioView() {
     );
   };
 
+  const renderStudyLoopBar = () => {
+    const loopSteps: { id: KanjiTab; num: string; label: string; onClick?: () => void }[] = [
+      { id: 'dissection', num: '1', label: t('Chiết tự & Nghĩa', 'Dissect') },
+      { id: 'strokes', num: '2', label: t('Tập viết nét', 'Write') },
+      { id: 'lexicon', num: '3', label: t('Từ ghép & Phát âm', 'Compounds') },
+      {
+        id: 'matrix',
+        num: '4',
+        label: t('Tự kiểm tra & SRS', 'Self-Test & SRS'),
+        onClick: () => {
+          setActiveTab('matrix');
+          setSelfTestOpen(true);
+        },
+      },
+    ];
+    return (
+      <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-[11px] font-mono uppercase tracking-wider text-outline mr-1">
+            {t('Chu trình học:', 'Study Loop:')}
+          </span>
+          {loopSteps.map((step, idx) => {
+            const active =
+              step.id === activeTab && (step.id !== 'matrix' || selfTestOpen);
+            return (
+              <React.Fragment key={step.id}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (step.onClick) {
+                      step.onClick();
+                    } else {
+                      setSelfTestOpen(false);
+                      setActiveTab(step.id);
+                    }
+                  }}
+                  className={`px-2 py-1 rounded-xs font-medium cursor-pointer transition-colors whitespace-nowrap ${
+                    active
+                      ? 'bg-primary-fixed/35 text-primary font-semibold'
+                      : 'text-on-surface-variant hover:text-primary'
+                  }`}
+                >
+                  {step.num}. {step.label}
+                </button>
+                {idx < loopSteps.length - 1 && (
+                  <ArrowRight className="w-3 h-3 text-outline/70 shrink-0" />
+                )}
+              </React.Fragment>
+            );
+          })}
+        </div>
+
+        {activeEntry.lesson >= 1 && (
+          <button
+            type="button"
+            onClick={() => {
+              setActiveLessonNumber(activeEntry.lesson);
+              setActiveTab('minna');
+            }}
+            className="text-[11px] font-mono font-semibold text-secondary hover:underline cursor-pointer whitespace-nowrap tabular-nums"
+          >
+            {t(
+              `Mở Bài ${String(activeEntry.lesson).padStart(2, '0')} (${activeEntry.char})`,
+              `Open Lesson ${String(activeEntry.lesson).padStart(2, '0')} (${activeEntry.char})`
+            )}
+          </button>
+        )}
+      </div>
+    );
+  };
+
   return (
     <div className="space-y-6">
+      {/* Return Context Bar if jumped from Vocab/Grammar/Reading/SRS */}
+      {returnRouteContext && (
+        <div className="flex items-center justify-between gap-3 px-4 py-2 rounded-md bg-surface-container-low border border-outline-variant/25 text-xs">
+          <button
+            type="button"
+            onClick={() => {
+              const target = returnRouteContext.route;
+              clearReturnRouteContext();
+              setRoute(target);
+            }}
+            className="inline-flex items-center gap-1.5 font-semibold text-primary hover:underline cursor-pointer whitespace-nowrap"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>
+              {t(
+                `Quay lại ${returnRouteContext.labelVi}`,
+                `Back to ${returnRouteContext.labelEn}`
+              )}
+            </span>
+          </button>
+          <span className="font-mono text-outline tabular-nums">
+            {t(`Đang xem 「${selectedKanjiChar}」`, `Inspecting 「${selectedKanjiChar}」`)}
+          </span>
+        </div>
+      )}
+
       {/* Header & 6-Tab Switcher */}
       <div className="flex flex-col xl:flex-row xl:items-end justify-between gap-4">
         <div>
-          <div className="text-[11px] font-mono uppercase tracking-[0.14em] text-outline">
+          <div className="text-[11px] font-mono uppercase tracking-[0.14em] text-outline tabular-nums">
             {t(
-              '漢字インテリジェンス · Phân tích Bộ thủ, Luyện nét & Mạng lưới Kanji N5–N1',
-              '漢字インテリジェンス · Radical Dissection, Calligraphy & N5–N1 Knowledge Graph'
+              `漢字インテリジェンス · ${catalog.length} Kanji N5–N1, Bộ thủ & Mạng lưới kết nối`,
+              `漢字インテリジェンス · ${catalog.length} N5–N1 Kanji, Radical Dissection & Graph`
             )}
           </div>
           <h1 className="font-serif text-3xl font-bold text-on-surface mt-1">
@@ -536,8 +890,8 @@ export function KanjiStudioView() {
               key={tabItem.id}
               type="button"
               onClick={() => {
-                setUserTab(tabItem.id);
-                setOverriddenTabForChar(tabItem.id === 'minna' ? null : selectedKanjiChar);
+                setActiveTab(tabItem.id);
+                if (tabItem.id !== 'matrix') setSelfTestOpen(false);
               }}
               className={`px-3 py-1.5 rounded-sm text-xs font-semibold transition-colors cursor-pointer border whitespace-nowrap shrink-0 ${
                 activeTab === tabItem.id
@@ -559,12 +913,12 @@ export function KanjiStudioView() {
           {meta.status === 'coming-soon' ? (
             <div className="bg-surface-container-lowest rounded-lg border border-secondary/30 p-8 text-center space-y-2">
               <div className="text-xs font-mono uppercase text-secondary font-bold">
-                {t('Giáo trình N5–N1 · 609 KanjiVG', 'Curriculum N5–N1 · 609 KanjiVG')}
+                {t(`Giáo trình N5–N1 · ${catalog.length} KanjiVG`, `Curriculum N5–N1 · ${catalog.length} KanjiVG`)}
               </div>
               <p className="text-sm text-on-surface-variant">
                 {t(
-                  `Toàn bộ chữ Kanji từ N5 (Bài 01–25), N4 (Bài 26–50), N3 (Bài 51–74), N2 (Bài 75–90) đến N1 (Bài 91–102) hiện đã sẵn sàng kèm nét vẽ KanjiVG cục bộ.`,
-                  `All Kanji decks across N5 (L01–25), N4 (L26–50), N3 (L51–74), N2 (L75–90), and N1 (L91–102) are live with local KanjiVG stroke data.`
+                  'Toàn bộ chữ Kanji từ N5 (Bài 01–25), N4 (Bài 26–50), N3 (Bài 51–74), N2 (Bài 75–90) đến N1 (Bài 91–102) hiện đã sẵn sàng kèm nét vẽ KanjiVG cục bộ.',
+                  'All Kanji decks across N5 (L01–25), N4 (L26–50), N3 (L51–74), N2 (L75–90), and N1 (L91–102) are live with local KanjiVG stroke data.'
                 )}
               </p>
             </div>
@@ -625,17 +979,13 @@ export function KanjiStudioView() {
                     {tierScopedKanjiList.map((k) => {
                       const selected = k.char === activeMinnaKanji.char;
                       const isPracticed = practicedLessonKanji.includes(k.char);
+                      const matchedCat = catalog.find((c) => c.char === k.char);
+                      const stdJlpt = matchedCat?.officialJlpt ?? k.jlpt;
                       return (
                         <button
                           key={k.char}
                           type="button"
-                          onClick={() =>
-                            setManualMinnaSelection({
-                              lesson: activeLessonNumber,
-                              contextChar: selectedKanjiChar,
-                              char: k.char,
-                            })
-                          }
+                          onClick={() => openKanji(k.char, activeLessonNumber)}
                           className={`w-full p-3 rounded-md border flex items-center gap-3 text-left transition-all cursor-pointer ${
                             selected
                               ? 'bg-primary-fixed/30 border-primary text-on-surface'
@@ -657,7 +1007,7 @@ export function KanjiStudioView() {
                               )}
                             </div>
                             <div className="text-[11px] font-mono text-outline mt-0.5 tabular-nums">
-                              {k.strokes} {t('nét', 'strokes')} · {k.jlpt}
+                              {k.strokes} {t('nét', 'strokes')} · {stdJlpt}
                               {k.tier === 'deep' ? ` · ${t('Sâu', 'Deep')}` : ''}
                             </div>
                           </div>
@@ -681,7 +1031,10 @@ export function KanjiStudioView() {
                       </div>
                       <div>
                         <div className="text-xs font-mono text-outline tabular-nums">
-                          <span className="font-bold text-primary">{activeMinnaKanji.jlpt}</span>
+                          <span className="font-bold text-primary">
+                            {catalog.find((c) => c.char === activeMinnaKanji.char)?.officialJlpt ??
+                              activeMinnaKanji.jlpt}
+                          </span>
                           {' · '}L{String(meta.lessonNumber).padStart(2, '0')}
                           {' · '}
                           {activeMinnaKanji.strokes} {t('Nét', 'Strokes')}
@@ -728,9 +1081,19 @@ export function KanjiStudioView() {
                       <button
                         type="button"
                         onClick={() => {
-                          setUserTab('mindmap');
-                          setOverriddenTabForChar(activeMinnaKanji.char);
-                          openKanji(activeMinnaKanji.char);
+                          openKanji(activeMinnaKanji.char, activeLessonNumber);
+                          setActiveTab('dissection');
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md bg-surface-container-low border border-on-surface/15 text-xs font-semibold text-on-surface hover:border-primary/45 cursor-pointer whitespace-nowrap"
+                      >
+                        <BookOpen className="w-3.5 h-3.5 text-primary" />
+                        <span>{t('Chiết tự', 'Dissect')}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          openKanji(activeMinnaKanji.char, activeLessonNumber);
+                          setActiveTab('mindmap');
                         }}
                         className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md bg-surface-container-low border border-on-surface/15 text-xs font-semibold text-on-surface hover:border-primary/45 cursor-pointer whitespace-nowrap"
                       >
@@ -771,19 +1134,25 @@ export function KanjiStudioView() {
                       <button
                         type="button"
                         onClick={() => {
+                          const stdJlpt =
+                            catalog.find((c) => c.char === activeMinnaKanji.char)?.officialJlpt ??
+                            activeMinnaKanji.jlpt;
                           addSrsCard({
                             sourceId: `kanji_l${meta.lessonNumber}_${activeMinnaKanji.char}`,
                             front: activeMinnaKanji.char,
                             reading: `${activeMinnaKanji.onyomi} / ${activeMinnaKanji.kunyomi}`,
                             meaning: isVi ? activeMinnaKanji.meaningVi : activeMinnaKanji.meaning,
-                            jlpt: activeMinnaKanji.jlpt,
+                            jlpt: stdJlpt,
                             context: isVi
                               ? activeMinnaKanji.mnemonicVi || activeMinnaKanji.mnemonic
                               : activeMinnaKanji.mnemonic,
                             lesson: meta.lessonNumber,
                             kind: 'kanji',
                           });
-                          markKanjiPracticed(activeMinnaKanji.char);
+                          recordLessonSkillProgress(activeLessonNumber, {
+                            kanjiPracticedChar: activeMinnaKanji.char,
+                            kanjiTotal: coreKanjiList.length || minnaKanjiList.length || undefined,
+                          });
                         }}
                         className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md bg-primary text-on-primary text-xs font-semibold cursor-pointer whitespace-nowrap"
                       >
@@ -825,10 +1194,23 @@ export function KanjiStudioView() {
                   lessonNumber={meta.lessonNumber}
                   expectedStrokesFallback={activeMinnaKanji.strokes}
                   compact
-                  onGraded={(gradedChar, score) => {
-                    if (score >= 60) {
-                      markKanjiPracticed(gradedChar);
-                    }
+                  kanjiSrsMeta={{
+                    reading: `${activeMinnaKanji.onyomi} / ${activeMinnaKanji.kunyomi}`,
+                    meaning: isVi ? activeMinnaKanji.meaningVi : activeMinnaKanji.meaning,
+                    jlpt:
+                      catalog.find((c) => c.char === activeMinnaKanji.char)?.officialJlpt ??
+                      activeMinnaKanji.jlpt,
+                    lesson: meta.lessonNumber,
+                    context: isVi
+                      ? activeMinnaKanji.mnemonicVi || activeMinnaKanji.mnemonic
+                      : activeMinnaKanji.mnemonic,
+                  }}
+                  onGraded={(gradedChar, score, _tier, gradeMeta) => {
+                    handleKanjiGraded(gradedChar, score, {
+                      isBlind: gradeMeta.isBlind,
+                      lessonNum: activeLessonNumber,
+                      total: coreKanjiList.length || minnaKanjiList.length || undefined,
+                    });
                   }}
                 />
 
@@ -846,15 +1228,16 @@ export function KanjiStudioView() {
                         className="p-3.5 rounded-md bg-surface-container-low border border-outline-variant/15 flex items-center justify-between gap-3"
                       >
                         <div>
-                          <div className="flex items-baseline gap-2">
-                            <span className="font-serif text-lg font-bold text-on-surface">
-                              {comp.word}
-                            </span>
-                            {showFurigana && (
-                              <span className="text-xs text-outline">{comp.reading}</span>
+                          <RubyText
+                            segments={buildCompoundRubySegments(
+                              comp.word,
+                              comp.reading,
+                              showFurigana
                             )}
-                          </div>
-                          <div className="text-xs text-on-surface-variant">
+                            disableSmart
+                            className="font-serif text-lg font-bold text-on-surface"
+                          />
+                          <div className="text-xs text-on-surface-variant mt-0.5">
                             {isVi ? comp.meaningVi : comp.meaning}
                           </div>
                         </div>
@@ -878,10 +1261,12 @@ export function KanjiStudioView() {
         </div>
       ) : (
         /* Unified Full N5-N1 Studio Modes: Dissection | Strokes | Lexicon | Matrix | Mindmap */
-        <div className="space-y-5">
-          {/* Unified Curriculum Filter Bar: Search + JLPT + SRS + Real Radical Filter */}
+        <div className="space-y-4">
+          {renderStudyLoopBar()}
+
+          {/* Unified Curriculum Filter & Sort Bar */}
           <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-4 space-y-3">
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
               {/* Search Box */}
               <div className="relative flex-1 max-w-md">
                 <Search className="w-4 h-4 text-outline absolute left-3 top-1/2 -translate-y-1/2" />
@@ -894,16 +1279,19 @@ export function KanjiStudioView() {
                     setMatrixLimit(MATRIX_PAGE_SIZE);
                   }}
                   placeholder={t(
-                    'Tìm trong 576 Kanji N5–N1 (chữ, nghĩa, âm On/Kun, bài)...',
-                    'Search 576 N5–N1 Kanji (char, meaning, On/Kun, lesson)...'
+                    `Tìm trong ${catalog.length} Kanji (chữ, Hán Việt, nghĩa, On/Kun, Lxx)...`,
+                    `Search ${catalog.length} Kanji (char, meaning, On/Kun, Lxx)...`
                   )}
                   className="w-full pl-9 pr-3 py-2 rounded-md bg-surface-container-low border border-on-surface/10 text-xs text-on-surface placeholder:text-outline focus:outline-none focus:border-primary"
                 />
               </div>
 
-              {/* JLPT + SRS Filters */}
+              {/* Standard JLPT + SRS/Writing Status + Sort */}
               <div className="flex flex-wrap items-center gap-2">
-                <div className="flex items-center gap-1 p-1 rounded-md bg-surface-container border border-on-surface/10">
+                <div
+                  title={t('Lọc theo cấp độ JLPT tiêu chuẩn', 'Filter by standard JLPT level')}
+                  className="flex items-center gap-1 p-1 rounded-md bg-surface-container border border-on-surface/10"
+                >
                   {(['all', 'N5', 'N4', 'N3', 'N2', 'N1'] as const).map((lvl) => (
                     <button
                       key={lvl}
@@ -919,18 +1307,19 @@ export function KanjiStudioView() {
                           : 'text-on-surface-variant hover:text-on-surface border border-transparent'
                       }`}
                     >
-                      {lvl === 'all' ? t('Tất cả', 'All') : lvl}
+                      {lvl === 'all' ? t('JLPT: Tất cả', 'All JLPT') : lvl}
                     </button>
                   ))}
                 </div>
 
-                <div className="flex items-center gap-1 p-1 rounded-md bg-surface-container border border-on-surface/10">
+                <div className="flex flex-wrap items-center gap-1 p-1 rounded-md bg-surface-container border border-on-surface/10">
                   {(
                     [
-                      { id: 'all' as const, label: t('Mọi trạng thái', 'All SRS') },
+                      { id: 'all' as const, label: t('Mọi trạng thái', 'All') },
                       { id: 'mastered' as const, label: t('Đã thuộc', 'Mastered') },
                       { id: 'learning' as const, label: t('Đang ôn', 'In SRS') },
                       { id: 'unqueued' as const, label: t('Chưa nạp', 'Unqueued') },
+                      { id: 'needs-blind' as const, label: t('Chưa viết mù', 'Needs Blind') },
                     ] as const
                   ).map((st) => (
                     <button
@@ -952,6 +1341,20 @@ export function KanjiStudioView() {
                   ))}
                 </div>
 
+                <label className="inline-flex items-center gap-1.5 text-xs text-outline">
+                  <span className="font-mono text-[11px]">{t('Xếp:', 'Sort:')}</span>
+                  <select
+                    value={sortMode}
+                    onChange={(e) => setSortMode(e.target.value as SortMode)}
+                    className="px-2.5 py-1.5 rounded-md bg-surface-container-low border border-on-surface/10 text-xs font-semibold text-on-surface cursor-pointer focus:outline-none focus:border-primary"
+                  >
+                    <option value="lesson">{t('Bài học L01–102', 'Lesson L01–102')}</option>
+                    <option value="weakest">{t('Ưu tiên chữ yếu / đến hạn', 'Weakest & Due First')}</option>
+                    <option value="strokes-asc">{t('Ít nét → Nhiều nét', 'Strokes ↑')}</option>
+                    <option value="jlpt">{t('JLPT N5 → N1', 'JLPT N5 → N1')}</option>
+                  </select>
+                </label>
+
                 {hasActiveFilters && (
                   <button
                     type="button"
@@ -965,7 +1368,7 @@ export function KanjiStudioView() {
               </div>
             </div>
 
-            {/* Real Radical Filter Ribbon (with All default + live filtered counts) */}
+            {/* 42-Radical Filter Ribbon + "Bộ khác" */}
             <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-outline-variant/15">
               <span className="inline-flex items-center gap-1 text-[11px] font-mono uppercase tracking-wider text-outline mr-1 shrink-0">
                 <SlidersHorizontal className="w-3 h-3" />
@@ -987,9 +1390,8 @@ export function KanjiStudioView() {
                 <span>{t(`Tất cả (${preRadicalCatalog.length})`, `All (${preRadicalCatalog.length})`)}</span>
               </button>
 
-              {RADICAL_FAMILIES.map((fam) => {
+              {activeRadicals.map((fam) => {
                 const count = radicalCounts.get(fam.key) ?? 0;
-                if (count === 0) return null;
                 const active = radicalFilter === fam.key;
                 return (
                   <button
@@ -999,15 +1401,6 @@ export function KanjiStudioView() {
                       setRadicalFilter(fam.key);
                       setRosterLimit(ROSTER_PAGE_SIZE);
                       setMatrixLimit(MATRIX_PAGE_SIZE);
-                      const firstMatch = preRadicalCatalog.find(
-                        (item) => item.radicalNormalized === fam.key
-                      );
-                      if (
-                        firstMatch &&
-                        activeEntry.radicalNormalized !== fam.key
-                      ) {
-                        selectCatalogKanji(firstMatch.char);
-                      }
                     }}
                     className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs border transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
                       active
@@ -1022,6 +1415,39 @@ export function KanjiStudioView() {
                   </button>
                 );
               })}
+
+              {otherRadicalCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRadicalFilter(RADICAL_OTHER_KEY);
+                    setRosterLimit(ROSTER_PAGE_SIZE);
+                    setMatrixLimit(MATRIX_PAGE_SIZE);
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs border transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
+                    radicalFilter === RADICAL_OTHER_KEY
+                      ? 'bg-primary-fixed/40 border-primary/45 text-primary font-semibold'
+                      : 'bg-surface-container-low border-outline-variant/20 text-on-surface hover:border-primary/35'
+                  }`}
+                >
+                  <span className="font-serif text-sm font-bold">他</span>
+                  <span className="text-[11px] text-outline">
+                    {t(`Bộ khác (${otherRadicalCount})`, `Other (${otherRadicalCount})`)}
+                  </span>
+                </button>
+              )}
+
+              {totalActiveRadicalCount > 14 && (
+                <button
+                  type="button"
+                  onClick={() => setShowAllRadicalsRibbon((v) => !v)}
+                  className="px-2 py-1 text-[11px] font-semibold text-primary hover:underline cursor-pointer whitespace-nowrap"
+                >
+                  {showAllRadicalsRibbon
+                    ? t('Thu gọn bộ thủ', 'Fewer Radicals')
+                    : t(`+ Xem đủ ${totalActiveRadicalCount} bộ`, `+ All ${totalActiveRadicalCount} Radicals`)}
+                </button>
+              )}
             </div>
           </div>
 
@@ -1032,29 +1458,29 @@ export function KanjiStudioView() {
               catalog={catalog}
               filteredCatalog={filteredCatalog}
               onSelectKanji={selectCatalogKanji}
-              onJumpToTab={(nextTab) => {
-                setUserTab(nextTab);
-                setOverriddenTabForChar(activeEntry.char);
-              }}
+              onJumpToTab={(nextTab) => setActiveTab(nextTab)}
             />
           ) : activeTab === 'matrix' ? (
-            /* VIEW 2: BẢNG TỔNG HỢP + SRS SUMMARY + QUICK SELF-TEST */
+            /* VIEW 2: BẢNG TỔNG HỢP + DUAL-INDICATOR SRS & WRITING + QUICK SELF-TEST */
             <div className="space-y-5">
-              {/* Live SRS Progress Strip + Self-Test Trigger */}
+              {/* Live SRS & Writing Summary Strip + Batch SRS + Self-Test Trigger */}
               <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                 <div className="space-y-2 flex-1">
                   <div className="flex flex-wrap items-center gap-4 text-xs">
                     <span className="font-serif text-base font-bold text-on-surface">
-                      {t('Tiến độ ghi nhớ thực tế', 'Live Kanji Mastery Summary')}
+                      {t('Tiến độ trí nhớ & Viết mù', 'Memory & Blind-Write Progress')}
                     </span>
                     <span className="text-outline font-mono tabular-nums">
                       {t('Hiển thị:', 'Showing:')} <strong className="text-on-surface">{matrixStats.total}</strong>
                     </span>
                     <span className="text-tertiary font-mono tabular-nums">
-                      {t('Đã thuộc:', 'Mastered:')} <strong>{matrixStats.mastered}</strong> ({matrixStats.masteredPct}%)
+                      {t('Thuộc SRS:', 'SRS Mastered:')} <strong>{matrixStats.mastered}</strong> ({matrixStats.masteredPct}%)
                     </span>
                     <span className="text-secondary font-mono tabular-nums">
                       {t('Đang ôn:', 'In Review:')} <strong>{matrixStats.inReview}</strong>
+                    </span>
+                    <span className="text-primary font-mono tabular-nums">
+                      {t('Đạt viết mù:', 'Blind Passed:')} <strong>{matrixStats.blindPassed}</strong> ({matrixStats.blindPct}%)
                     </span>
                     <span className="text-outline font-mono tabular-nums">
                       {t('Chưa nạp:', 'Unqueued:')} <strong>{matrixStats.unqueued}</strong>
@@ -1069,6 +1495,21 @@ export function KanjiStudioView() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {unqueuedMatrixKanji.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={queueMatrixBatchToSrs}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md bg-surface-container-low border border-on-surface/15 text-xs font-semibold text-on-surface hover:border-primary/45 cursor-pointer whitespace-nowrap shrink-0 tabular-nums"
+                    >
+                      <Layers className="w-3.5 h-3.5 text-primary" />
+                      <span>
+                        {t(
+                          `Nạp lô vào SRS (${Math.min(SRS_BATCH_MAX, unqueuedMatrixKanji.length)})`,
+                          `Batch Add SRS (${Math.min(SRS_BATCH_MAX, unqueuedMatrixKanji.length)})`
+                        )}
+                      </span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => setSelfTestOpen((prev) => !prev)}
@@ -1087,10 +1528,7 @@ export function KanjiStudioView() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      setUserTab('mindmap');
-                      setOverriddenTabForChar(activeEntry.char);
-                    }}
+                    onClick={() => setActiveTab('mindmap')}
                     className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md bg-surface-container-low border border-on-surface/15 text-xs font-semibold text-on-surface hover:border-primary/40 cursor-pointer whitespace-nowrap shrink-0"
                   >
                     <GitFork className="w-3.5 h-3.5 text-secondary" />
@@ -1103,10 +1541,11 @@ export function KanjiStudioView() {
                 <KanjiQuickSelfTest
                   deck={filteredCatalog}
                   allCatalog={catalog}
+                  writingMasteryMap={writingMasteryMap}
                   onClose={() => setSelfTestOpen(false)}
                   onSelectKanji={(ch) => {
                     selectCatalogKanji(ch);
-                    setUserTab('dissection');
+                    setActiveTab('dissection');
                     setSelfTestOpen(false);
                   }}
                 />
@@ -1131,14 +1570,15 @@ export function KanjiStudioView() {
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                     {filteredCatalog.slice(0, matrixLimit).map((k) => {
                       const isSelected = k.char === activeEntry.char;
-                      const st = getKanjiSrsStatus(k.char, srsCards, nowMs);
+                      const st = getKanjiSrsStatus(k.char, kanjiSrsIndex, nowMs);
+                      const w = writingMasteryMap.get(k.char);
                       return (
                         <button
                           key={k.char}
                           type="button"
                           onClick={() => {
                             selectCatalogKanji(k.char);
-                            setUserTab('dissection');
+                            setActiveTab('dissection');
                           }}
                           className={`rounded-lg border p-4 text-left transition-colors cursor-pointer flex items-center gap-4 ${
                             isSelected
@@ -1185,14 +1625,29 @@ export function KanjiStudioView() {
                             </div>
                             <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-secondary mt-1 tabular-nums">
                               <span className="truncate">
-                                {k.jlpt} · L{String(k.lesson).padStart(2, '0')} · {k.strokes}{' '}
-                                {t('nét', 'str')} · {k.radicalNormalized}
+                                {k.officialJlpt}
+                                {k.lesson >= 1
+                                  ? ` · L${String(k.lesson).padStart(2, '0')}`
+                                  : ` · ${t('Đối chiếu', 'Ref')}`}
+                                {` · ${k.strokes}${t('n', 's')} · ${k.radicalNormalized}`}
                               </span>
-                              {isSelected && (
-                                <span className="text-primary font-semibold shrink-0">
-                                  {t('Đang chọn', 'Selected')}
-                                </span>
-                              )}
+                              <span
+                                className={`shrink-0 ${
+                                  w?.blindPassed
+                                    ? 'text-tertiary font-semibold'
+                                    : w?.traced
+                                      ? 'text-secondary'
+                                      : 'text-outline'
+                                }`}
+                              >
+                                {w?.blindPassed
+                                  ? t(`Mù ✓ · ${w.bestScore}%`, `Blind ✓ · ${w.bestScore}%`)
+                                  : w?.traced
+                                    ? t(`Mẫu ✓ · ${w.bestScore}%`, `Traced ✓`)
+                                    : isSelected
+                                      ? t('Đang chọn', 'Selected')
+                                      : t('Chưa viết', 'Unwritten')}
+                              </span>
                             </div>
                           </div>
                         </button>
@@ -1225,13 +1680,12 @@ export function KanjiStudioView() {
               )}
             </div>
           ) : (
-            /* VIEWS 3, 4, 5: DISSECTION | STROKES | LEXICON (distinct purpose-built right columns) */
+            /* VIEWS 3, 4, 5: DISSECTION | STROKES | LEXICON */
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
               {/* Left 4 Cols */}
               <aside className="lg:col-span-4 space-y-4">
                 {renderRosterCard()}
 
-                {/* Lineage card shown on Dissection; compact On/Kun quick ref on Lexicon; SRS on all */}
                 {activeTab === 'dissection' && (
                   <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-5 space-y-3">
                     <div className="text-[11px] font-mono uppercase tracking-wider text-outline">
@@ -1381,13 +1835,44 @@ export function KanjiStudioView() {
                           </div>
 
                           <div>
-                            <div className="text-xs font-mono text-outline tabular-nums">
-                              <span className="font-bold text-primary">{activeEntry.jlpt}</span>
-                              {' · '}
-                              {t(`Bài ${activeEntry.lesson}`, `Lesson ${activeEntry.lesson}`)}
-                              {' · '}
-                              {activeEntry.strokes} {t('Nét', 'Strokes')}
-                              {activeEntry.kyujitai ? ` · 旧字体 ${activeEntry.kyujitai}` : ''}
+                            <div className="text-xs font-mono text-outline tabular-nums flex flex-wrap items-center gap-1.5">
+                              <span className="font-bold text-primary">
+                                {activeEntry.officialJlpt}
+                              </span>
+                              <span aria-hidden="true">·</span>
+                              {activeEntry.isExtendedConfusable ? (
+                                <span className="text-amber-800 font-semibold">
+                                  {t('Mở rộng đối chiếu (ngoài L01–102)', 'Extended Confusable Reference')}
+                                </span>
+                              ) : activeEntry.appearances.length > 0 ? (
+                                activeEntry.appearances.map((app, idx) => (
+                                  <React.Fragment key={app.lesson}>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setActiveLessonNumber(app.lesson);
+                                        setActiveTab('minna');
+                                      }}
+                                      className="hover:text-primary hover:underline cursor-pointer"
+                                    >
+                                      {t(`Bài ${app.lesson}`, `L${app.lesson}`)}
+                                    </button>
+                                    {idx < activeEntry.appearances.length - 1 && <span>/</span>}
+                                  </React.Fragment>
+                                ))
+                              ) : (
+                                <span>{t(`Bài ${activeEntry.lesson}`, `Lesson ${activeEntry.lesson}`)}</span>
+                              )}
+                              <span aria-hidden="true">·</span>
+                              <span>
+                                {activeEntry.strokes} {t('Nét', 'Strokes')}
+                              </span>
+                              {activeEntry.kyujitai && (
+                                <>
+                                  <span aria-hidden="true">·</span>
+                                  <span>旧字体 {activeEntry.kyujitai}</span>
+                                </>
+                              )}
                             </div>
                             <h2 className="font-serif text-2xl sm:text-3xl font-bold text-on-surface mt-1">
                               {isVi ? activeEntry.meaningVi : activeEntry.meaningEn}
@@ -1436,10 +1921,7 @@ export function KanjiStudioView() {
                           </button>
                           <button
                             type="button"
-                            onClick={() => {
-                              setUserTab('strokes');
-                              setOverriddenTabForChar(activeEntry.char);
-                            }}
+                            onClick={() => setActiveTab('strokes')}
                             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md bg-surface-container-low border border-on-surface/15 text-xs font-semibold text-on-surface hover:border-primary/45 cursor-pointer whitespace-nowrap"
                           >
                             <PenTool className="w-3.5 h-3.5 text-primary" />
@@ -1447,10 +1929,7 @@ export function KanjiStudioView() {
                           </button>
                           <button
                             type="button"
-                            onClick={() => {
-                              setUserTab('mindmap');
-                              setOverriddenTabForChar(activeEntry.char);
-                            }}
+                            onClick={() => setActiveTab('mindmap')}
                             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md bg-surface-container-low border border-on-surface/15 text-xs font-semibold text-on-surface hover:border-secondary/45 cursor-pointer whitespace-nowrap"
                           >
                             <GitFork className="w-3.5 h-3.5 text-secondary" />
@@ -1472,6 +1951,17 @@ export function KanjiStudioView() {
                         <p className="text-xs text-on-surface-variant leading-relaxed">
                           {isVi ? activeEntry.mnemonicVi : activeEntry.mnemonicEn}
                         </p>
+
+                        {(activeEntry.structuralNoteVi || activeEntry.structuralNoteEn) && (
+                          <div className="p-3 rounded-md bg-surface-container-lowest border border-secondary/20 text-xs text-on-surface leading-relaxed">
+                            <span className="font-mono text-[10px] uppercase text-secondary font-bold mr-2">
+                              {t('Chiết tự cấu tạo:', 'Structure:')}
+                            </span>
+                            {isVi
+                              ? activeEntry.structuralNoteVi ?? activeEntry.structuralNoteEn
+                              : activeEntry.structuralNoteEn ?? activeEntry.structuralNoteVi}
+                          </div>
+                        )}
 
                         {activeEntry.coreItem ? (
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
@@ -1562,7 +2052,9 @@ export function KanjiStudioView() {
                                     {activeEntry.strokes} {t('nét viết tiêu chuẩn', 'standard strokes')}
                                   </div>
                                   <div className="text-[11px] text-outline">
-                                    {t(`Giáo trình ${activeEntry.jlpt} · Bài ${activeEntry.lesson}`, `${activeEntry.jlpt} Curriculum · Lesson ${activeEntry.lesson}`)}
+                                    {activeEntry.lesson >= 1
+                                      ? t(`JLPT ${activeEntry.officialJlpt} · Bài ${activeEntry.lesson}`, `JLPT ${activeEntry.officialJlpt} · Lesson ${activeEntry.lesson}`)
+                                      : t(`JLPT ${activeEntry.officialJlpt} · Tự đối chiếu`, `JLPT ${activeEntry.officialJlpt} · Reference`)}
                                   </div>
                                 </div>
                               </div>
@@ -1666,10 +2158,7 @@ export function KanjiStudioView() {
                         </div>
                         <button
                           type="button"
-                          onClick={() => {
-                            setUserTab('lexicon');
-                            setOverriddenTabForChar(activeEntry.char);
-                          }}
+                          onClick={() => setActiveTab('lexicon')}
                           className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline cursor-pointer whitespace-nowrap"
                         >
                           <span>{t('Xem Từ ghép', 'View Compounds')}</span>
@@ -1717,7 +2206,8 @@ export function KanjiStudioView() {
                                       </span>
                                       {twin && (
                                         <span className="text-on-surface-variant">
-                                          {(isVi ? twin.meaningVi : twin.meaningEn).split('/')[0]}
+                                          {isVi ? twin.shortMeaningVi : twin.shortMeaningEn}
+                                          {twin.hanViet ? ` (${twin.hanViet})` : ''}
                                         </span>
                                       )}
                                     </button>
@@ -1750,7 +2240,7 @@ export function KanjiStudioView() {
                           </div>
                           <div className="text-xs text-outline font-mono tabular-nums">
                             On: {activeEntry.onyomi} · Kun: {activeEntry.kunyomi} · {activeEntry.strokes}{' '}
-                            {t('nét', 'strokes')} · {activeEntry.jlpt}
+                            {t('nét', 'strokes')} · {activeEntry.officialJlpt}
                           </div>
                         </div>
                       </div>
@@ -1780,10 +2270,7 @@ export function KanjiStudioView() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => {
-                            setUserTab('dissection');
-                            setOverriddenTabForChar(activeEntry.char);
-                          }}
+                          onClick={() => setActiveTab('dissection')}
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-surface-container-low border border-on-surface/15 text-xs font-semibold text-on-surface hover:border-primary/40 cursor-pointer whitespace-nowrap"
                         >
                           <BookOpen className="w-3.5 h-3.5 text-secondary" />
@@ -1795,12 +2282,20 @@ export function KanjiStudioView() {
                     {/* Promoted Above-the-fold KanjiVG Canvas */}
                     <KanjiVgSandbox
                       char={activeEntry.char}
-                      lessonNumber={activeEntry.lesson}
+                      lessonNumber={activeEntry.lesson >= 1 ? activeEntry.lesson : undefined}
                       expectedStrokesFallback={activeEntry.strokes}
-                      onGraded={(gradedChar, score) => {
-                        if (score >= 60 && activeEntry.lesson >= 1) {
-                          markKanjiPracticed(gradedChar, activeEntry.lesson);
-                        }
+                      kanjiSrsMeta={{
+                        reading: `${activeEntry.onyomi} / ${activeEntry.kunyomi}`,
+                        meaning: isVi ? activeEntry.meaningVi : activeEntry.meaningEn,
+                        jlpt: activeEntry.officialJlpt,
+                        lesson: activeEntry.lesson,
+                        context: isVi ? activeEntry.mnemonicVi : activeEntry.mnemonicEn,
+                      }}
+                      onGraded={(gradedChar, score, _tier, gradeMeta) => {
+                        handleKanjiGraded(gradedChar, score, {
+                          isBlind: gradeMeta.isBlind,
+                          lessonNum: activeEntry.lesson,
+                        });
                       }}
                     />
 
@@ -1845,7 +2340,7 @@ export function KanjiStudioView() {
                   </>
                 )}
 
-                {/* TAB: TỪ GHÉP (LEXICON & COMPOUNDS) */}
+                {/* TAB: TỪ GHÉP (LEXICON & COMPOUNDS WITH RUBY + PITCH + RENDAKU/OKURIGANA) */}
                 {activeTab === 'lexicon' && (
                   <div className="space-y-5">
                     <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-5 flex flex-wrap items-center justify-between gap-4">
@@ -1855,8 +2350,11 @@ export function KanjiStudioView() {
                         </div>
                         <div>
                           <div className="text-xs font-mono text-outline tabular-nums">
-                            {activeEntry.jlpt} · {t(`Bài ${activeEntry.lesson}`, `Lesson ${activeEntry.lesson}`)} ·{' '}
-                            {activeEntry.compounds.length} {t('từ ghép', 'compounds')}
+                            {activeEntry.officialJlpt}
+                            {activeEntry.lesson >= 1
+                              ? ` · ${t(`Bài ${activeEntry.lesson}`, `Lesson ${activeEntry.lesson}`)}`
+                              : ` · ${t('Đối chiếu', 'Ref')}`}
+                            {` · ${combinedLexiconItems.length} ${t('từ ghép & từ vựng', 'compounds & vocab')}`}
                           </div>
                           <h2 className="font-serif text-xl font-bold text-on-surface">
                             {t(
@@ -1867,18 +2365,39 @@ export function KanjiStudioView() {
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-2">
-                        {activeEntry.compounds.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setHideCompoundFurigana((v) => !v)}
+                          className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-md border text-xs font-semibold cursor-pointer whitespace-nowrap ${
+                            hideCompoundFurigana
+                              ? 'bg-secondary-fixed/35 border-secondary/40 text-secondary'
+                              : 'bg-surface-container-low border-on-surface/10 text-on-surface'
+                          }`}
+                        >
+                          {hideCompoundFurigana ? (
+                            <Eye className="w-3.5 h-3.5" />
+                          ) : (
+                            <EyeOff className="w-3.5 h-3.5" />
+                          )}
+                          <span>
+                            {hideCompoundFurigana
+                              ? t('Hiện Furigana', 'Show Furigana')
+                              : t('Che Furigana', 'Hide Furigana')}
+                          </span>
+                        </button>
+
+                        {unqueuedLexiconItems.length > 0 && (
                           <button
                             type="button"
-                            onClick={() => queueAllCompoundsToSrs(activeEntry)}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-primary text-on-primary text-xs font-semibold cursor-pointer whitespace-nowrap"
+                            onClick={queueLexiconBatchToSrs}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-primary text-on-primary text-xs font-semibold cursor-pointer whitespace-nowrap tabular-nums"
                           >
                             <Layers className="w-3.5 h-3.5" />
                             <span>
                               {t(
-                                `Nạp tất cả (${activeEntry.compounds.length}) vào SRS`,
-                                `Queue All (${activeEntry.compounds.length}) to SRS`
+                                `Nạp ${Math.min(SRS_BATCH_MAX, unqueuedLexiconItems.length)} từ vào SRS`,
+                                `Queue ${Math.min(SRS_BATCH_MAX, unqueuedLexiconItems.length)} to SRS`
                               )}
                             </span>
                           </button>
@@ -1889,12 +2408,12 @@ export function KanjiStudioView() {
                     <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-5 space-y-4">
                       <div className="flex items-center justify-between">
                         <h3 className="font-serif text-base font-bold text-on-surface">
-                          {t('Từ ghép trọng tâm (熟語)', 'Essential Compounds (熟語)')}
+                          {t('Từ ghép trọng tâm & Từ vựng giáo trình (熟語・語彙)', 'Compounds & Curriculum Lexicon')}
                         </h3>
                         <Sparkles className="w-4 h-4 text-secondary" />
                       </div>
 
-                      {activeEntry.compounds.length === 0 ? (
+                      {combinedLexiconItems.length === 0 ? (
                         <div className="p-6 rounded-md bg-surface-container-low text-center space-y-2">
                           <div className="flex items-center justify-center gap-2 text-xs text-outline">
                             {hydratingAll && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
@@ -1913,8 +2432,23 @@ export function KanjiStudioView() {
                         </div>
                       ) : (
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                          {activeEntry.compounds.map((comp) => {
-                            const inSrs = srsCards.some((c) => c.front === comp.word);
+                          {combinedLexiconItems.map((comp) => {
+                            const inSrs = vocabSrsFrontSet.has(comp.word);
+                            const rubyShown = showFurigana && !hideCompoundFurigana;
+                            const traitsList: string[] = [];
+                            if (comp.pitchType) traitsList.push(comp.pitchType);
+                            if (comp.pos) traitsList.push(comp.pos);
+                            if (comp.isJukujikun) traitsList.push(t('Jukujikun (熟字訓)', 'Jukujikun'));
+                            if (comp.hasRendaku) traitsList.push(t('Biến âm (連濁)', 'Rendaku'));
+                            if (comp.okuriganaSplit) {
+                              traitsList.push(
+                                `${comp.okuriganaSplit.stem}·${comp.okuriganaSplit.okurigana}`
+                              );
+                            }
+                            if (comp.source === 'vocab' && comp.lesson >= 1) {
+                              traitsList.push(`L${String(comp.lesson).padStart(2, '0')}`);
+                            }
+
                             return (
                               <div
                                 key={comp.word}
@@ -1922,28 +2456,34 @@ export function KanjiStudioView() {
                               >
                                 <div className="min-w-0">
                                   <div className="flex flex-wrap items-baseline gap-2">
-                                    <span className="font-serif text-xl font-bold text-on-surface">
-                                      {comp.word}
-                                    </span>
-                                    {showFurigana && (
-                                      <span className="text-xs font-medium text-secondary">
-                                        {comp.reading}
-                                      </span>
-                                    )}
-                                    {showRomaji && comp.romaji && (
+                                    <RubyText
+                                      segments={buildCompoundRubySegments(
+                                        comp.word,
+                                        comp.reading,
+                                        rubyShown
+                                      )}
+                                      disableSmart
+                                      className="font-serif text-xl font-bold text-on-surface"
+                                    />
+                                    {showRomaji && !hideCompoundFurigana && comp.romaji && (
                                       <span className="text-[11px] font-mono text-outline">
                                         [{comp.romaji}]
                                       </span>
                                     )}
                                   </div>
+
+                                  {traitsList.length > 0 && (
+                                    <div className="text-[11px] font-mono text-secondary mt-0.5 tabular-nums">
+                                      {traitsList.join(' · ')}
+                                    </div>
+                                  )}
+
                                   <div className="text-xs font-semibold text-on-surface-variant mt-1">
                                     {isVi ? comp.meaningVi : comp.meaningEn}
                                   </div>
-                                  {(comp.breakdownVi || comp.breakdownEn) && (
+                                  {comp.breakdown && (
                                     <div className="text-[11px] font-mono text-outline mt-1">
-                                      {isVi
-                                        ? comp.breakdownVi ?? comp.breakdownEn
-                                        : comp.breakdownEn}
+                                      {comp.breakdown}
                                     </div>
                                   )}
                                 </div>
@@ -1960,7 +2500,7 @@ export function KanjiStudioView() {
                                   <button
                                     type="button"
                                     disabled={inSrs}
-                                    onClick={() => queueCompoundWordToSrs(comp, activeEntry)}
+                                    onClick={() => queueVocabItemToSrs(comp, activeEntry)}
                                     className="px-2.5 py-1 rounded-sm text-[11px] font-semibold bg-primary text-on-primary disabled:opacity-45 cursor-pointer whitespace-nowrap"
                                   >
                                     {inSrs ? t('Đã có SRS', 'In SRS') : t('+ SRS', '+ SRS')}
@@ -1980,16 +2520,43 @@ export function KanjiStudioView() {
                             {t('Từ ghép theo Âm On', 'On-yomi Usage')} · {activeEntry.onyomi}
                           </div>
                           <div className="flex flex-wrap gap-1.5">
-                            {activeEntry.coreItem.onyomi.compounds.map((c) => (
-                              <button
-                                key={c}
-                                type="button"
-                                onClick={() => speakJapanese(c.split(' ')[0])}
-                                className="px-2.5 py-1 rounded-sm bg-surface-container-low border border-outline-variant/20 text-xs font-serif hover:border-primary cursor-pointer"
-                              >
-                                {c}
-                              </button>
-                            ))}
+                            {activeEntry.coreItem.onyomi.compounds.map((c) => {
+                              const word = c.split(' ')[0];
+                              const inSrs = vocabSrsFrontSet.has(word);
+                              return (
+                                <div
+                                  key={c}
+                                  className="inline-flex items-center rounded-sm bg-surface-container-low border border-outline-variant/20 overflow-hidden"
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={() => speakJapanese(word)}
+                                    className="px-2.5 py-1 text-xs font-serif hover:text-primary cursor-pointer"
+                                  >
+                                    {c}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={inSrs}
+                                    onClick={() =>
+                                      queueVocabItemToSrs(
+                                        {
+                                          word,
+                                          reading: activeEntry.onyomi,
+                                          meaningVi: c,
+                                          meaningEn: c,
+                                        },
+                                        activeEntry
+                                      )
+                                    }
+                                    className="px-2 py-1 border-l border-outline-variant/20 text-[10px] font-mono font-bold text-primary hover:bg-primary-fixed/30 disabled:opacity-40 cursor-pointer"
+                                    title={t('Nạp vào SRS', 'Add to SRS')}
+                                  >
+                                    {inSrs ? '✓' : '+SRS'}
+                                  </button>
+                                </div>
+                              );
+                            })}
                           </div>
                         </div>
 
@@ -1998,16 +2565,43 @@ export function KanjiStudioView() {
                             {t('Từ & Động từ theo Âm Kun', 'Kun-yomi Usage')} · {activeEntry.kunyomi}
                           </div>
                           <div className="flex flex-wrap gap-1.5">
-                            {activeEntry.coreItem.kunyomi.compounds.map((c) => (
-                              <button
-                                key={c}
-                                type="button"
-                                onClick={() => speakJapanese(c.split(' ')[0])}
-                                className="px-2.5 py-1 rounded-sm bg-surface-container-low border border-outline-variant/20 text-xs font-serif hover:border-secondary cursor-pointer"
-                              >
-                                {c}
-                              </button>
-                            ))}
+                            {activeEntry.coreItem.kunyomi.compounds.map((c) => {
+                              const word = c.split(' ')[0];
+                              const inSrs = vocabSrsFrontSet.has(word);
+                              return (
+                                <div
+                                  key={c}
+                                  className="inline-flex items-center rounded-sm bg-surface-container-low border border-outline-variant/20 overflow-hidden"
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={() => speakJapanese(word)}
+                                    className="px-2.5 py-1 text-xs font-serif hover:text-secondary cursor-pointer"
+                                  >
+                                    {c}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={inSrs}
+                                    onClick={() =>
+                                      queueVocabItemToSrs(
+                                        {
+                                          word,
+                                          reading: activeEntry.kunyomi,
+                                          meaningVi: c,
+                                          meaningEn: c,
+                                        },
+                                        activeEntry
+                                      )
+                                    }
+                                    className="px-2 py-1 border-l border-outline-variant/20 text-[10px] font-mono font-bold text-secondary hover:bg-secondary-fixed/30 disabled:opacity-40 cursor-pointer"
+                                    title={t('Nạp vào SRS', 'Add to SRS')}
+                                  >
+                                    {inSrs ? '✓' : '+SRS'}
+                                  </button>
+                                </div>
+                              );
+                            })}
                           </div>
                         </div>
                       </div>

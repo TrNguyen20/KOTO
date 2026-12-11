@@ -49,6 +49,7 @@ import {
   subscribeToUserProgress,
   upsertUserSenseiSession,
   upsertUserSrsCard,
+  upsertUserSrsCardsBatch,
 } from '@/lib/firestore-service';
 import {
   createZeroProgressPayload,
@@ -278,6 +279,8 @@ interface KotoContextValue {
   openVocab: (id: string, lessonNumber?: number) => void;
   selectedKanjiChar: string;
   openKanji: (char: string, lessonNumber?: number) => void;
+  returnRouteContext: { route: KotoRoute; labelVi: string; labelEn: string } | null;
+  clearReturnRouteContext: () => void;
   selectedKanaChar: string;
   openKana: (char?: string) => void;
   kanaDrawerOpen: boolean;
@@ -293,6 +296,17 @@ interface KotoContextValue {
   srsReviewedCount: number;
   srsMasteredCount: number;
   completeSrsCard: (id: string, grade: SrsGrade) => void;
+  gradeOrAddKanjiSrs: (
+    meta: {
+      char: string;
+      reading: string;
+      meaning: string;
+      jlpt: JlptLevel;
+      lesson: number;
+      context?: string;
+    },
+    grade: SrsGrade
+  ) => void;
   addSrsCard: (card: {
     sourceId?: string;
     front: string;
@@ -447,6 +461,16 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
 
   // Navigation & Selected Entities
   const [route, setRoute] = useState<KotoRoute>('dashboard');
+  const routeRef = useRef<KotoRoute>('dashboard');
+  useEffect(() => {
+    routeRef.current = route;
+  }, [route]);
+  const [returnRouteContext, setReturnRouteContext] = useState<{
+    route: KotoRoute;
+    labelVi: string;
+    labelEn: string;
+  } | null>(null);
+  const clearReturnRouteContext = useCallback(() => setReturnRouteContext(null), []);
   const [selectedVocabId, setSelectedVocabId] = useState('kissaten');
   const [selectedKanjiChar, setSelectedKanjiChar] = useState('時');
   const [selectedKanaChar, setSelectedKanaChar] = useState('あ');
@@ -2131,6 +2155,22 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
       if (typeof lessonNumber === 'number' && lessonNumber >= 1 && lessonNumber <= AVAILABLE_LESSONS_COUNT) {
         setActiveLessonNumber(lessonNumber);
       }
+      const prevRoute = routeRef.current;
+      if (prevRoute && prevRoute !== 'kanji-studio') {
+        const routeLabels: Partial<Record<KotoRoute, { vi: string; en: string }>> = {
+          dashboard: { vi: 'Tổng quan', en: 'Dashboard' },
+          'vocabulary-lab': { vi: 'Từ vựng', en: 'Vocabulary' },
+          'grammar-studio': { vi: 'Ngữ pháp', en: 'Grammar' },
+          'reading-lab': { vi: 'Đọc hiểu', en: 'Reading' },
+          'listening-lab': { vi: 'Luyện nghe', en: 'Listening' },
+          'srs-console': { vi: 'Ôn tập SRS', en: 'SRS Console' },
+          'exam-prep': { vi: 'Luyện thi', en: 'Exam Prep' },
+          'writing-lab': { vi: 'Luyện viết câu', en: 'Writing Lab' },
+          'ai-sensei': { vi: 'Hội thoại AI', en: 'AI Tutor' },
+        };
+        const lbl = routeLabels[prevRoute] ?? { vi: 'Màn hình trước', en: 'Previous View' };
+        setReturnRouteContext({ route: prevRoute, labelVi: lbl.vi, labelEn: lbl.en });
+      }
       setSelectedKanjiChar(char);
       setRoute('kanji-studio');
     },
@@ -2216,6 +2256,97 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
     ]
   );
 
+  const gradeOrAddKanjiSrs = useCallback(
+    (
+      meta: {
+        char: string;
+        reading: string;
+        meaning: string;
+        jlpt: JlptLevel;
+        lesson: number;
+        context?: string;
+      },
+      grade: SrsGrade
+    ) => {
+      const existing = srsCardsRef.current.find(
+        (c) => c.kind === 'kanji' && c.front === meta.char
+      );
+      if (existing) {
+        completeSrsCard(existing.id, grade);
+        return;
+      }
+
+      const uid = firebaseUser?.uid || '';
+      const now = Date.now();
+      const baseCard: SrsCardRecord = {
+        id: buildDeterministicSrsId(`kanji::${meta.char}`, meta.char),
+        uid,
+        front: meta.char,
+        reading: meta.reading,
+        meaning: meta.meaning,
+        jlpt: meta.jlpt,
+        context: meta.context ?? '',
+        lesson: meta.lesson,
+        kind: 'kanji',
+        reps: 0,
+        intervalDays: 0,
+        easeFactor: 2.5,
+        lapses: 0,
+        dueAt: now,
+        relearnDueAt: 0,
+        lastReviewedAt: 0,
+      };
+      const nextCard = computeSm2Next(baseCard, grade, now);
+      const nextList = [nextCard, ...srsCardsRef.current];
+      srsCardsRef.current = nextList;
+      setSrsCards(nextList);
+      setSrsNowMs(now);
+      setSrsReviewedCount((c) => c + 1);
+      recordStudyActivity(1);
+
+      if (uid && userAccount?.status === 'active') {
+        if (isOnline) {
+          void upsertUserSrsCard(uid, nextCard).catch((err) => {
+            console.error('Failed to persist graded Kanji SRS card:', err);
+            void enqueuePendingSync({
+              uid,
+              kind: 'srsCard',
+              entityId: nextCard.id,
+              payload: nextCard,
+            }).then(() => refreshPendingQueueCount(uid));
+          });
+        } else {
+          void enqueuePendingSync({
+            uid,
+            kind: 'srsCard',
+            entityId: nextCard.id,
+            payload: nextCard,
+          }).then(() => refreshPendingQueueCount(uid));
+        }
+      }
+
+      showToast(
+        grade === 'again'
+          ? uiLocale === 'vi'
+            ? `Đã nạp & hẹn「${meta.char}」ôn lại sau 10 phút.`
+            : `Queued & scheduled「${meta.char}」for 10m relearn.`
+          : uiLocale === 'vi'
+            ? `Đã nạp & hẹn「${meta.char}」sau ${nextCard.intervalDays} ngày (${grade.toUpperCase()}).`
+            : `Queued & scheduled「${meta.char}」in ${nextCard.intervalDays}d (${grade.toUpperCase()}).`
+      );
+    },
+    [
+      completeSrsCard,
+      firebaseUser?.uid,
+      isOnline,
+      userAccount?.status,
+      recordStudyActivity,
+      refreshPendingQueueCount,
+      showToast,
+      uiLocale,
+    ]
+  );
+
   const addSrsCard = useCallback(
     (card: {
       sourceId?: string;
@@ -2228,9 +2359,16 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
       kind?: SrsCardKind;
     }) => {
       const uid = firebaseUser?.uid || '';
-      const cardId = buildDeterministicSrsId(card.sourceId || card.front, card.front);
+      const cardKind = card.kind ?? 'vocab';
+      const deterministicKey =
+        card.sourceId || (cardKind === 'kanji' ? `kanji::${card.front}` : card.front);
+      const cardId = buildDeterministicSrsId(deterministicKey, card.front);
       const existing = srsCardsRef.current;
-      if (existing.some((c) => c.id === cardId || c.front === card.front)) {
+      if (
+        existing.some(
+          (c) => c.id === cardId || (c.front === card.front && c.kind === cardKind)
+        )
+      ) {
         showToast(
           uiLocale === 'vi'
             ? `「${card.front}」đã có trong bộ thẻ SRS rồi.`
@@ -2249,7 +2387,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         jlpt: card.jlpt ?? 'N5',
         context: card.context ?? '',
         lesson: card.lesson ?? 0,
-        kind: card.kind ?? 'vocab',
+        kind: cardKind,
         reps: 0,
         intervalDays: 0,
         easeFactor: 2.5,
@@ -2259,7 +2397,9 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         lastReviewedAt: 0,
       };
 
-      setSrsCards((prev) => [newCard, ...prev]);
+      const nextList = [newCard, ...srsCardsRef.current];
+      srsCardsRef.current = nextList;
+      setSrsCards(nextList);
       setSrsNowMs(now);
 
       if (uid && userAccount?.status === 'active') {
@@ -2306,15 +2446,21 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
     ): number => {
       const uid = firebaseUser?.uid || '';
       const existingIds = new Set(srsCardsRef.current.map((c) => c.id));
-      const existingFronts = new Set(srsCardsRef.current.map((c) => c.front));
+      const existingFrontKinds = new Set(
+        srsCardsRef.current.map((c) => `${c.kind}:${c.front}`)
+      );
       const now = Date.now();
       const toAdd: SrsCardRecord[] = [];
 
       for (const card of cards) {
-        const cardId = buildDeterministicSrsId(card.sourceId || card.front, card.front);
-        if (existingIds.has(cardId) || existingFronts.has(card.front)) continue;
+        const cardKind = card.kind ?? 'vocab';
+        const deterministicKey =
+          card.sourceId || (cardKind === 'kanji' ? `kanji::${card.front}` : card.front);
+        const cardId = buildDeterministicSrsId(deterministicKey, card.front);
+        const fk = `${cardKind}:${card.front}`;
+        if (existingIds.has(cardId) || existingFrontKinds.has(fk)) continue;
         existingIds.add(cardId);
-        existingFronts.add(card.front);
+        existingFrontKinds.add(fk);
         toAdd.push({
           id: cardId,
           uid,
@@ -2324,7 +2470,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
           jlpt: card.jlpt ?? 'N5',
           context: card.context ?? '',
           lesson: card.lesson ?? 0,
-          kind: card.kind ?? 'vocab',
+          kind: cardKind,
           reps: 0,
           intervalDays: 0,
           easeFactor: 2.5,
@@ -2338,7 +2484,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
       if (toAdd.length === 0) {
         showToast(
           uiLocale === 'vi'
-            ? 'Tất cả các câu đã chọn đều có sẵn trong bộ thẻ SM-2 SRS.'
+            ? 'Tất cả các mục đã chọn đều có sẵn trong bộ thẻ SM-2 SRS.'
             : 'All selected items are already in your SM-2 SRS deck.'
         );
         return 0;
@@ -2350,25 +2496,29 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
       setSrsNowMs(now);
 
       if (uid && userAccount?.status === 'active') {
-        for (const newCard of toAdd) {
-          if (isOnline) {
-            void upsertUserSrsCard(uid, newCard).catch((err) => {
-              console.error('Failed to save batch SRS card:', err);
+        if (isOnline) {
+          void upsertUserSrsCardsBatch(uid, toAdd).catch((err) => {
+            console.error('Failed to batch save SRS cards:', err);
+            for (const newCard of toAdd) {
               void enqueuePendingSync({
                 uid,
                 kind: 'srsCard',
                 entityId: newCard.id,
                 payload: newCard,
               }).then(() => refreshPendingQueueCount(uid));
-            });
-          } else {
-            void enqueuePendingSync({
-              uid,
-              kind: 'srsCard',
-              entityId: newCard.id,
-              payload: newCard,
-            }).then(() => refreshPendingQueueCount(uid));
-          }
+            }
+          });
+        } else {
+          void Promise.all(
+            toAdd.map((newCard) =>
+              enqueuePendingSync({
+                uid,
+                kind: 'srsCard',
+                entityId: newCard.id,
+                payload: newCard,
+              })
+            )
+          ).then(() => refreshPendingQueueCount(uid));
         }
       }
 
@@ -2774,8 +2924,8 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
 
       if (uid && userAccount?.status === 'active') {
         if (isOnline) {
-          void Promise.all(additions.map((card) => upsertUserSrsCard(uid, card))).catch(
-            (err) => console.error('Failed to batch queue lesson vocab to SRS:', err)
+          void upsertUserSrsCardsBatch(uid, additions).catch((err) =>
+            console.error('Failed to batch queue lesson vocab to SRS:', err)
           );
         } else {
           void Promise.all(
@@ -3119,6 +3269,29 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         ])
       ).slice(0, maxKanjiChars);
 
+      const nextKanjiTracedChars = Array.from(
+        new Set([
+          ...(curr.kanjiTracedChars ?? []),
+          ...(patch.kanjiTracedChar ? [patch.kanjiTracedChar] : []),
+        ])
+      ).slice(0, maxKanjiChars);
+
+      const nextKanjiBlindPassedChars = Array.from(
+        new Set([
+          ...(curr.kanjiBlindPassedChars ?? []),
+          ...(patch.kanjiBlindPassedChar ? [patch.kanjiBlindPassedChar] : []),
+        ])
+      ).slice(0, maxKanjiChars);
+
+      const nextKanjiBestScores = { ...(curr.kanjiBestScores ?? {}) };
+      if (patch.kanjiStrokeScore) {
+        const sc = Math.max(0, Math.min(100, Math.round(patch.kanjiStrokeScore.score)));
+        nextKanjiBestScores[patch.kanjiStrokeScore.char] = Math.max(
+          nextKanjiBestScores[patch.kanjiStrokeScore.char] ?? 0,
+          sc
+        );
+      }
+
       const nextSpeakingCompletedIds = Array.from(
         new Set([
           ...(curr.speakingCompletedIds ?? []),
@@ -3175,6 +3348,9 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
           knownTotals?.vocabTotal ?? 0
         ),
         kanjiPracticedChars: nextKanjiPracticedChars,
+        kanjiTracedChars: nextKanjiTracedChars,
+        kanjiBlindPassedChars: nextKanjiBlindPassedChars,
+        kanjiBestScores: nextKanjiBestScores,
         kanjiTotal: Math.max(
           curr.kanjiTotal ?? 0,
           patch.kanjiTotal ?? 0,
@@ -3711,6 +3887,8 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         openVocab,
         selectedKanjiChar,
         openKanji,
+        returnRouteContext,
+        clearReturnRouteContext,
         selectedKanaChar,
         openKana,
         kanaDrawerOpen,
@@ -3724,6 +3902,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         srsReviewedCount,
         srsMasteredCount,
         completeSrsCard,
+        gradeOrAddKanjiSrs,
         addSrsCard,
         addSrsCardsBatch,
         queueLessonVocabToSrs,

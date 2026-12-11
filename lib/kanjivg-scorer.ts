@@ -23,7 +23,8 @@ export type KanjiVgPackId =
   | 'u19'
   | 'u20'
   | 'u21'
-  | 'u22';
+  | 'u22'
+  | 'ext';
 
 const ALL_PACK_IDS: KanjiVgPackId[] = [
   'kana',
@@ -45,6 +46,7 @@ const ALL_PACK_IDS: KanjiVgPackId[] = [
   'u20',
   'u21',
   'u22',
+  'ext',
 ];
 
 const KANA_DIACRITIC_MAP: Record<
@@ -220,6 +222,10 @@ async function importKanjiVgJson(
       const mod = await import('@/lib/kanjivg-n1-unit22.json');
       return mod.default as Record<string, string[]>;
     }
+    case 'ext': {
+      const mod = await import('@/lib/kanjivg-extended.json');
+      return mod.default as Record<string, string[]>;
+    }
   }
 }
 
@@ -338,15 +344,158 @@ export function getStrokeStartPoint(pathD: string): CanvasPoint {
 }
 
 /**
+ * Walks an SVG path command stream inside KanjiVG's 109x109 space to recover its end coordinate.
+ */
+export function getStrokeEndPoint(pathD: string): CanvasPoint {
+  const tokens = pathD.match(/[a-zA-Z]|-?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?/gi);
+  if (!tokens || tokens.length === 0) return getStrokeStartPoint(pathD);
+
+  let cx = 0;
+  let cy = 0;
+  let startX = 0;
+  let startY = 0;
+  let cmd = '';
+  let i = 0;
+
+  const nextNum = (): number => {
+    const val = Number(tokens[i]);
+    i++;
+    return Number.isFinite(val) ? val : 0;
+  };
+  const hasNum = (): boolean => i < tokens.length && !/^[a-zA-Z]$/.test(tokens[i]);
+
+  while (i < tokens.length) {
+    if (/^[a-zA-Z]$/.test(tokens[i])) {
+      cmd = tokens[i];
+      i++;
+      if (cmd === 'Z' || cmd === 'z') {
+        cx = startX;
+        cy = startY;
+      }
+      continue;
+    }
+
+    switch (cmd) {
+      case 'M': {
+        cx = nextNum();
+        cy = nextNum();
+        startX = cx;
+        startY = cy;
+        cmd = 'L';
+        break;
+      }
+      case 'm': {
+        cx += nextNum();
+        cy += nextNum();
+        startX = cx;
+        startY = cy;
+        cmd = 'l';
+        break;
+      }
+      case 'L':
+      case 'T': {
+        cx = nextNum();
+        cy = nextNum();
+        break;
+      }
+      case 'l':
+      case 't': {
+        cx += nextNum();
+        cy += nextNum();
+        break;
+      }
+      case 'H': {
+        cx = nextNum();
+        break;
+      }
+      case 'h': {
+        cx += nextNum();
+        break;
+      }
+      case 'V': {
+        cy = nextNum();
+        break;
+      }
+      case 'v': {
+        cy += nextNum();
+        break;
+      }
+      case 'C': {
+        nextNum();
+        nextNum();
+        nextNum();
+        nextNum();
+        cx = nextNum();
+        cy = nextNum();
+        break;
+      }
+      case 'c': {
+        nextNum();
+        nextNum();
+        nextNum();
+        nextNum();
+        cx += nextNum();
+        cy += nextNum();
+        break;
+      }
+      case 'S':
+      case 'Q': {
+        nextNum();
+        nextNum();
+        cx = nextNum();
+        cy = nextNum();
+        break;
+      }
+      case 's':
+      case 'q': {
+        nextNum();
+        nextNum();
+        cx += nextNum();
+        cy += nextNum();
+        break;
+      }
+      case 'A': {
+        nextNum();
+        nextNum();
+        nextNum();
+        nextNum();
+        nextNum();
+        cx = nextNum();
+        cy = nextNum();
+        break;
+      }
+      case 'a': {
+        nextNum();
+        nextNum();
+        nextNum();
+        nextNum();
+        nextNum();
+        cx += nextNum();
+        cy += nextNum();
+        break;
+      }
+      default: {
+        if (hasNum()) i++;
+        break;
+      }
+    }
+  }
+
+  return { x: cx, y: cy };
+}
+
+/**
  * Grades a learner's handwritten strokes against official KanjiVG SVG stroke paths
  * using offscreen 109x109 dilated mask overlap, precision penalty, stroke count check,
- * and starting-point order hints.
+ * starting-point proximity, and start-to-end vector direction cosine similarity.
  */
 export function scoreKanjiDrawing(
   userStrokes: CanvasPoint[][],
   targetPaths: string[],
-  canvasSizePx = 280
+  canvasSizePx = 280,
+  locale: 'vi' | 'en' = 'vi'
 ): KanjiScoreResult {
+  const isVi = locale === 'vi';
   const expectedStrokes = targetPaths.length;
   const validUserStrokes = userStrokes.filter((s) => s.length >= 2);
   const drawnStrokes = validUserStrokes.length;
@@ -359,8 +508,14 @@ export function scoreKanjiDrawing(
       strokeCountScore: 0,
       directionScore: 0,
       tier: 'Review Stroke Order',
-      summary: 'Draw the character strokes on the calligraphy grid first.',
-      hints: ['Trace inside the 4-quadrant dashed guide from stroke 1 onward.'],
+      summary: isVi
+        ? 'Hãy viết các nét chữ vào ô kẻ trước khi chấm điểm.'
+        : 'Draw the character strokes on the calligraphy grid first.',
+      hints: [
+        isVi
+          ? 'Viết bên trong khung chữ điền 4 góc bắt đầu từ nét số 1.'
+          : 'Trace inside the 4-quadrant dashed guide from stroke 1 onward.',
+      ],
       expectedStrokes,
       drawnStrokes,
     };
@@ -397,8 +552,12 @@ export function scoreKanjiDrawing(
       strokeCountScore: drawnStrokes === expectedStrokes ? 100 : 75,
       directionScore: 70,
       tier: 'Refining',
-      summary: 'Handwriting check completed.',
-      hints: ['Compare your stroke count and proportions with the animated KanjiVG stencil.'],
+      summary: isVi ? 'Đã hoàn tất kiểm tra nét viết.' : 'Handwriting check completed.',
+      hints: [
+        isVi
+          ? 'Đối chiếu số nét và tỷ lệ cân đối với mẫu KanjiVG.'
+          : 'Compare your stroke count and proportions with the animated KanjiVG stencil.',
+      ],
       expectedStrokes,
       drawnStrokes,
     };
@@ -480,81 +639,143 @@ export function scoreKanjiDrawing(
           ? 52
           : Math.max(15, 100 - strokeDiff * 24);
 
-  // 4. Stroke origin proximity check (for overlapping stroke indices)
+  // 4. Stroke origin proximity + vector direction cosine similarity check
   const compareCount = Math.min(drawnStrokes, expectedStrokes);
-  let originMatchTotal = 0;
+  let directionPtsTotal = 0;
   const originMismatches: number[] = [];
+  const reversedStrokes: number[] = [];
 
   for (let i = 0; i < compareCount; i++) {
     const targetStart = getStrokeStartPoint(targetPaths[i]);
+    const targetEnd = getStrokeEndPoint(targetPaths[i]);
+    const uStroke = validUserStrokes[i];
     const userStart = {
-      x: validUserStrokes[i][0].x * scale,
-      y: validUserStrokes[i][0].y * scale,
+      x: uStroke[0].x * scale,
+      y: uStroke[0].y * scale,
     };
+    const userEnd = {
+      x: uStroke[uStroke.length - 1].x * scale,
+      y: uStroke[uStroke.length - 1].y * scale,
+    };
+
     const dist = Math.hypot(targetStart.x - userStart.x, targetStart.y - userStart.y);
-    // Within 20px on 109 grid is excellent; >42px is out of position
-    const strokePts = Math.max(0, Math.min(100, 100 - Math.max(0, dist - 14) * 2.4));
-    originMatchTotal += strokePts;
+    const originPts = Math.max(0, Math.min(100, 100 - Math.max(0, dist - 14) * 2.4));
+
+    const tdx = targetEnd.x - targetStart.x;
+    const tdy = targetEnd.y - targetStart.y;
+    const tMag = Math.hypot(tdx, tdy);
+
+    const udx = userEnd.x - userStart.x;
+    const udy = userEnd.y - userStart.y;
+    const uMag = Math.hypot(udx, udy);
+
+    let vecPts = originPts;
+    if (tMag >= 6 && uMag >= 4) {
+      const cosSim = (tdx * udx + tdy * udy) / (tMag * uMag);
+      if (cosSim < -0.15) {
+        // Explicit reversed stroke penalty
+        vecPts = Math.max(0, Math.round((cosSim + 1) * 25));
+        reversedStrokes.push(i + 1);
+      } else if (cosSim < 0.45) {
+        vecPts = Math.round(45 + ((cosSim + 0.15) / 0.6) * 35);
+      } else {
+        vecPts = Math.round(80 + ((cosSim - 0.45) / 0.55) * 20);
+      }
+    }
+
+    directionPtsTotal += originPts * 0.45 + vecPts * 0.55;
     if (dist > 34) {
       originMismatches.push(i + 1);
     }
   }
   const directionScore =
-    compareCount > 0 ? Math.round(originMatchTotal / compareCount) : 0;
+    compareCount > 0 ? Math.round(directionPtsTotal / compareCount) : 0;
 
   const overlapScore = Math.round(recall * 100);
   const precisionScore = Math.round(precision * 100);
 
   // Weighted composite score
   const rawComposite =
-    overlapScore * 0.42 +
-    precisionScore * 0.25 +
+    overlapScore * 0.4 +
+    precisionScore * 0.24 +
     strokeCountScore * 0.2 +
-    directionScore * 0.13;
+    directionScore * 0.16;
   const score = Math.max(5, Math.min(100, Math.round(rawComposite)));
 
   const hints: string[] = [];
   if (drawnStrokes < expectedStrokes) {
     hints.push(
-      `Missing ${expectedStrokes - drawnStrokes} stroke(s): drew ${drawnStrokes}/${expectedStrokes} expected.`
+      isVi
+        ? `Thiếu ${expectedStrokes - drawnStrokes} nét: bạn đã viết ${drawnStrokes}/${expectedStrokes} nét chuẩn.`
+        : `Missing ${expectedStrokes - drawnStrokes} stroke(s): drew ${drawnStrokes}/${expectedStrokes} expected.`
     );
   } else if (drawnStrokes > expectedStrokes) {
     hints.push(
-      `Extra stroke(s) detected: drew ${drawnStrokes}/${expectedStrokes} (avoid lifting mid-corner on hooks/turns).`
+      isVi
+        ? `Dư nét (${drawnStrokes}/${expectedStrokes}): tránh nhấc bút giữa chừng ở các góc gập (折れ) hoặc nét móc.`
+        : `Extra stroke(s) detected: drew ${drawnStrokes}/${expectedStrokes} (avoid lifting mid-corner on hooks/turns).`
     );
   } else {
-    hints.push(`Exact stroke count matched (${drawnStrokes}/${expectedStrokes}).`);
+    hints.push(
+      isVi
+        ? `Khớp chính xác tổng số nét (${drawnStrokes}/${expectedStrokes} nét).`
+        : `Exact stroke count matched (${drawnStrokes}/${expectedStrokes}).`
+    );
+  }
+
+  if (reversedStrokes.length > 0) {
+    hints.push(
+      isVi
+        ? `Nét #${reversedStrokes.slice(0, 3).join(', #')} đang kéo ngược hướng chuẩn — kéo từ trái→phải, trên→dưới.`
+        : `Stroke(s) #${reversedStrokes.slice(0, 3).join(', #')} drawn in reverse direction — follow left→right, top→bottom flow.`
+    );
   }
 
   if (overlapScore < 65) {
     hints.push(
-      `Shape coverage is ${overlapScore}% — expand strokes across the 4-quadrant guide to match proportions.`
+      isVi
+        ? `Độ phủ hình khối đạt ${overlapScore}% — mở rộng độ dài nét cân đối theo 4 góc khung chữ điền.`
+        : `Shape coverage is ${overlapScore}% — expand strokes across the 4-quadrant guide to match proportions.`
     );
   } else if (precisionScore < 68) {
     hints.push(
-      `Ink drift detected (${precisionScore}% inside target path) — keep strokes tighter to the stencil.`
+      isVi
+        ? `Độ bám đường chuẩn đạt ${precisionScore}% — thu gọn nét sát vào khung chữ hơn.`
+        : `Ink drift detected (${precisionScore}% inside target path) — keep strokes tighter to the stencil.`
     );
   }
 
-  if (originMismatches.length > 0 && drawnStrokes === expectedStrokes) {
+  if (originMismatches.length > 0 && drawnStrokes === expectedStrokes && reversedStrokes.length === 0) {
     hints.push(
-      `Check starting order/position on stroke(s): #${originMismatches.slice(0, 3).join(', #')}.`
+      isVi
+        ? `Kiểm tra lại điểm đặt bút / thứ tự ở nét: #${originMismatches.slice(0, 3).join(', #')}.`
+        : `Check starting order/position on stroke(s): #${originMismatches.slice(0, 3).join(', #')}.`
     );
-  } else if (originMismatches.length === 0 && score >= 78) {
-    hints.push('Stroke origins follow standard KanjiVG top-left to bottom-right order.');
+  } else if (originMismatches.length === 0 && reversedStrokes.length === 0 && score >= 78) {
+    hints.push(
+      isVi
+        ? 'Điểm đặt bút và hướng kéo nét tuân thủ chuẩn thứ tự KanjiVG.'
+        : 'Stroke origins and directional vectors follow standard KanjiVG flow.'
+    );
   }
 
   let tier: KanjiScoreResult['tier'];
   let summary: string;
-  if (score >= 78 && strokeDiff <= 1) {
+  if (score >= 78 && strokeDiff <= 1 && reversedStrokes.length === 0) {
     tier = 'Verified';
-    summary = `Strong Kanji balance (${score}%) with clean proportions.`;
+    summary = isVi
+      ? `Cân bằng chữ vững (${score}%) — đúng tỷ lệ và hướng nét chuẩn.`
+      : `Strong Kanji balance (${score}%) with clean proportions and direction.`;
   } else if (score >= 55) {
     tier = 'Refining';
-    summary = `Recognizable structure (${score}%), refine stroke count and quadrant balance.`;
+    summary = isVi
+      ? `Đã nhận diện được khung chữ (${score}%), cần tinh chỉnh hướng nét và khoảng trống.`
+      : `Recognizable structure (${score}%), refine stroke direction and quadrant balance.`;
   } else {
     tier = 'Review Stroke Order';
-    summary = `Low geometric match (${score}%) — replay the animated KanjiVG guide and trace again.`;
+    summary = isVi
+      ? `Độ khớp hình học còn thấp (${score}%) — hãy chạy lại hoạt ảnh mẫu KanjiVG rồi viết lại.`
+      : `Low geometric match (${score}%) — replay the animated KanjiVG guide and trace again.`;
   }
 
   return {

@@ -50,6 +50,9 @@ export interface LessonStatRecord {
   vocabQueuedCount?: number;
   vocabTotal?: number;
   kanjiPracticedChars?: string[];
+  kanjiTracedChars?: string[];
+  kanjiBlindPassedChars?: string[];
+  kanjiBestScores?: Record<string, number>;
   kanjiTotal?: number;
   speakingCompletedIds?: string[];
   speakingTotal?: number;

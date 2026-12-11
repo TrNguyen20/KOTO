@@ -13,15 +13,26 @@ import {
   BookOpen,
   X,
 } from 'lucide-react';
-import { UnifiedKanjiEntry, getKanjiSrsStatus } from '@/lib/kanji-knowledge';
+import {
+  buildKanjiSrsIndex,
+  getKanjiSrsStatus,
+  UnifiedKanjiEntry,
+} from '@/lib/kanji-knowledge';
 import { KanjiVgSandbox } from '@/components/KanjiVgSandbox';
 import { useKoto } from '@/context/KotoContext';
 
 export type SelfTestMode = 'recognition' | 'reading' | 'blind-write';
 
+export interface WritingMasterySummary {
+  traced: boolean;
+  blindPassed: boolean;
+  bestScore: number;
+}
+
 interface KanjiQuickSelfTestProps {
   deck: UnifiedKanjiEntry[];
   allCatalog: UnifiedKanjiEntry[];
+  writingMasteryMap: Map<string, WritingMasterySummary>;
   onClose: () => void;
   onSelectKanji: (char: string) => void;
 }
@@ -29,48 +40,136 @@ interface KanjiQuickSelfTestProps {
 function pickDistractors(
   target: UnifiedKanjiEntry,
   pool: UnifiedKanjiEntry[],
+  mode: SelfTestMode,
+  isVi: boolean,
   count = 3
 ): UnifiedKanjiEntry[] {
-  const sameLevel = pool.filter(
-    (item) => item.char !== target.char && item.jlpt === target.jlpt
-  );
-  const fallback = pool.filter((item) => item.char !== target.char);
-  const source = sameLevel.length >= count ? sameLevel : fallback;
+  const targetMeaning = (isVi ? target.meaningVi : target.meaningEn).trim().toLowerCase();
+  const targetReading = `${target.onyomi}|${target.kunyomi}`.trim().toLowerCase();
 
-  // Deterministic pseudo-shuffle seeded by target char codePoint so renders remain pure
+  const confusableSet = new Set<string>();
+  for (const grp of target.confusables) {
+    for (const ch of grp.chars) {
+      if (ch !== target.char) confusableSet.add(ch);
+    }
+  }
+
+  const seenMeanings = new Set<string>([targetMeaning]);
+  const seenReadings = new Set<string>([targetReading]);
+
+  const isDistinctCandidate = (item: UnifiedKanjiEntry): boolean => {
+    if (item.char === target.char) return false;
+    const m = (isVi ? item.meaningVi : item.meaningEn).trim().toLowerCase();
+    const r = `${item.onyomi}|${item.kunyomi}`.trim().toLowerCase();
+    if (mode === 'recognition' && seenMeanings.has(m)) return false;
+    if (mode === 'reading' && seenReadings.has(r)) return false;
+    return true;
+  };
+
   const seed = target.char.codePointAt(0) ?? 1;
-  const sorted = [...source].sort((a, b) => {
-    const ka = ((a.char.codePointAt(0) ?? 0) * 31 + seed) % 97;
-    const kb = ((b.char.codePointAt(0) ?? 0) * 31 + seed) % 97;
-    return ka - kb;
-  });
-  return sorted.slice(0, count);
+  const deterministicSort = (arr: UnifiedKanjiEntry[]) =>
+    [...arr].sort((a, b) => {
+      const ka = ((a.char.codePointAt(0) ?? 0) * 31 + seed) % 97;
+      const kb = ((b.char.codePointAt(0) ?? 0) * 31 + seed) % 97;
+      return ka - kb;
+    });
+
+  const tier1Confusables = deterministicSort(
+    pool.filter((item) => confusableSet.has(item.char) && isDistinctCandidate(item))
+  );
+  const tier2SameRadical = deterministicSort(
+    pool.filter(
+      (item) =>
+        !confusableSet.has(item.char) &&
+        item.radicalNormalized === target.radicalNormalized &&
+        isDistinctCandidate(item)
+    )
+  );
+  const tier3SameJlpt = deterministicSort(
+    pool.filter(
+      (item) =>
+        !confusableSet.has(item.char) &&
+        item.radicalNormalized !== target.radicalNormalized &&
+        item.officialJlpt === target.officialJlpt &&
+        isDistinctCandidate(item)
+    )
+  );
+  const tier4Rest = deterministicSort(pool.filter((item) => isDistinctCandidate(item)));
+
+  const chosen: UnifiedKanjiEntry[] = [];
+  const chosenChars = new Set<string>([target.char]);
+
+  for (const list of [tier1Confusables, tier2SameRadical, tier3SameJlpt, tier4Rest]) {
+    for (const cand of list) {
+      if (chosen.length >= count) break;
+      if (chosenChars.has(cand.char)) continue;
+      if (!isDistinctCandidate(cand)) continue;
+      chosen.push(cand);
+      chosenChars.add(cand.char);
+      seenMeanings.add((isVi ? cand.meaningVi : cand.meaningEn).trim().toLowerCase());
+      seenReadings.add(`${cand.onyomi}|${cand.kunyomi}`.trim().toLowerCase());
+    }
+    if (chosen.length >= count) break;
+  }
+
+  return chosen;
 }
 
 export function KanjiQuickSelfTest({
   deck,
   allCatalog,
+  writingMasteryMap,
   onClose,
   onSelectKanji,
 }: KanjiQuickSelfTestProps) {
-  const { srsCards, addSrsCard, speakJapanese, recordLessonSkillProgress, t, uiLocale } =
-    useKoto();
+  const {
+    srsCards,
+    addSrsCard,
+    gradeOrAddKanjiSrs,
+    speakJapanese,
+    recordLessonSkillProgress,
+    t,
+    uiLocale,
+  } = useKoto();
   const isVi = uiLocale === 'vi';
 
-  const testDeck = useMemo(() => deck.slice(0, 15), [deck]);
+  const kanjiSrsIndex = useMemo(() => buildKanjiSrsIndex(srsCards), [srsCards]);
+
+  // Smart priority queue: Due -> Lapses / Unverified Blind Write -> Learning -> Unqueued -> Mastered
+  // Snapshot at session reset via sessionSeed so grading mid-session doesn't shuffle active deck
+  const [sessionSeed, setSessionSeed] = useState(0);
+  const testDeck = useMemo(() => {
+    void sessionSeed;
+    const priorityRank = (entry: UnifiedKanjiEntry): number => {
+      const st = getKanjiSrsStatus(entry.char, kanjiSrsIndex);
+      const w = writingMasteryMap.get(entry.char);
+      if (st.status === 'due') return 0;
+      if (st.lapses > 0 || !w?.blindPassed) return 1;
+      if (st.status === 'learning') return 2;
+      if (st.status === 'unqueued') return 3;
+      return 4;
+    };
+    return [...deck]
+      .sort((a, b) => priorityRank(a) - priorityRank(b))
+      .slice(0, 15);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deck, sessionSeed]);
+
   const [mode, setMode] = useState<SelfTestMode>('recognition');
+  const [autoSyncSrs, setAutoSyncSrs] = useState(true);
   const [idx, setIdx] = useState(0);
   const [selectedChoice, setSelectedChoice] = useState<string | null>(null);
   const [correctCount, setCorrectCount] = useState(0);
   const [missedChars, setMissedChars] = useState<string[]>([]);
   const [blindScore, setBlindScore] = useState<number | null>(null);
+  const [lastSyncedOutcome, setLastSyncedOutcome] = useState<'good' | 'again' | null>(null);
   const [finished, setFinished] = useState(false);
 
   const current = testDeck[idx] ?? testDeck[0];
 
   const options = useMemo(() => {
-    if (!current) return [];
-    const distractors = pickDistractors(current, allCatalog, 3);
+    if (!current || mode === 'blind-write') return [];
+    const distractors = pickDistractors(current, allCatalog, mode, isVi, 3);
     const all = [current, ...distractors];
     const seed = (current.char.codePointAt(0) ?? 7) + idx * 13;
     return [...all].sort((a, b) => {
@@ -78,15 +177,17 @@ export function KanjiQuickSelfTest({
       const hb = ((b.char.codePointAt(0) ?? 0) * 17 + seed) % 53;
       return ha - hb;
     });
-  }, [current, allCatalog, idx]);
+  }, [current, allCatalog, mode, isVi, idx]);
 
   const resetSession = (nextMode?: SelfTestMode) => {
     if (nextMode) setMode(nextMode);
+    setSessionSeed((s) => s + 1);
     setIdx(0);
     setSelectedChoice(null);
     setCorrectCount(0);
     setMissedChars([]);
     setBlindScore(null);
+    setLastSyncedOutcome(null);
     setFinished(false);
   };
 
@@ -110,15 +211,37 @@ export function KanjiQuickSelfTest({
     );
   }
 
+  const syncAnswerToSrs = (entry: UnifiedKanjiEntry, grade: 'good' | 'again') => {
+    gradeOrAddKanjiSrs(
+      {
+        char: entry.char,
+        reading: `${entry.onyomi} / ${entry.kunyomi}`,
+        meaning: isVi ? entry.meaningVi : entry.meaningEn,
+        jlpt: entry.officialJlpt,
+        lesson: entry.lesson,
+        context: isVi ? entry.mnemonicVi : entry.mnemonicEn,
+      },
+      grade
+    );
+    setLastSyncedOutcome(grade);
+  };
+
   const handleSelectOption = (chosenChar: string) => {
     if (selectedChoice !== null) return;
     setSelectedChoice(chosenChar);
-    if (chosenChar === current.char) {
+    const isCorrect = chosenChar === current.char;
+    if (isCorrect) {
       setCorrectCount((c) => c + 1);
+      if (autoSyncSrs) {
+        syncAnswerToSrs(current, 'good');
+      }
     } else {
       setMissedChars((prev) =>
         prev.includes(current.char) ? prev : [...prev, current.char]
       );
+      if (autoSyncSrs) {
+        syncAnswerToSrs(current, 'again');
+      }
     }
   };
 
@@ -129,6 +252,7 @@ export function KanjiQuickSelfTest({
       setIdx((i) => i + 1);
       setSelectedChoice(null);
       setBlindScore(null);
+      setLastSyncedOutcome(null);
     }
   };
 
@@ -138,14 +262,14 @@ export function KanjiQuickSelfTest({
       front: entry.char,
       reading: `${entry.onyomi} / ${entry.kunyomi}`,
       meaning: isVi ? entry.meaningVi : entry.meaningEn,
-      jlpt: entry.jlpt,
+      jlpt: entry.officialJlpt,
       context: isVi ? entry.mnemonicVi : entry.mnemonicEn,
       lesson: entry.lesson,
       kind: 'kanji',
     });
   };
 
-  const srsMeta = getKanjiSrsStatus(current.char, srsCards);
+  const srsMeta = getKanjiSrsStatus(current.char, kanjiSrsIndex);
 
   return (
     <div className="bg-surface-container-lowest rounded-lg border border-primary/25 p-5 sm:p-6 space-y-5">
@@ -154,8 +278,8 @@ export function KanjiQuickSelfTest({
         <div>
           <div className="text-xs font-mono text-outline tabular-nums">
             {t(
-              `Tự kiểm tra nhanh · ${testDeck.length} chữ trong bộ lọc`,
-              `Quick Self-Test · ${testDeck.length} filtered Kanji`
+              `Tự kiểm tra thông minh · ${testDeck.length} chữ ưu tiên thẻ đến hạn & viết mù`,
+              `Smart Self-Test · ${testDeck.length} due & unverified Kanji prioritized`
             )}
           </div>
           <h3 className="font-serif text-xl font-bold text-on-surface mt-0.5">
@@ -164,6 +288,24 @@ export function KanjiQuickSelfTest({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setAutoSyncSrs((v) => !v)}
+            className={`px-2.5 py-1.5 rounded-md text-[11px] font-semibold border cursor-pointer whitespace-nowrap transition-colors ${
+              autoSyncSrs
+                ? 'bg-tertiary-fixed/35 border-tertiary/40 text-tertiary'
+                : 'bg-surface-container-low border-on-surface/10 text-outline'
+            }`}
+            title={t(
+              'Tự động ghi nhận kết quả trả lời và viết mù vào thuật toán SM-2 SRS',
+              'Automatically update SM-2 SRS memory cards on quiz & blind-write answers'
+            )}
+          >
+            {autoSyncSrs
+              ? t('✓ Đồng bộ SM-2 SRS', '✓ SM-2 SRS Sync')
+              : t('Chỉ luyện nháp', 'Practice Only')}
+          </button>
+
           <div className="flex items-center gap-1 p-1 rounded-md bg-surface-container border border-on-surface/10">
             {(
               [
@@ -230,8 +372,8 @@ export function KanjiQuickSelfTest({
                   'Outstanding! You nailed every Kanji in this drill session.'
                 )
               : t(
-                  `Có ${missedChars.length} chữ cần ôn lại. Hãy nạp thẳng vào thẻ SRS để ghi nhớ dài hạn.`,
-                  `${missedChars.length} Kanji need reinforcement. Queue them into SRS for spaced review.`
+                  `Có ${missedChars.length} chữ cần củng cố thêm. Lịch SM-2 đã ghi nhận và bạn có thể bấm từng chữ để xem lại chiết tự.`,
+                  `${missedChars.length} Kanji need reinforcement. Click any character below to inspect its radical breakdown.`
                 )}
           </p>
 
@@ -240,7 +382,7 @@ export function KanjiQuickSelfTest({
               {missedChars.map((ch) => {
                 const entry = testDeck.find((x) => x.char === ch);
                 if (!entry) return null;
-                const alreadySrs = getKanjiSrsStatus(ch, srsCards).status !== 'unqueued';
+                const alreadySrs = getKanjiSrsStatus(ch, kanjiSrsIndex).status !== 'unqueued';
                 return (
                   <div
                     key={ch}
@@ -254,7 +396,7 @@ export function KanjiQuickSelfTest({
                       {ch}
                     </button>
                     <span className="text-xs text-on-surface-variant">
-                      {isVi ? entry.meaningVi : entry.meaningEn}
+                      {isVi ? entry.shortMeaningVi : entry.shortMeaningEn}
                     </span>
                     <button
                       type="button"
@@ -311,8 +453,11 @@ export function KanjiQuickSelfTest({
               <div className="p-4 rounded-md bg-surface-container-low border border-outline-variant/25 flex flex-wrap items-center justify-between gap-4">
                 <div>
                   <div className="text-xs font-mono text-outline tabular-nums">
-                    {current.jlpt} · {t(`Bài ${current.lesson}`, `L${current.lesson}`)} ·{' '}
-                    {current.strokes} {t('nét', 'strokes')} · {current.radical}
+                    {current.officialJlpt}
+                    {current.lesson >= 1
+                      ? ` · ${t(`Bài ${current.lesson}`, `L${current.lesson}`)}`
+                      : ` · ${t('Đối chiếu', 'Ref')}`}
+                    {` · ${current.strokes} ${t('nét', 'strokes')} · ${current.radicalNormalized}`}
                   </div>
                   <div className="font-serif text-xl font-bold text-on-surface mt-1">
                     {isVi ? current.meaningVi : current.meaningEn}
@@ -348,32 +493,45 @@ export function KanjiQuickSelfTest({
               <KanjiVgSandbox
                 key={`selftest-${current.char}`}
                 char={current.char}
-                lessonNumber={current.lesson}
+                lessonNumber={current.lesson >= 1 ? current.lesson : undefined}
                 expectedStrokesFallback={current.strokes}
                 compact
                 defaultBlind
                 selfTestMode
-                onGraded={(gradedChar, score) => {
+                onGraded={(gradedChar, score, _tier, meta) => {
+                  const wasAlreadyGraded = blindScore !== null;
                   setBlindScore(score);
-                  recordLessonSkillProgress(current.lesson, {
+                  recordLessonSkillProgress(current.lesson >= 1 ? current.lesson : 0, {
                     kanjiPracticedChar: gradedChar,
+                    kanjiTracedChar: meta.isBlind ? undefined : gradedChar,
+                    kanjiBlindPassedChar:
+                      meta.isBlind && score >= 75 ? gradedChar : undefined,
+                    kanjiStrokeScore: { char: gradedChar, score },
                   });
-                  if (score >= 60) {
-                    setCorrectCount((c) => (blindScore === null ? c + 1 : c));
-                  } else {
-                    setMissedChars((prev) =>
-                      prev.includes(gradedChar) ? prev : [...prev, gradedChar]
-                    );
+                  if (!wasAlreadyGraded) {
+                    if (score >= 75) {
+                      setCorrectCount((c) => c + 1);
+                      if (autoSyncSrs) {
+                        syncAnswerToSrs(current, 'good');
+                      }
+                    } else {
+                      setMissedChars((prev) =>
+                        prev.includes(gradedChar) ? prev : [...prev, gradedChar]
+                      );
+                      if (autoSyncSrs) {
+                        syncAnswerToSrs(current, 'again');
+                      }
+                    }
                   }
                 }}
               />
 
-              <div className="flex items-center justify-between pt-2">
-                <span className="text-xs text-outline">
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+                <span className="text-xs text-outline tabular-nums">
                   {blindScore !== null
                     ? t(
-                        `Điểm viết mù: ${blindScore}% — Đạt chuẩn từ 60% trở lên.`,
-                        `Blind score: ${blindScore}% — Pass threshold is 60%.`
+                        `Điểm viết mù: ${blindScore}% (Đạt từ 75%)${lastSyncedOutcome ? ` · Đã lưu SRS (${lastSyncedOutcome === 'good' ? 'Tốt' : 'Ôn lại 10p'})` : ''}`,
+                        `Blind score: ${blindScore}% (Pass ≥ 75%)${lastSyncedOutcome ? ` · SRS synced (${lastSyncedOutcome})` : ''}`
                       )
                     : t(
                         'Hãy viết chữ Kanji từ trí nhớ rồi bấm "Chấm nét vẽ".',
@@ -404,8 +562,11 @@ export function KanjiQuickSelfTest({
                   </div>
                   <div>
                     <div className="text-xs font-mono text-outline tabular-nums">
-                      {current.jlpt} · {t(`Bài ${current.lesson}`, `L${current.lesson}`)} ·{' '}
-                      {current.strokes} {t('nét', 'strokes')}
+                      {current.officialJlpt}
+                      {current.lesson >= 1
+                        ? ` · ${t(`Bài ${current.lesson}`, `L${current.lesson}`)}`
+                        : ` · ${t('Đối chiếu', 'Ref')}`}
+                      {` · ${current.strokes} ${t('nét', 'strokes')}`}
                     </div>
                     <div className="text-sm font-semibold text-on-surface mt-1">
                       {mode === 'recognition'
@@ -456,7 +617,7 @@ export function KanjiQuickSelfTest({
                       type="button"
                       disabled={selectedChoice !== null}
                       onClick={() => handleSelectOption(opt.char)}
-                      className={`p-4 rounded-md border text-left transition-colors cursor-pointer flex items-center justify-between gap-3 ${cardStyle}`}
+                      className={`min-h-[56px] p-4 rounded-md border text-left transition-colors cursor-pointer flex items-center justify-between gap-3 ${cardStyle}`}
                     >
                       <div className="min-w-0">
                         {mode === 'recognition' ? (
@@ -497,12 +658,21 @@ export function KanjiQuickSelfTest({
 
               {selectedChoice !== null && (
                 <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-outline-variant/15">
-                  <div className="text-xs text-on-surface-variant">
-                    <strong>{t('Mẹo nhớ:', 'Mnemonic:')}</strong>{' '}
-                    {isVi ? current.mnemonicVi : current.mnemonicEn}
+                  <div className="text-xs text-on-surface-variant space-y-1">
+                    <div>
+                      <strong>{t('Mẹo nhớ:', 'Mnemonic:')}</strong>{' '}
+                      {isVi ? current.mnemonicVi : current.mnemonicEn}
+                    </div>
+                    {lastSyncedOutcome && (
+                      <div className="text-[11px] font-mono text-tertiary">
+                        {lastSyncedOutcome === 'good'
+                          ? t('✓ Đã ghi nhận TỐT vào thẻ SM-2 SRS', '✓ Logged GOOD to SM-2 SRS')
+                          : t('● Đã hẹn ôn lại sau 10 phút trong SM-2 SRS', '● Re-queued for 10m in SM-2 SRS')}
+                      </div>
+                    )}
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
-                    {srsMeta.status === 'unqueued' && (
+                    {!autoSyncSrs && srsMeta.status === 'unqueued' && (
                       <button
                         type="button"
                         onClick={() => queueSingleToSrs(current)}

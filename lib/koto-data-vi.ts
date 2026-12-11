@@ -132,21 +132,21 @@ export const KANJI_VI_OVERRIDES: Record<
     gradeVi: 'Tiểu học Lớp 3',
     radicalMeaningVi: 'Mã (Ngựa)',
     lineageNoteVi:
-      'Xưa chỉ trạm dịch đổi ngựa dọc tuyến đường quan lộ (宿駅), ngày nay dùng chỉ nhà ga tàu hỏa và tàu điện.',
-    mnemonicHeadlineVi: '"Ngựa trạm chờ sẵn đúng cự ly tại nhà ga."',
+      'Xưa viết 驛 (bộ Mã 馬 + thanh phù 睪 EKI) chỉ trạm dịch đổi ngựa. Trong Tân tự thể (新字体), phần 睪 được giản lược thành 尺 giống 訳・沢・択.',
+    mnemonicHeadlineVi: '"Trạm ngựa truyền tin (giản lược 睪 thành 尺)."',
     mnemonicBodyVi:
-      'Bên trái là 馬 (Con ngựa — phương tiện đưa tin thời Edo), bên phải là 尺 (thước đo chuẩn), gợi nhớ các trạm dịch được bố trí cách nhau theo cự ly đo sẵn.',
+      'Bên trái là 馬 (Con ngựa — phương tiện đưa tin thời Edo). Bên phải là 尺 — dạng giản lược nét trong Tân tự thể (省略) thay cho thanh phù cổ 睪 (đọc EKI, đồng nhóm với 訳・沢・択), không phải nghĩa "thước đo".',
     components: [
-      { badgeVi: 'Bộ thủ #187', readingVi: 'うま (Ngựa)', noteVi: 'Vị trí: bên trái (へん)' },
-      { badgeVi: 'Thành phần đo', readingVi: 'しゃく (Thước đo)', noteVi: 'Dạng giản lược hiện đại của 睪' },
+      { badgeVi: 'Bộ thủ #187', readingVi: 'うま (Ngựa)', noteVi: 'Vị trí: bên trái (へん) · Biểu nghĩa' },
+      { badgeVi: 'Thanh phù giản lược', readingVi: 'EKI (tỉnh lược từ 睪)', noteVi: 'Cùng họ Tân tự thể với 訳・沢・択' },
     ],
-    onyomi: { romajiVi: '[eki] · Âm đọc chuẩn cho nhà ga', noteVi: 'Tần suất cao' },
+    onyomi: { romajiVi: '[eki] · Âm Hán-Nhật duy nhất thông dụng', noteVi: 'Tần suất cao' },
     kunyomi: { romajiVi: 'Không có âm Kun phổ biến', noteVi: 'Chủ yếu dùng âm On' },
     compounds: [
       { meaningVi: 'Trước nhà ga', breakdownVi: '駅 [ga] + 前 [trước]', statusVi: 'Từ vựng đang học' },
       { meaningVi: 'Nhân viên nhà ga', breakdownVi: '駅 [ga] + 員 [nhân viên]', statusVi: 'Đang ôn tập' },
     ],
-    strokeStepsVi: ['Ngang trên', 'Trục dọc', 'Ngang phụ 1', 'Ngang phụ 2', 'Lưng ngựa', 'Móc cong', 'Bốn chấm chân ngựa', 'Nóc phải', 'Ngang giữa', 'Phẩy trái', 'Mác phải'],
+    strokeStepsVi: ['Sổ trái', 'Ngang đỉnh', 'Trục giữa', 'Ngang phụ 1', 'Ngang phụ 2', 'Móc đáy ngựa', 'Chấm chân 1', 'Chấm chân 2', 'Chấm chân 3', 'Chấm chân 4', 'Nóc phải', 'Ngang giữa', 'Phẩy dài trái', 'Mác phải'],
     balanceCritiqueVi:
       'Giữ bốn nét chấm của bộ Mã (馬) thẳng hàng và gọn nhẹ để phần 尺 bên phải đủ không gian cho nét mác vươn dài.',
   },
@@ -155,16 +155,16 @@ export const KANJI_VI_OVERRIDES: Record<
     gradeVi: 'Tiểu học Lớp 2',
     radicalMeaningVi: 'Thực (Ăn uống)',
     lineageNoteVi:
-      'Mô phỏng chiếc bát có nắp đậy đựng đầy hạt gạo thơm (良).',
-    mnemonicHeadlineVi: '"Mái nắp che trên bát cơm ngon."',
+      'Mô phỏng nắp đậy (亼) trên chiếc bát đầy ngũ cốc (thành phần cổ 皀, biến nét gần giống 良 trong tự dạng hiện đại).',
+    mnemonicHeadlineVi: '"Nắp đậy trên bát cơm nóng (cổ tự 皀)."',
     mnemonicBodyVi:
-      'Phần mái chóp 人 phía trên che chở cho thành phần 良 (tốt, ngon) bên dưới, tạo thành biểu tượng cốt lõi cho ẩm thực và bữa cơm sum vầy.',
+      'Phần mái chóp 𠆢 (亼) che trên chiếc bát đựng ngũ cốc (nguồn gốc chữ cổ 皀, khác hoàn toàn với thanh phù 良). Đây là gốc của Bộ thủ #184 食 / 飠.',
     components: [
-      { badgeVi: 'Phần nắp trên', readingVi: 'ひとやね (Mái che)', noteVi: 'Hai nét phẩy mác mở rộng phía trên' },
-      { badgeVi: 'Thân bát lõi', readingVi: 'りょう (Tốt, ngon)', noteVi: 'Bát cơm dưới nắp đậy' },
+      { badgeVi: 'Phần nắp trên', readingVi: 'ひとやね (Mái che 亼)', noteVi: 'Hai nét phẩy mác mở rộng phía trên' },
+      { badgeVi: 'Thân bát cổ tự', readingVi: 'Bát cơm 皀 (nét hiện đại gần 良)', noteVi: 'Khác thanh phù 良 (リョウ) về nguồn gốc' },
     ],
-    onyomi: { romajiVi: '[shoku] · Âm chính N5 (phụ: ジキ)', noteVi: 'Tần suất: Rất cao (頻出)' },
-    kunyomi: { romajiVi: '[taberu] · Âm chính N5 (phụ: くう)', noteVi: 'Động từ cốt lõi N5' },
+    onyomi: { romajiVi: '[shoku] Chính · [jiki] phụ N1 (断食)', noteVi: 'Tần suất: Rất cao (頻出)' },
+    kunyomi: { romajiVi: '[ta-beru] Chính · [ku-u] thân mật (Okurigana: た・べる)', noteVi: 'Động từ cốt lõi N5' },
     compounds: [
       { meaningVi: 'Bữa ăn / Dùng bữa', breakdownVi: '食 [ăn] + 事 [việc]', statusVi: 'Từ vựng đang học' },
       { meaningVi: 'Nhà ăn / Căn tin', breakdownVi: '食 [ăn] + 堂 [phòng lớn]', statusVi: 'Từ vựng đang học' },
@@ -184,7 +184,7 @@ export const KANJI_VI_OVERRIDES: Record<
       'Dưới mái hiên rộng của bộ 广 (nhà cửa), người bán đứng 占 bày biện hàng hóa phục vụ khách qua đường.',
     components: [
       { badgeVi: 'Bộ thủ #53', readingVi: 'まだれ (Mái nhà)', noteVi: 'Khung bao phía trên và bên trái' },
-      { badgeVi: 'Thành phần biểu âm', readingVi: 'セン (Chiếm chỗ)', noteVi: 'Truyền âm On và tạo dáng đứng thẳng' },
+      { badgeVi: 'Thành phần biểu âm', readingVi: 'セン → テン (Chiếm chỗ)', noteVi: 'Âm gốc 占 (セン) chuyển sang テン ở 店・点' },
     ],
     onyomi: { romajiVi: '[ten] · Âm chính từ ghép cửa hiệu', noteVi: 'Tần suất: Cao (頻出)' },
     kunyomi: { romajiVi: '[mise] · Cửa hàng, tiệm', noteVi: 'Từ thuần Nhật thông dụng' },
@@ -201,16 +201,16 @@ export const KANJI_VI_OVERRIDES: Record<
     gradeVi: 'Tiểu học Lớp 2',
     radicalMeaningVi: 'Hành (Ngã tư / Đi lại)',
     lineageNoteVi:
-      'Bắt nguồn từ chữ tượng hình vẽ ngã tư đường phố nơi các lối đi giao nhau.',
-    mnemonicHeadlineVi: '"Ngã tư mở lối cho bước chân tiến tới."',
+      'Chính là Bộ thủ #144 (ぎょうがまえ), bắt nguồn từ hình vẽ ngã tư đường phố (十字路) nơi các lối đi giao nhau.',
+    mnemonicHeadlineVi: '"Ngã tư mở lối · Phân biệt 3 âm コウ / ギョウ / アン."',
     mnemonicBodyVi:
-      'Hai nửa trái phải đối diện nhau như hai bên giao lộ phố Tokyo — nơi mọi hành trình bắt đầu.',
+      'Bản thân là Bộ thủ #144 (gồm 彳 + 亍 ghép thành ngã tư). Ghi nhớ 3 sắc thái âm On: コウ (hành động/di chuyển: 旅行・銀行), ギョウ (hàng lối/nghi thức: 行列・修行), và Đường âm アン (行灯・行脚).',
     components: [
-      { badgeVi: 'Lối trái', readingVi: 'ぎょうにんべん (Bước chân)', noteVi: 'Hai nét phẩy và sổ dọc' },
-      { badgeVi: 'Lối phải', readingVi: 'Nhịp bước bên phải', noteVi: 'Hoàn thiện hình tượng ngã tư' },
+      { badgeVi: 'Bộ thủ #144', readingVi: 'ぎょうがまえ (Ngã tư)', noteVi: 'Bao ngoài các chữ đường phố như 街・術・衛' },
+      { badgeVi: 'Nửa trái · 彳', readingVi: 'ぎょうにんべん (Bước chân)', noteVi: 'Kết hợp nửa phải 亍 tạo hình ngã tư' },
     ],
-    onyomi: { romajiVi: '[kou / gyou]', noteVi: 'Tần suất cao' },
-    kunyomi: { romajiVi: '[iku / okonau]', noteVi: 'Động từ cốt lõi N5' },
+    onyomi: { romajiVi: '[kou] di chuyển · [gyou] hàng lối · [an] Đường âm (行灯)', noteVi: 'Tần suất cao · 3 âm On' },
+    kunyomi: { romajiVi: '[i-ku / yu-ku] đi · [okona-u] tiến hành (い・く)', noteVi: 'Động từ cốt lõi N5' },
     compounds: [
       { meaningVi: 'Ngân hàng', breakdownVi: '銀 [bạc] + 行 [cơ sở]', statusVi: 'Từ vựng đang học' },
       { meaningVi: 'Du lịch / Chuyến đi', breakdownVi: '旅 [lữ hành] + 行 [đi]', statusVi: 'Từ vựng đang học' },

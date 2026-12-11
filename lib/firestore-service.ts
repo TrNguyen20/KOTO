@@ -127,6 +127,21 @@ function sanitizeLessonStatsMap(
       kanjiPracticedChars: Array.isArray(v.kanjiPracticedChars)
         ? v.kanjiPracticedChars.filter((c): c is string => typeof c === 'string').slice(0, 40)
         : [],
+      kanjiTracedChars: Array.isArray(v.kanjiTracedChars)
+        ? v.kanjiTracedChars.filter((c): c is string => typeof c === 'string').slice(0, 40)
+        : [],
+      kanjiBlindPassedChars: Array.isArray(v.kanjiBlindPassedChars)
+        ? v.kanjiBlindPassedChars.filter((c): c is string => typeof c === 'string').slice(0, 40)
+        : [],
+      kanjiBestScores:
+        v.kanjiBestScores && typeof v.kanjiBestScores === 'object' && !Array.isArray(v.kanjiBestScores)
+          ? Object.fromEntries(
+              Object.entries(v.kanjiBestScores)
+                .filter(([, score]) => typeof score === 'number' && Number.isFinite(score))
+                .slice(0, 40)
+                .map(([k, score]) => [k.slice(0, 4), Math.max(0, Math.min(100, Math.round(score as number)))])
+            )
+          : {},
       kanjiTotal: typeof v.kanjiTotal === 'number' ? Math.max(0, v.kanjiTotal) : 0,
       speakingCompletedIds: Array.isArray(v.speakingCompletedIds)
         ? v.speakingCompletedIds.filter((c): c is string => typeof c === 'string').slice(0, 40)
@@ -846,6 +861,30 @@ export async function upsertUserSrsCard(
     });
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, `users/${uid}/srsCards/${payload.id}`);
+  }
+}
+
+export async function upsertUserSrsCardsBatch(
+  uid: string,
+  cards: SrsCardRecord[]
+): Promise<void> {
+  if (!uid || cards.length === 0) return;
+  const CHUNK_SIZE = 25;
+  for (let i = 0; i < cards.length; i += CHUNK_SIZE) {
+    const chunk = cards.slice(i, i + CHUNK_SIZE);
+    const batch = writeBatch(db);
+    for (const card of chunk) {
+      const payload = sanitizeSrsCardForFirestore(uid, card);
+      batch.set(doc(db, 'users', uid, 'srsCards', payload.id), {
+        ...payload,
+        updatedAt: serverTimestamp(),
+      });
+    }
+    try {
+      await batch.commit();
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, `users/${uid}/srsCards`);
+    }
   }
 }
 

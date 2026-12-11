@@ -8,12 +8,12 @@ import {
   SkipBack,
   SkipForward,
   Eye,
-  EyeOff,
   Undo2,
   CheckCircle2,
   AlertTriangle,
   Sparkles,
   Loader2,
+  Layers,
 } from 'lucide-react';
 import {
   CanvasPoint,
@@ -23,7 +23,11 @@ import {
   KanjiScoreResult,
   scoreKanjiDrawing,
 } from '@/lib/kanjivg-scorer';
+import { JlptLevel } from '@/lib/koto-data';
+import { SrsGrade } from '@/lib/koto-db-types';
 import { useKoto } from '@/context/KotoContext';
+
+export type CanvasPracticeMode = 'step' | 'trace' | 'blind';
 
 interface KanjiVgSandboxProps {
   char: string;
@@ -32,7 +36,19 @@ interface KanjiVgSandboxProps {
   compact?: boolean;
   defaultBlind?: boolean;
   selfTestMode?: boolean;
-  onGraded?: (char: string, score: number, tier: KanjiScoreResult['tier']) => void;
+  onGraded?: (
+    char: string,
+    score: number,
+    tier: KanjiScoreResult['tier'],
+    meta: { isBlind: boolean }
+  ) => void;
+  kanjiSrsMeta?: {
+    reading: string;
+    meaning: string;
+    jlpt: JlptLevel;
+    lesson: number;
+    context?: string;
+  };
 }
 
 const CANVAS_SIZE = 264;
@@ -45,8 +61,9 @@ export function KanjiVgSandbox({
   defaultBlind = false,
   selfTestMode = false,
   onGraded,
+  kanjiSrsMeta,
 }: KanjiVgSandboxProps) {
-  const { activeLessonNumber, uiLocale, t } = useKoto();
+  const { activeLessonNumber, uiLocale, gradeOrAddKanjiSrs, t } = useKoto();
   const isVi = uiLocale === 'vi';
   const targetLesson = lessonNumber ?? activeLessonNumber;
 
@@ -87,13 +104,14 @@ export function KanjiVgSandbox({
 
   const [slowSpeed, setSlowSpeed] = useState(false);
   const [showNumbers, setShowNumbers] = useState(true);
-  const [stencilOverride, setStencilOverride] = useState<{ forChar: string; value: boolean } | null>(null);
+  const [practiceMode, setPracticeMode] = useState<CanvasPracticeMode>(
+    defaultBlind ? 'blind' : 'trace'
+  );
   const [hintRevealedForChar, setHintRevealedForChar] = useState<string | null>(null);
-
-  const showStencil =
-    stencilOverride && stencilOverride.forChar === char
-      ? stencilOverride.value
-      : !defaultBlind;
+  const [srsLoggedGrade, setSrsLoggedGrade] = useState<{
+    forChar: string;
+    grade: SrsGrade;
+  } | null>(null);
 
   const visibleStep =
     animState.forChar === char && animState.step !== null
@@ -227,6 +245,9 @@ export function KanjiVgSandbox({
     activeStrokeRef.current = [];
     redrawStrokesOnCanvas([]);
     setDrawnState({ forChar: char, count: 0, scoreResult: null });
+    if (srsLoggedGrade?.forChar === char) {
+      setSrsLoggedGrade(null);
+    }
   };
 
   const handleUndoStroke = () => {
@@ -242,13 +263,16 @@ export function KanjiVgSandbox({
 
   const handleGradeHandwriting = () => {
     if (paths.length === 0) return;
-    const res = scoreKanjiDrawing(strokesRef.current, paths, CANVAS_SIZE);
+    const res = scoreKanjiDrawing(strokesRef.current, paths, CANVAS_SIZE, uiLocale);
     setDrawnState({
       forChar: char,
       count: strokesRef.current.length,
       scoreResult: res,
     });
-    onGraded?.(char, res.score, res.tier);
+    if (srsLoggedGrade?.forChar === char) {
+      setSrsLoggedGrade(null);
+    }
+    onGraded?.(char, res.score, res.tier, { isBlind: practiceMode === 'blind' });
   };
 
   const handleTogglePlay = () => {
@@ -272,6 +296,13 @@ export function KanjiVgSandbox({
     if (tier === 'Refining') return 'Khá tốt · Cần chỉnh thêm';
     return 'Chưa đạt · Luyện lại';
   };
+
+  const nextStepIdx = paths.length > 0 ? Math.min(drawnCount, paths.length - 1) : -1;
+  const showSrsBar =
+    practiceMode === 'blind' &&
+    Boolean(scoreResult && scoreResult.score >= 75) &&
+    !selfTestMode &&
+    Boolean(kanjiSrsMeta);
 
   return (
     <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-5 sm:p-6 space-y-5">
@@ -540,48 +571,102 @@ export function KanjiVgSandbox({
           </div>
         </div>
 
-        {/* Zone 2: Freehand Canvas + Geometric KanjiVG Scorer */}
+        {/* Zone 2: Freehand Canvas + 3-Mode Guided Stencil + Geometric KanjiVG Scorer */}
         <div className="space-y-3">
-          <div className="flex items-center justify-between text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="font-semibold text-on-surface">
               {t('2. Tập viết & Chấm hình dạng', '2. Draw & Score Shape')}
             </span>
-            <button
-              type="button"
-              onClick={() => setStencilOverride({ forChar: char, value: !showStencil })}
-              className="inline-flex items-center gap-1 text-[11px] font-medium text-outline hover:text-primary cursor-pointer"
+
+            {/* 3-Mode Segmented Selector */}
+            <div
+              role="group"
+              aria-label={t('Chế độ khung tập viết', 'Canvas stencil mode')}
+              className="flex items-center gap-0.5 p-0.5 rounded-md bg-surface-container border border-on-surface/10"
             >
-              {showStencil ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
-              <span>
-                {showStencil
-                  ? t('Đang hiện mẫu mờ', 'Stencil On')
-                  : t('Viết tự nhớ (Ẩn mẫu)', 'Blind Recall')}
-              </span>
-            </button>
+              {(
+                [
+                  { id: 'step' as const, label: t('Từng nét', 'Step') },
+                  { id: 'trace' as const, label: t('Mẫu mờ', 'Trace') },
+                  { id: 'blind' as const, label: t('Viết mù', 'Blind') },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setPracticeMode(opt.id)}
+                  className={`px-2 py-1 rounded-xs text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                    practiceMode === opt.id
+                      ? 'bg-surface-container-lowest text-primary border border-on-surface/15'
+                      : 'text-on-surface-variant hover:text-on-surface border border-transparent'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div className="flex justify-center">
-            <div className="relative w-[240px] h-[240px] sm:w-[264px] sm:h-[264px] rounded-md bg-surface-container-low border-2 border-outline-variant/40 overflow-hidden touch-none">
+            <div className="relative w-[240px] h-[240px] sm:w-[264px] sm:h-[264px] rounded-md bg-surface-container-low border-2 border-outline-variant/40 overflow-hidden touch-none overscroll-contain select-none">
               <div className="absolute inset-x-0 top-1/2 border-t border-dashed border-outline-variant/40 pointer-events-none" />
               <div className="absolute inset-y-0 left-1/2 border-l border-dashed border-outline-variant/40 pointer-events-none" />
 
-              {showStencil && paths.length > 0 && (
+              {practiceMode !== 'blind' && paths.length > 0 && (
                 <svg
                   viewBox="0 0 109 109"
                   className="absolute inset-0 w-full h-full pointer-events-none"
                 >
-                  {paths.map((d, idx) => (
-                    <path
-                      key={`stencil-${char}-${idx}`}
-                      d={d}
-                      fill="none"
-                      stroke="currentColor"
-                      strokeOpacity={0.14}
-                      strokeWidth={4.2}
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  ))}
+                  {paths.map((d, idx) => {
+                    const isStepHighlight =
+                      practiceMode === 'step' && idx === nextStepIdx && drawnCount < paths.length;
+                    const opacity =
+                      practiceMode === 'trace'
+                        ? 0.15
+                        : isStepHighlight
+                          ? 0.45
+                          : idx < drawnCount
+                            ? 0.05
+                            : 0.08;
+                    return (
+                      <path
+                        key={`stencil-${char}-${idx}`}
+                        d={d}
+                        fill="none"
+                        stroke={isStepHighlight ? '#ae1d14' : 'currentColor'}
+                        strokeOpacity={opacity}
+                        strokeWidth={isStepHighlight ? 4.8 : 4.2}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    );
+                  })}
+
+                  {practiceMode === 'step' &&
+                    nextStepIdx >= 0 &&
+                    drawnCount < paths.length &&
+                    startPoints[nextStepIdx] && (
+                      <g>
+                        <circle
+                          cx={Math.max(7, Math.min(102, startPoints[nextStepIdx].x))}
+                          cy={Math.max(7, Math.min(102, startPoints[nextStepIdx].y))}
+                          r={4.5}
+                          fill="#ae1d14"
+                          stroke="#fffdf9"
+                          strokeWidth={0.8}
+                        />
+                        <text
+                          x={Math.max(7, Math.min(102, startPoints[nextStepIdx].x))}
+                          y={Math.max(7, Math.min(102, startPoints[nextStepIdx].y)) + 1.8}
+                          textAnchor="middle"
+                          fontSize="5"
+                          fontWeight="700"
+                          fill="#fffdf9"
+                        >
+                          {nextStepIdx + 1}
+                        </text>
+                      </g>
+                    )}
                 </svg>
               )}
 
@@ -593,17 +678,22 @@ export function KanjiVgSandbox({
                 onPointerMove={handlePointerMove}
                 onPointerUp={finishStroke}
                 onPointerCancel={finishStroke}
-                className="relative z-10 w-full h-full cursor-crosshair"
+                className="relative z-10 w-full h-full cursor-crosshair touch-none overscroll-contain select-none"
               />
             </div>
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-[11px] font-mono text-outline tabular-nums">
-              {t(
-                `Đã viết: ${drawnCount} / ${totalStrokes} nét`,
-                `Drawn: ${drawnCount} / ${totalStrokes} strokes`
-              )}
+              {practiceMode === 'step' && paths.length > 0 && drawnCount < paths.length
+                ? t(
+                    `Nét kế: #${drawnCount + 1}/${totalStrokes}`,
+                    `Next stroke: #${drawnCount + 1}/${totalStrokes}`
+                  )
+                : t(
+                    `Đã viết: ${drawnCount} / ${totalStrokes} nét`,
+                    `Drawn: ${drawnCount} / ${totalStrokes} strokes`
+                  )}
             </span>
             <div className="flex items-center gap-1.5">
               <button
@@ -638,7 +728,7 @@ export function KanjiVgSandbox({
 
           {scoreResult && (
             <div
-              className={`p-3.5 rounded-md border space-y-2 text-xs ${
+              className={`p-3.5 rounded-md border space-y-2.5 text-xs ${
                 scoreResult.tier === 'Verified'
                   ? 'bg-tertiary-fixed/30 border-tertiary/30'
                   : scoreResult.tier === 'Refining'
@@ -671,7 +761,7 @@ export function KanjiVgSandbox({
                   {t('Số nét', 'Count')} {scoreResult.strokeCountScore}%
                 </div>
                 <div>
-                  {t('Điểm đầu', 'Origin')} {scoreResult.directionScore}%
+                  {t('Hướng nét', 'Direction')} {scoreResult.directionScore}%
                 </div>
               </div>
 
@@ -681,6 +771,61 @@ export function KanjiVgSandbox({
                   <li key={idx}>{hint}</li>
                 ))}
               </ul>
+
+              {showSrsBar && kanjiSrsMeta && (
+                <div className="pt-2.5 border-t border-outline-variant/20 space-y-2">
+                  <div className="flex items-center justify-between gap-2 text-[11px]">
+                    <span className="inline-flex items-center gap-1.5 font-semibold text-tertiary">
+                      <Layers className="w-3.5 h-3.5" />
+                      {t(
+                        'Đạt viết mù — Chấm độ nhớ vào lịch SM-2 SRS:',
+                        'Blind recall passed — Grade memory into SM-2 SRS:'
+                      )}
+                    </span>
+                    {srsLoggedGrade?.forChar === char && (
+                      <span className="font-mono text-tertiary font-semibold">
+                        {t('✓ Đã lưu lịch SRS', '✓ SRS Logged')}
+                      </span>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {(
+                      [
+                        { id: 'again' as const, label: t('Quên 10p', 'Again') },
+                        { id: 'hard' as const, label: t('Khó', 'Hard') },
+                        { id: 'good' as const, label: t('Tốt', 'Good') },
+                        { id: 'easy' as const, label: t('Dễ', 'Easy') },
+                      ] as const
+                    ).map((g) => (
+                      <button
+                        key={g.id}
+                        type="button"
+                        onClick={() => {
+                          gradeOrAddKanjiSrs(
+                            {
+                              char,
+                              reading: kanjiSrsMeta.reading,
+                              meaning: kanjiSrsMeta.meaning,
+                              jlpt: kanjiSrsMeta.jlpt,
+                              lesson: kanjiSrsMeta.lesson,
+                              context: kanjiSrsMeta.context,
+                            },
+                            g.id
+                          );
+                          setSrsLoggedGrade({ forChar: char, grade: g.id });
+                        }}
+                        className={`py-1.5 px-2 rounded-xs text-[11px] font-semibold border cursor-pointer transition-colors whitespace-nowrap ${
+                          srsLoggedGrade?.forChar === char && srsLoggedGrade.grade === g.id
+                            ? 'bg-primary text-on-primary border-primary'
+                            : 'bg-surface-container-lowest border-on-surface/15 text-on-surface hover:border-primary/45'
+                        }`}
+                      >
+                        {g.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>
