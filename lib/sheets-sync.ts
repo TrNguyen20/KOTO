@@ -19,7 +19,7 @@ import {
   preloadAllJoyoVocabPacks,
 } from '@/lib/kanji-vocab-loader';
 
-export type SheetPushMode = 'full' | 'learner' | 'curriculum';
+export type SheetPushMode = 'full' | 'learner' | 'minna' | 'kanji_joyo';
 
 export const LEARNER_SHEET_TABS = [
   'Users',
@@ -30,18 +30,26 @@ export const LEARNER_SHEET_TABS = [
   'Exam_And_Activity_Logs',
 ] as const;
 
-export const CURRICULUM_SHEET_TABS = [
+export const MINNA_SHEET_TABS = [
   'Curriculum_Index',
   'Vocab_Bank',
   'Grammar_Bank',
   'Kanji_Bank',
-  'Kanji_Master_Joyo',
-  'Radicals_214',
-  'Joyo_Compounds_Bank',
   'Listening_Bank',
   'Reading_Bank',
   'Challenges_Bank',
   'Drills_Bank',
+] as const;
+
+export const KANJI_JOYO_SHEET_TABS = [
+  'Kanji_Master_Joyo',
+  'Radicals_214',
+  'Joyo_Compounds_Bank',
+] as const;
+
+export const CURRICULUM_SHEET_TABS = [
+  ...MINNA_SHEET_TABS,
+  ...KANJI_JOYO_SHEET_TABS,
 ] as const;
 
 export const KOTO_SHEET_TABS = [
@@ -52,18 +60,29 @@ export const KOTO_SHEET_TABS = [
 
 export function getTabsForPushMode(mode: SheetPushMode): string[] {
   if (mode === 'learner') return [...LEARNER_SHEET_TABS];
-  if (mode === 'curriculum') return [...CURRICULUM_SHEET_TABS];
+  if (mode === 'minna') return [...MINNA_SHEET_TABS];
+  if (mode === 'kanji_joyo') return [...KANJI_JOYO_SHEET_TABS];
   return [...LEARNER_SHEET_TABS, ...CURRICULUM_SHEET_TABS];
 }
 
 export interface SheetPushProgress {
-  phase: 'inspecting' | 'preparing' | 'clearing' | 'writing' | 'logging' | 'done';
+  phase: 'inspecting' | 'preparing' | 'resizing' | 'writing' | 'trimming' | 'logging' | 'done';
   mode: SheetPushMode;
   chunkIndex: number;
   totalChunks: number;
   rowsWritten: number;
   totalRows: number;
   currentTab: string;
+  completedTabs: string[];
+}
+
+export interface SheetTabPropertiesMeta {
+  sheetId: number;
+  title: string;
+  index: number;
+  rowCount: number;
+  columnCount: number;
+  hasBasicFilter: boolean;
 }
 
 export interface SheetMetadataResult {
@@ -72,6 +91,8 @@ export interface SheetMetadataResult {
   title: string;
   sheetTitles: string[];
   missingTabs: string[];
+  sheetMetaMap: Record<string, SheetTabPropertiesMeta>;
+  structuredTableTabs: string[];
 }
 
 export interface SheetUserPullDiff {
@@ -142,9 +163,40 @@ export class GoogleWorkspaceTokenError extends Error {
   }
 }
 
+export class SheetsSyncPushError extends Error {
+  status: number;
+  isTokenInvalid: boolean;
+  failedTab: string;
+  chunkIndex: number;
+  totalChunks: number;
+  completedTabs: string[];
+
+  constructor(params: {
+    message: string;
+    status: number;
+    isTokenInvalid: boolean;
+    failedTab: string;
+    chunkIndex: number;
+    totalChunks: number;
+    completedTabs: string[];
+  }) {
+    super(params.message);
+    this.name = 'SheetsSyncPushError';
+    this.status = params.status;
+    this.isTokenInvalid = params.isTokenInvalid;
+    this.failedTab = params.failedTab;
+    this.chunkIndex = params.chunkIndex;
+    this.totalChunks = params.totalChunks;
+    this.completedTabs = params.completedTabs;
+  }
+}
+
 export function isGoogleTokenInvalidError(err: unknown): boolean {
   if (err instanceof GoogleWorkspaceTokenError) {
     return err.status === 401;
+  }
+  if (err instanceof SheetsSyncPushError) {
+    return err.isTokenInvalid || err.status === 401;
   }
   const msg = err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase();
   return msg.includes('oauth token expired') || msg.includes('invalid credentials');
@@ -222,37 +274,141 @@ export async function listDriveSpreadsheets(
   return Array.isArray(data.files) ? data.files : [];
 }
 
+export async function detectStructuredTableTabs(
+  accessToken: string,
+  spreadsheetId: string,
+  candidateTabs: string[]
+): Promise<string[]> {
+  if (candidateTabs.length === 0) return [];
+  const encodedId = encodeURIComponent(spreadsheetId);
+  const detected = new Set<string>();
+
+  // 1) Optional native Google Sheets API v4 `sheets.tables` check (silently skipped if discovery field is unsupported)
+  try {
+    const tableFields = encodeURIComponent('sheets(properties.title,tables)');
+    const tRes = await fetchWithRetry(
+      `https://sheets.googleapis.com/v4/spreadsheets/${encodedId}?fields=${tableFields}`,
+      {
+        headers: { Authorization: `Bearer ${accessToken}` },
+        cache: 'no-store',
+      },
+      { maxRetries: 0, timeoutMs: 12_000 }
+    );
+    if (tRes.ok) {
+      const tJson = await safeReadJson<{
+        sheets?: { properties?: { title?: string }; tables?: unknown[] }[];
+      }>(tRes);
+      for (const s of tJson.sheets ?? []) {
+        if (s.properties?.title && Array.isArray(s.tables) && s.tables.length > 0) {
+          detected.add(s.properties.title);
+        }
+      }
+    }
+  } catch {
+    // Ignore optional tables field probe failures
+  }
+
+  // 2) Inspect Row 1 headers across candidate KOTO tabs for leftover "Cột 1 / Column 1" table placeholders
+  try {
+    const rangesQuery = candidateTabs
+      .map((t) => `ranges=${encodeURIComponent(`${t}!1:1`)}`)
+      .join('&');
+    const hRes = await fetchWithRetry(
+      `https://sheets.googleapis.com/v4/spreadsheets/${encodedId}/values:batchGet?${rangesQuery}`,
+      {
+        headers: { Authorization: `Bearer ${accessToken}` },
+        cache: 'no-store',
+      },
+      { maxRetries: 1, timeoutMs: 15_000 }
+    );
+    if (hRes.ok) {
+      const hJson = await safeReadJson<{
+        valueRanges?: { range?: string; values?: string[][] }[];
+      }>(hRes);
+      const valueRanges = hJson.valueRanges ?? [];
+      for (let i = 0; i < valueRanges.length; i += 1) {
+        const vr = valueRanges[i];
+        const tabName = candidateTabs[i] || vr.range?.split('!')[0]?.replace(/^'|'$/g, '') || '';
+        const firstRow = vr.values?.[0] ?? [];
+        const placeholderCols = firstRow.filter((cell) =>
+          /^(cột|column)\s*\d+/i.test(String(cell ?? '').trim())
+        );
+        if (tabName && placeholderCols.length >= 2) {
+          detected.add(tabName);
+        }
+      }
+    }
+  } catch {
+    // Non-fatal heuristic check
+  }
+
+  return Array.from(detected);
+}
+
 export async function inspectSpreadsheet(
   accessToken: string,
-  spreadsheetId: string
+  spreadsheetId: string,
+  options?: { checkStructuredTables?: boolean }
 ): Promise<SheetMetadataResult> {
   const fields = encodeURIComponent(
-    'spreadsheetId,spreadsheetUrl,properties.title,sheets.properties(sheetId,title,index)'
+    'spreadsheetId,spreadsheetUrl,properties.title,sheets(properties(sheetId,title,index,gridProperties),basicFilter)'
   );
-  const res = await fetch(
+  const res = await fetchWithRetry(
     `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}?fields=${fields}`,
     {
       headers: { Authorization: `Bearer ${accessToken}` },
       cache: 'no-store',
-    }
+    },
+    { maxRetries: 2, timeoutMs: 20_000 }
   );
   const data = await safeReadJson<
     {
       spreadsheetId?: string;
       spreadsheetUrl?: string;
       properties?: { title?: string };
-      sheets?: { properties?: { title?: string } }[];
+      sheets?: {
+        properties?: {
+          sheetId?: number;
+          title?: string;
+          index?: number;
+          gridProperties?: { rowCount?: number; columnCount?: number };
+        };
+        basicFilter?: unknown;
+      }[];
     } & GoogleApiErrorShape
   >(res);
   if (!res.ok) {
     throwGoogleApiError(data, res.status, 'Unable to inspect Google Sheet.');
   }
-  const sheetTitles: string[] = Array.isArray(data.sheets)
-    ? data.sheets
-        .map((s: { properties?: { title?: string } }) => s.properties?.title || '')
-        .filter(Boolean)
-    : [];
+
+  const sheetMetaMap: Record<string, SheetTabPropertiesMeta> = {};
+  const sheetTitles: string[] = [];
+
+  for (const s of data.sheets ?? []) {
+    const title = s.properties?.title || '';
+    if (!title) continue;
+    sheetTitles.push(title);
+    sheetMetaMap[title] = {
+      sheetId: typeof s.properties?.sheetId === 'number' ? s.properties.sheetId : -1,
+      title,
+      index: typeof s.properties?.index === 'number' ? s.properties.index : sheetTitles.length - 1,
+      rowCount: s.properties?.gridProperties?.rowCount ?? 1000,
+      columnCount: s.properties?.gridProperties?.columnCount ?? 26,
+      hasBasicFilter: Boolean(s.basicFilter),
+    };
+  }
+
   const missingTabs = KOTO_SHEET_TABS.filter((tab) => !sheetTitles.includes(tab));
+
+  let structuredTableTabs: string[] = [];
+  if (options?.checkStructuredTables) {
+    const presentKotoTabs = KOTO_SHEET_TABS.filter((tab) => sheetTitles.includes(tab));
+    structuredTableTabs = await detectStructuredTableTabs(
+      accessToken,
+      data.spreadsheetId || spreadsheetId,
+      presentKotoTabs
+    );
+  }
 
   return {
     spreadsheetId: data.spreadsheetId || spreadsheetId,
@@ -261,6 +417,8 @@ export async function inspectSpreadsheet(
     title: data.properties?.title || 'KOTO Master Spreadsheet',
     sheetTitles,
     missingTabs,
+    sheetMetaMap,
+    structuredTableTabs,
   };
 }
 
@@ -277,7 +435,15 @@ export async function createMasterSpreadsheet(
     body: JSON.stringify({
       properties: { title },
       sheets: [...KOTO_SHEET_TABS].map((tabTitle, index) => ({
-        properties: { title: tabTitle, index },
+        properties: {
+          title: tabTitle,
+          index,
+          gridProperties: {
+            rowCount: tabTitle === 'Joyo_Compounds_Bank' ? 10500 : 1000,
+            columnCount: 26,
+            frozenRowCount: 1,
+          },
+        },
       })),
     }),
   });
@@ -292,6 +458,17 @@ export async function createMasterSpreadsheet(
     throwGoogleApiError(data, res.status, 'Unable to create Google Sheet.');
   }
   const spreadsheetId = data.spreadsheetId as string;
+  const sheetMetaMap: Record<string, SheetTabPropertiesMeta> = {};
+  KOTO_SHEET_TABS.forEach((tabTitle, index) => {
+    sheetMetaMap[tabTitle] = {
+      sheetId: index,
+      title: tabTitle,
+      index,
+      rowCount: tabTitle === 'Joyo_Compounds_Bank' ? 10500 : 1000,
+      columnCount: 26,
+      hasBasicFilter: false,
+    };
+  });
   return {
     spreadsheetId,
     spreadsheetUrl:
@@ -299,6 +476,8 @@ export async function createMasterSpreadsheet(
     title: data.properties?.title || title,
     sheetTitles: [...KOTO_SHEET_TABS],
     missingTabs: [],
+    sheetMetaMap,
+    structuredTableTabs: [],
   };
 }
 
@@ -308,7 +487,7 @@ export async function ensureKotoTabs(
   missingTabs: string[]
 ): Promise<void> {
   if (missingTabs.length === 0) return;
-  const res = await fetch(
+  const res = await fetchWithRetry(
     `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}:batchUpdate`,
     {
       method: 'POST',
@@ -318,7 +497,16 @@ export async function ensureKotoTabs(
       },
       body: JSON.stringify({
         requests: missingTabs.map((t) => ({
-          addSheet: { properties: { title: t } },
+          addSheet: {
+            properties: {
+              title: t,
+              gridProperties: {
+                rowCount: t === 'Joyo_Compounds_Bank' ? 10500 : 1000,
+                columnCount: 26,
+                frozenRowCount: 1,
+              },
+            },
+          },
         })),
       }),
     }
@@ -327,6 +515,94 @@ export async function ensureKotoTabs(
   if (!res.ok) {
     throwGoogleApiError(data, res.status, 'Unable to create missing KOTO sheet tabs.');
   }
+}
+
+export async function repairStructuredTableTabs(
+  accessToken: string,
+  spreadsheetId: string,
+  tabsToReset: string[]
+): Promise<{ resetTabs: string[] }> {
+  const uniqueTabs = Array.from(new Set(tabsToReset)).filter(Boolean);
+  if (uniqueTabs.length === 0) return { resetTabs: [] };
+
+  const meta = await inspectSpreadsheet(accessToken, spreadsheetId);
+  const targetMeta = uniqueTabs
+    .map((t) => meta.sheetMetaMap[t])
+    .filter((m): m is SheetTabPropertiesMeta => Boolean(m && m.sheetId >= 0));
+
+  if (targetMeta.length === 0) return { resetTabs: [] };
+
+  const encodedId = encodeURIComponent(spreadsheetId);
+  const totalExistingSheets = meta.sheetTitles.length;
+  const needsTempSheet = targetMeta.length >= totalExistingSheets;
+  const tempTitle = `__koto_reset_${Date.now()}`;
+  let tempSheetId: number | null = null;
+
+  if (needsTempSheet) {
+    const addTmpRes = await fetchWithRetry(
+      `https://sheets.googleapis.com/v4/spreadsheets/${encodedId}:batchUpdate`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          requests: [{ addSheet: { properties: { title: tempTitle } } }],
+        }),
+      }
+    );
+    const tmpData = await safeReadJson<
+      { replies?: { addSheet?: { properties?: { sheetId?: number } } }[] } & GoogleApiErrorShape
+    >(addTmpRes);
+    if (!addTmpRes.ok) {
+      throwGoogleApiError(tmpData, addTmpRes.status, 'Failed to allocate temporary sheet for reset.');
+    }
+    tempSheetId = tmpData.replies?.[0]?.addSheet?.properties?.sheetId ?? null;
+  }
+
+  const requests: Record<string, unknown>[] = [];
+  for (const m of targetMeta) {
+    requests.push({ deleteSheet: { sheetId: m.sheetId } });
+    requests.push({
+      addSheet: {
+        properties: {
+          title: m.title,
+          index: m.index,
+          gridProperties: {
+            rowCount: Math.max(1000, m.rowCount),
+            columnCount: Math.max(26, m.columnCount),
+            frozenRowCount: 1,
+          },
+        },
+      },
+    });
+  }
+  if (tempSheetId !== null) {
+    requests.push({ deleteSheet: { sheetId: tempSheetId } });
+  }
+
+  const res = await fetchWithRetry(
+    `https://sheets.googleapis.com/v4/spreadsheets/${encodedId}:batchUpdate`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ requests }),
+    }
+  );
+  const data = await safeReadJson<GoogleApiErrorShape>(res);
+  if (!res.ok) {
+    throwGoogleApiError(
+      data,
+      res.status,
+      'Failed to rebuild tabs and remove Google Sheets Table structures.'
+    );
+  }
+
+  return { resetTabs: targetMeta.map((m) => m.title) };
 }
 
 export function computeLearnerAnalyticsRows(users: AdminUserRow[]): LearnerAnalyticsRow[] {
@@ -440,6 +716,100 @@ function formatTimestampCell(ms?: number, ts?: unknown): string {
   return '';
 }
 
+export interface TabBatchPlan {
+  tabName: string;
+  totalRows: number;
+  colCount: number;
+  batches: SheetValueRange[][];
+}
+
+const utf8Encoder = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
+
+function estimateRowJsonBytes(row: SheetCell[]): number {
+  const serialized = JSON.stringify(row);
+  if (utf8Encoder) return utf8Encoder.encode(serialized).length + 4;
+  return serialized.length * 2 + 4;
+}
+
+export function buildAdaptiveTabPlans(
+  ranges: SheetValueRange[],
+  options?: {
+    maxCellsPerBatch?: number;
+    maxPayloadBytes?: number;
+    maxRowsPerBatch?: number;
+  }
+): {
+  plans: TabBatchPlan[];
+  totalRows: number;
+  totalBatches: number;
+} {
+  const maxCells = Math.max(1000, Math.round(options?.maxCellsPerBatch ?? 15_000));
+  const maxBytes = Math.max(128_000, Math.round(options?.maxPayloadBytes ?? 1_200_000));
+  const maxRows = Math.max(200, Math.round(options?.maxRowsPerBatch ?? 3_000));
+
+  const plans: TabBatchPlan[] = [];
+  let totalRows = 0;
+  let totalBatches = 0;
+
+  for (const vr of ranges) {
+    const tabName = vr.range.split('!')[0] || 'Sheet';
+    const rows = vr.values;
+    if (!rows || rows.length === 0) continue;
+
+    totalRows += rows.length;
+    const colCount = rows.reduce((max, r) => Math.max(max, r.length), 1);
+    const batches: SheetValueRange[][] = [];
+
+    let offset = 0;
+    while (offset < rows.length) {
+      let batchRowCount = 0;
+      let batchCells = 0;
+      let batchBytes = 256;
+
+      while (offset + batchRowCount < rows.length) {
+        const candidateRow = rows[offset + batchRowCount];
+        const rowCells = Math.max(1, candidateRow.length);
+        const rowBytes = estimateRowJsonBytes(candidateRow);
+
+        const exceedsRows = batchRowCount >= maxRows;
+        const exceedsCells = batchRowCount > 0 && batchCells + rowCells > maxCells;
+        const exceedsBytes = batchRowCount > 0 && batchBytes + rowBytes > maxBytes;
+
+        if (exceedsRows || exceedsCells || exceedsBytes) {
+          break;
+        }
+
+        batchRowCount += 1;
+        batchCells += rowCells;
+        batchBytes += rowBytes;
+      }
+
+      if (batchRowCount === 0) {
+        batchRowCount = 1;
+      }
+
+      const slice = rows.slice(offset, offset + batchRowCount);
+      batches.push([
+        {
+          range: `${tabName}!A${offset + 1}`,
+          values: slice,
+        },
+      ]);
+      offset += batchRowCount;
+    }
+
+    totalBatches += batches.length;
+    plans.push({
+      tabName,
+      totalRows: rows.length,
+      colCount,
+      batches,
+    });
+  }
+
+  return { plans, totalRows, totalBatches };
+}
+
 export function chunkValueRanges(
   ranges: SheetValueRange[],
   maxRowsPerBatch = 2200
@@ -447,75 +817,71 @@ export function chunkValueRanges(
   chunks: SheetValueRange[][];
   totalRows: number;
 } {
-  const safeMax = Math.max(200, Math.round(maxRowsPerBatch));
+  const { plans, totalRows } = buildAdaptiveTabPlans(ranges, {
+    maxRowsPerBatch: Math.max(200, Math.round(maxRowsPerBatch)),
+  });
   const chunks: SheetValueRange[][] = [];
-  let currentChunk: SheetValueRange[] = [];
-  let currentCount = 0;
-  let totalRows = 0;
-
-  const flush = () => {
-    if (currentChunk.length > 0) {
-      chunks.push(currentChunk);
-      currentChunk = [];
-      currentCount = 0;
-    }
-  };
-
-  for (const vr of ranges) {
-    const tabName = vr.range.split('!')[0] || 'Sheet';
-    const rows = vr.values;
-    if (!rows || rows.length === 0) continue;
-    totalRows += rows.length;
-
-    let offset = 0;
-    while (offset < rows.length) {
-      const remainingInBatch = safeMax - currentCount;
-      if (remainingInBatch <= 0) {
-        flush();
-        continue;
-      }
-      const take = Math.min(remainingInBatch, rows.length - offset);
-      const slice = rows.slice(offset, offset + take);
-      currentChunk.push({
-        range: `${tabName}!A${offset + 1}`,
-        values: slice,
-      });
-      currentCount += take;
-      offset += take;
-      if (currentCount >= safeMax) {
-        flush();
-      }
-    }
+  for (const p of plans) {
+    chunks.push(...p.batches);
   }
-
-  flush();
   return { chunks, totalRows };
 }
 
 async function fetchWithRetry(
   url: string,
   init: RequestInit,
-  maxRetries = 3
+  options?: { maxRetries?: number; timeoutMs?: number }
 ): Promise<Response> {
-  const backoffMs = [800, 2000, 4500];
+  const maxRetries = options?.maxRetries ?? 3;
+  const timeoutMs = options?.timeoutMs ?? 28_000;
+  const backoffMs = [900, 2200, 5000];
   let lastRes: Response | null = null;
+  let lastErr: unknown = null;
+
   for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
-    const res = await fetch(url, init);
-    lastRes = res;
-    if (res.status !== 429 && res.status !== 503 && res.status !== 502) {
-      return res;
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer =
+      controller && timeoutMs > 0
+        ? setTimeout(() => controller.abort(), timeoutMs)
+        : null;
+    try {
+      const res = await fetch(url, {
+        ...init,
+        signal: controller?.signal ?? init.signal,
+      });
+      if (timer) clearTimeout(timer);
+      lastRes = res;
+
+      if (res.status !== 429 && res.status !== 502 && res.status !== 503 && res.status !== 504) {
+        return res;
+      }
+      if (attempt === maxRetries) {
+        return res;
+      }
+      const retryAfterSec = Number(res.headers.get('Retry-After'));
+      const waitMs =
+        Number.isFinite(retryAfterSec) && retryAfterSec > 0
+          ? Math.min(15_000, retryAfterSec * 1000)
+          : (backoffMs[attempt] ?? 5000);
+      await new Promise((resolve) => setTimeout(resolve, waitMs));
+    } catch (err) {
+      if (timer) clearTimeout(timer);
+      lastErr = err;
+      if (attempt === maxRetries) {
+        throw err instanceof Error
+          ? new Error(
+              err.name === 'AbortError'
+                ? `Google Sheets API request timed out after ${Math.round(timeoutMs / 1000)}s.`
+                : err.message
+            )
+          : new Error('Network request to Google Sheets failed.');
+      }
+      await new Promise((resolve) => setTimeout(resolve, backoffMs[attempt] ?? 2200));
     }
-    if (attempt === maxRetries) {
-      return res;
-    }
-    const retryAfterSec = Number(res.headers.get('Retry-After'));
-    const waitMs =
-      Number.isFinite(retryAfterSec) && retryAfterSec > 0
-        ? Math.min(10_000, retryAfterSec * 1000)
-        : (backoffMs[attempt] ?? 4500);
-    await new Promise((resolve) => setTimeout(resolve, waitMs));
   }
-  return lastRes as Response;
+
+  if (lastRes) return lastRes;
+  throw lastErr instanceof Error ? lastErr : new Error('Failed to fetch Google Sheets API.');
 }
 
 export async function buildFullSheetPayload(
@@ -527,8 +893,9 @@ export async function buildFullSheetPayload(
   counts: SheetPushCounts;
 }> {
   const nowIso = new Date().toISOString();
-  const includeLearner = mode !== 'curriculum';
-  const includeCurriculum = mode !== 'learner';
+  const includeLearner = mode === 'full' || mode === 'learner';
+  const includeMinna = mode === 'full' || mode === 'minna';
+  const includeKanjiJoyo = mode === 'full' || mode === 'kanji_joyo';
   const valueRanges: SheetValueRange[] = [];
 
   let analyticsCount = 0;
@@ -865,392 +1232,404 @@ export async function buildFullSheetPayload(
     );
   }
 
-  if (includeCurriculum) {
-    const overrides = getActiveCurriculumOverrides();
-    const customVocabIds = new Set((overrides?.customVocab ?? []).map((v) => v.id));
-    const customDrillIds = new Set((overrides?.customDrills ?? []).map((d) => d.id));
+  if (includeMinna || includeKanjiJoyo) {
+    const packs = await loadAllN5Lessons();
 
-    const curriculumRows = sanitizeRows([
-      [
-        'lessonNumber',
-        'jlpt',
-        'unitNumber',
-        'titleJp',
-        'titleEn',
-        'titleVi',
-        'topicTag',
-        'grammarSummary',
-        'status',
-      ],
-      [
-        0,
-        'Pre-N5',
-        0,
-        'ひらがな・カタカナ',
-        'Kana Alphabet & Pronunciation',
-        'Bảng chữ cái & Phát âm chuẩn (Kana)',
-        'Kana Foundation · Bài 00',
-        'Gojūon 46 | Dakuten & Handakuten | Yōon | Sokuon & Chōonpu | 20Q Quiz',
-        'available',
-      ],
-      ...MINNA_LESSONS_META.map((m) => [
-        m.lessonNumber,
-        m.jlpt,
-        m.unitNumber,
-        m.titleJp,
-        m.titleEn,
-        m.titleVi,
-        m.topicTag,
-        m.grammarSummary.join(' | '),
-        m.status,
-      ]),
-    ]);
-    curriculumCount = curriculumRows.length - 1;
+    if (includeMinna) {
+      const overrides = getActiveCurriculumOverrides();
+      const customVocabIds = new Set((overrides?.customVocab ?? []).map((v) => v.id));
+      const customDrillIds = new Set((overrides?.customDrills ?? []).map((d) => d.id));
 
-    const vocabRaw: unknown[][] = [
-      [
-        'id',
-        'lesson',
-        'word',
-        'reading',
-        'romaji',
-        'pos',
-        'meaningEn',
-        'meaningVi',
-        'pitchType',
-        'audioUrl',
-        'source',
-      ],
-    ];
-    const grammarRaw: unknown[][] = [
-      ['id', 'lesson', 'shortLabel', 'title', 'patternFormula', 'summaryEn', 'summaryVi'],
-    ];
-    const kanjiRaw: unknown[][] = [
-      [
-        'lesson',
-        'char',
-        'jlpt',
-        'strokes',
-        'radical',
-        'onyomi',
-        'kunyomi',
-        'meaning',
-        'meaningVi',
-        'mnemonic',
-      ],
-    ];
-    const listeningRaw: unknown[][] = [
-      [
-        'id',
-        'lesson',
-        'title',
-        'speaker',
-        'plain',
-        'romaji',
-        'en',
-        'vi',
-        'question',
-        'correctId',
-        'pitchMoras',
-      ],
-    ];
-    const readingRaw: unknown[][] = [
-      [
-        'lesson',
-        'title',
-        'titleEn',
-        'titleVi',
-        'sentencesCount',
-        'fullJapanese',
-        'questionPrompt',
-        'correctId',
-        'explanation',
-      ],
-    ];
-    const challengesRaw: unknown[][] = [
-      [
-        'id',
-        'lesson',
-        'code',
-        'category',
-        'venue',
-        'promptTitle',
-        'promptDesc',
-        'fullJapanese',
-        'literalTranslation',
-        'pitchMoras',
-      ],
-    ];
-    const drillsRaw: unknown[][] = [
-      ['id', 'lesson', 'prompt', 'en', 'optionsJson', 'correctIdx', 'explanation', 'source'],
-    ];
-
-    const [packs] = await Promise.all([loadAllN5Lessons(), preloadAllJoyoVocabPacks()]);
-    for (const pack of packs) {
-      for (const v of pack.vocab) {
-        vocabRaw.push([
-          v.id,
-          v.lesson,
-          v.word,
-          v.reading,
-          v.romaji,
-          v.pos,
-          v.meaningEn,
-          v.meaningVi,
-          v.pitchType,
-          v.audioUrl ?? '',
-          customVocabIds.has(v.id) ? 'custom' : 'core',
-        ]);
-      }
-      for (const g of pack.grammar) {
-        grammarRaw.push([
-          g.id,
-          g.lesson,
-          g.shortLabel,
-          g.title,
-          g.patternFormula,
-          g.summaryEn,
-          g.summaryVi,
-        ]);
-      }
-      for (const k of pack.kanji) {
-        kanjiRaw.push([
-          k.lesson,
-          k.char,
-          k.jlpt,
-          k.strokes,
-          k.radical,
-          k.onyomi,
-          k.kunyomi,
-          k.meaning,
-          k.meaningVi,
-          k.mnemonic,
-        ]);
-      }
-      for (const seg of pack.listening) {
-        listeningRaw.push([
-          seg.id,
-          seg.lesson,
-          seg.title,
-          seg.speaker,
-          seg.plain,
-          seg.romaji,
-          seg.en,
-          seg.vi,
-          seg.comprehension.question,
-          seg.comprehension.correctId,
-          seg.pitchMoras.join('|'),
-        ]);
-      }
-      if (pack.reading) {
-        readingRaw.push([
-          pack.reading.lesson,
-          pack.reading.title,
-          pack.reading.titleEn,
-          pack.reading.titleVi,
-          pack.reading.sentences.length,
-          pack.reading.sentences.map((s) => s.plain).join(' '),
-          pack.reading.question.prompt,
-          pack.reading.question.correctId,
-          pack.reading.question.explanation,
-        ]);
-      }
-      for (const ch of pack.exercises.challenges) {
-        challengesRaw.push([
-          ch.id,
-          pack.lessonNumber,
-          ch.code,
-          ch.category,
-          ch.venue,
-          ch.promptTitle,
-          ch.promptDesc,
-          ch.fullJapanese,
-          ch.literalTranslation,
-          ch.pitchMoras.join('|'),
-        ]);
-      }
-      for (const d of pack.exercises.drills) {
-        drillsRaw.push([
-          d.id,
-          pack.lessonNumber,
-          d.prompt,
-          d.en,
-          JSON.stringify(d.options),
-          d.correctIdx,
-          d.explanation,
-          customDrillIds.has(d.id) ? 'custom' : 'core',
-        ]);
-      }
-    }
-
-    const masterCatalog = buildMergedKanjiCatalog(packs, getJoyoVocabVersion());
-    const kanjiMasterRaw: unknown[][] = [
-      [
-        'char',
-        'sourceTier',
-        'officialJlpt',
-        'lesson',
-        'grade',
-        'frequency',
-        'strokes',
-        'radicalNumber',
-        'radical',
-        'radicalNormalized',
-        'radicalPosition',
-        'hanViet',
-        'meaningVi',
-        'meaningEn',
-        'onyomi',
-        'kunyomi',
-        'kyujitai',
-        'mnemonicVi',
-        'vocabPackId',
-      ],
-    ];
-    const joyoCompoundsRaw: unknown[][] = [
-      [
-        'kanjiChar',
-        'officialJlpt',
-        'vocabPackId',
-        'word',
-        'reading',
-        'romaji',
-        'meaningVi',
-        'meaningEn',
-        'source',
-      ],
-    ];
-
-    for (const entry of masterCatalog) {
-      kanjiMasterRaw.push([
-        entry.char,
-        entry.sourceTier ?? 'curriculum',
-        entry.officialJlpt,
-        entry.lesson,
-        entry.grade ?? '',
-        entry.frequency ?? '',
-        entry.strokes,
-        entry.radicalNumber ?? '',
-        entry.radical,
-        entry.radicalNormalized,
-        entry.radicalPosition ?? entry.radicalPrimaryPosition ?? '',
-        entry.hanViet,
-        entry.meaningVi,
-        entry.meaningEn,
-        entry.onyomi,
-        entry.kunyomi,
-        entry.kyujitai ?? '',
-        entry.mnemonicVi,
-        entry.vocabPackId ?? '',
+      const curriculumRows = sanitizeRows([
+        [
+          'lessonNumber',
+          'jlpt',
+          'unitNumber',
+          'titleJp',
+          'titleEn',
+          'titleVi',
+          'topicTag',
+          'grammarSummary',
+          'status',
+        ],
+        [
+          0,
+          'Pre-N5',
+          0,
+          'ひらがな・カタカナ',
+          'Kana Alphabet & Pronunciation',
+          'Bảng chữ cái & Phát âm chuẩn (Kana)',
+          'Kana Foundation · Bài 00',
+          'Gojūon 46 | Dakuten & Handakuten | Yōon | Sokuon & Chōonpu | 20Q Quiz',
+          'available',
+        ],
+        ...MINNA_LESSONS_META.map((m) => [
+          m.lessonNumber,
+          m.jlpt,
+          m.unitNumber,
+          m.titleJp,
+          m.titleEn,
+          m.titleVi,
+          m.topicTag,
+          m.grammarSummary.join(' | '),
+          m.status,
+        ]),
       ]);
+      curriculumCount = curriculumRows.length - 1;
 
-      const seenWords = new Set<string>();
-      const joyoList = getCachedJoyoCompounds(entry.char);
-      for (const jc of joyoList) {
-        if (!jc.word || seenWords.has(jc.word)) continue;
-        seenWords.add(jc.word);
-        joyoCompoundsRaw.push([
-          entry.char,
-          entry.officialJlpt,
-          entry.vocabPackId ?? '',
-          jc.word,
-          jc.reading,
-          jc.romaji,
-          jc.meaningVi,
-          jc.meaningEn,
-          'joyo_pack',
-        ]);
+      const vocabRaw: unknown[][] = [
+        [
+          'id',
+          'lesson',
+          'word',
+          'reading',
+          'romaji',
+          'pos',
+          'meaningEn',
+          'meaningVi',
+          'pitchType',
+          'audioUrl',
+          'source',
+        ],
+      ];
+      const grammarRaw: unknown[][] = [
+        ['id', 'lesson', 'shortLabel', 'title', 'patternFormula', 'summaryEn', 'summaryVi'],
+      ];
+      const kanjiRaw: unknown[][] = [
+        [
+          'lesson',
+          'char',
+          'jlpt',
+          'strokes',
+          'radical',
+          'onyomi',
+          'kunyomi',
+          'meaning',
+          'meaningVi',
+          'mnemonic',
+        ],
+      ];
+      const listeningRaw: unknown[][] = [
+        [
+          'id',
+          'lesson',
+          'title',
+          'speaker',
+          'plain',
+          'romaji',
+          'en',
+          'vi',
+          'question',
+          'correctId',
+          'pitchMoras',
+        ],
+      ];
+      const readingRaw: unknown[][] = [
+        [
+          'lesson',
+          'title',
+          'titleEn',
+          'titleVi',
+          'sentencesCount',
+          'fullJapanese',
+          'questionPrompt',
+          'correctId',
+          'explanation',
+        ],
+      ];
+      const challengesRaw: unknown[][] = [
+        [
+          'id',
+          'lesson',
+          'code',
+          'category',
+          'venue',
+          'promptTitle',
+          'promptDesc',
+          'fullJapanese',
+          'literalTranslation',
+          'pitchMoras',
+        ],
+      ];
+      const drillsRaw: unknown[][] = [
+        ['id', 'lesson', 'prompt', 'en', 'optionsJson', 'correctIdx', 'explanation', 'source'],
+      ];
+
+      for (const pack of packs) {
+        for (const v of pack.vocab) {
+          vocabRaw.push([
+            v.id,
+            v.lesson,
+            v.word,
+            v.reading,
+            v.romaji,
+            v.pos,
+            v.meaningEn,
+            v.meaningVi,
+            v.pitchType,
+            v.audioUrl ?? '',
+            customVocabIds.has(v.id) ? 'custom' : 'core',
+          ]);
+        }
+        for (const g of pack.grammar) {
+          grammarRaw.push([
+            g.id,
+            g.lesson,
+            g.shortLabel,
+            g.title,
+            g.patternFormula,
+            g.summaryEn,
+            g.summaryVi,
+          ]);
+        }
+        for (const k of pack.kanji) {
+          kanjiRaw.push([
+            k.lesson,
+            k.char,
+            k.jlpt,
+            k.strokes,
+            k.radical,
+            k.onyomi,
+            k.kunyomi,
+            k.meaning,
+            k.meaningVi,
+            k.mnemonic,
+          ]);
+        }
+        for (const seg of pack.listening) {
+          listeningRaw.push([
+            seg.id,
+            seg.lesson,
+            seg.title,
+            seg.speaker,
+            seg.plain,
+            seg.romaji,
+            seg.en,
+            seg.vi,
+            seg.comprehension.question,
+            seg.comprehension.correctId,
+            seg.pitchMoras.join('|'),
+          ]);
+        }
+        if (pack.reading) {
+          readingRaw.push([
+            pack.reading.lesson,
+            pack.reading.title,
+            pack.reading.titleEn,
+            pack.reading.titleVi,
+            pack.reading.sentences.length,
+            pack.reading.sentences.map((s) => s.plain).join(' '),
+            pack.reading.question.prompt,
+            pack.reading.question.correctId,
+            pack.reading.question.explanation,
+          ]);
+        }
+        for (const ch of pack.exercises.challenges) {
+          challengesRaw.push([
+            ch.id,
+            pack.lessonNumber,
+            ch.code,
+            ch.category,
+            ch.venue,
+            ch.promptTitle,
+            ch.promptDesc,
+            ch.fullJapanese,
+            ch.literalTranslation,
+            ch.pitchMoras.join('|'),
+          ]);
+        }
+        for (const d of pack.exercises.drills) {
+          drillsRaw.push([
+            d.id,
+            pack.lessonNumber,
+            d.prompt,
+            d.en,
+            JSON.stringify(d.options),
+            d.correctIdx,
+            d.explanation,
+            customDrillIds.has(d.id) ? 'custom' : 'core',
+          ]);
+        }
       }
-      for (const cc of entry.compounds) {
-        if (!cc.word || seenWords.has(cc.word)) continue;
-        seenWords.add(cc.word);
-        joyoCompoundsRaw.push([
-          entry.char,
-          entry.officialJlpt,
-          entry.vocabPackId ?? '',
-          cc.word,
-          cc.reading,
-          cc.romaji,
-          cc.meaningVi,
-          cc.meaningEn,
-          'curriculum',
-        ]);
-      }
+
+      const vocabRows = sanitizeRows(vocabRaw);
+      const grammarRows = sanitizeRows(grammarRaw);
+      const kanjiRows = sanitizeRows(kanjiRaw);
+      const listeningRows = sanitizeRows(listeningRaw);
+      const readingRows = sanitizeRows(readingRaw);
+      const challengesRows = sanitizeRows(challengesRaw);
+      const drillsRows = sanitizeRows(drillsRaw);
+
+      vocabCount = vocabRows.length - 1;
+      grammarCount = grammarRows.length - 1;
+      kanjiCount = kanjiRows.length - 1;
+      listeningCount = listeningRows.length - 1;
+      readingCount = readingRows.length - 1;
+      challengesCount = challengesRows.length - 1;
+      drillsCount = drillsRows.length - 1;
+
+      // Minna 8 tabs written BEFORE large Jōyō tables
+      valueRanges.push(
+        { range: 'Curriculum_Index!A1', values: curriculumRows },
+        { range: 'Vocab_Bank!A1', values: vocabRows },
+        { range: 'Grammar_Bank!A1', values: grammarRows },
+        { range: 'Kanji_Bank!A1', values: kanjiRows },
+        { range: 'Listening_Bank!A1', values: listeningRows },
+        { range: 'Reading_Bank!A1', values: readingRows },
+        { range: 'Challenges_Bank!A1', values: challengesRows },
+        { range: 'Drills_Bank!A1', values: drillsRows }
+      );
     }
 
-    const radicals214Raw: unknown[][] = [
-      [
-        'number',
-        'key',
-        'glyph',
-        'strokes',
-        'hanViet',
-        'labelVi',
-        'labelEn',
-        'meaningVi',
-        'meaningEn',
-        'primaryPosition',
-        'positions',
-        'variants',
-        'variantPlacementsSummary',
-      ],
-      ...KANGXI_RADICALS.map((r) => [
-        r.number,
-        r.key,
-        r.glyph,
-        r.strokes,
-        r.hanViet,
-        r.labelVi,
-        r.labelEn,
-        r.meaningVi,
-        r.meaningEn,
-        r.primaryPosition,
-        r.positions.join('|'),
-        r.variants.join('|'),
-        (r.variantPlacements ?? [])
-          .map((vp) => `${vp.form}:${vp.position} (${vp.noteVi})`)
-          .join(' | '),
-      ]),
-    ];
+    if (includeKanjiJoyo) {
+      await preloadAllJoyoVocabPacks();
+      const masterCatalog = buildMergedKanjiCatalog(packs, getJoyoVocabVersion());
+      const kanjiMasterRaw: unknown[][] = [
+        [
+          'char',
+          'sourceTier',
+          'officialJlpt',
+          'lesson',
+          'grade',
+          'frequency',
+          'strokes',
+          'radicalNumber',
+          'radical',
+          'radicalNormalized',
+          'radicalPosition',
+          'hanViet',
+          'meaningVi',
+          'meaningEn',
+          'onyomi',
+          'kunyomi',
+          'kyujitai',
+          'mnemonicVi',
+          'vocabPackId',
+        ],
+      ];
+      const joyoCompoundsRaw: unknown[][] = [
+        [
+          'kanjiChar',
+          'officialJlpt',
+          'vocabPackId',
+          'word',
+          'reading',
+          'romaji',
+          'meaningVi',
+          'meaningEn',
+          'source',
+        ],
+      ];
 
-    const vocabRows = sanitizeRows(vocabRaw);
-    const grammarRows = sanitizeRows(grammarRaw);
-    const kanjiRows = sanitizeRows(kanjiRaw);
-    const kanjiMasterRows = sanitizeRows(kanjiMasterRaw);
-    const radicals214Rows = sanitizeRows(radicals214Raw);
-    const joyoCompoundsRows = sanitizeRows(joyoCompoundsRaw);
-    const listeningRows = sanitizeRows(listeningRaw);
-    const readingRows = sanitizeRows(readingRaw);
-    const challengesRows = sanitizeRows(challengesRaw);
-    const drillsRows = sanitizeRows(drillsRaw);
+      for (const entry of masterCatalog) {
+        kanjiMasterRaw.push([
+          entry.char,
+          entry.sourceTier ?? 'curriculum',
+          entry.officialJlpt,
+          entry.lesson,
+          entry.grade ?? '',
+          entry.frequency ?? '',
+          entry.strokes,
+          entry.radicalNumber ?? '',
+          entry.radical,
+          entry.radicalNormalized,
+          entry.radicalPosition ?? entry.radicalPrimaryPosition ?? '',
+          entry.hanViet,
+          entry.meaningVi,
+          entry.meaningEn,
+          entry.onyomi,
+          entry.kunyomi,
+          entry.kyujitai ?? '',
+          entry.mnemonicVi,
+          entry.vocabPackId ?? '',
+        ]);
 
-    vocabCount = vocabRows.length - 1;
-    grammarCount = grammarRows.length - 1;
-    kanjiCount = kanjiRows.length - 1;
-    kanjiMasterCount = kanjiMasterRows.length - 1;
-    radicals214Count = radicals214Rows.length - 1;
-    joyoCompoundsCount = joyoCompoundsRows.length - 1;
-    listeningCount = listeningRows.length - 1;
-    readingCount = readingRows.length - 1;
-    challengesCount = challengesRows.length - 1;
-    drillsCount = drillsRows.length - 1;
+        const seenWords = new Set<string>();
+        const joyoList = getCachedJoyoCompounds(entry.char);
+        for (const jc of joyoList) {
+          if (!jc.word || seenWords.has(jc.word)) continue;
+          seenWords.add(jc.word);
+          joyoCompoundsRaw.push([
+            entry.char,
+            entry.officialJlpt,
+            entry.vocabPackId ?? '',
+            jc.word,
+            jc.reading,
+            jc.romaji,
+            jc.meaningVi,
+            jc.meaningEn,
+            'joyo_pack',
+          ]);
+        }
+        for (const cc of entry.compounds) {
+          if (!cc.word || seenWords.has(cc.word)) continue;
+          seenWords.add(cc.word);
+          joyoCompoundsRaw.push([
+            entry.char,
+            entry.officialJlpt,
+            entry.vocabPackId ?? '',
+            cc.word,
+            cc.reading,
+            cc.romaji,
+            cc.meaningVi,
+            cc.meaningEn,
+            'curriculum',
+          ]);
+        }
+      }
 
-    valueRanges.push(
-      { range: 'Curriculum_Index!A1', values: curriculumRows },
-      { range: 'Vocab_Bank!A1', values: vocabRows },
-      { range: 'Grammar_Bank!A1', values: grammarRows },
-      { range: 'Kanji_Bank!A1', values: kanjiRows },
-      { range: 'Kanji_Master_Joyo!A1', values: kanjiMasterRows },
-      { range: 'Radicals_214!A1', values: radicals214Rows },
-      { range: 'Joyo_Compounds_Bank!A1', values: joyoCompoundsRows },
-      { range: 'Listening_Bank!A1', values: listeningRows },
-      { range: 'Reading_Bank!A1', values: readingRows },
-      { range: 'Challenges_Bank!A1', values: challengesRows },
-      { range: 'Drills_Bank!A1', values: drillsRows }
-    );
+      const radicals214Raw: unknown[][] = [
+        [
+          'number',
+          'key',
+          'glyph',
+          'strokes',
+          'hanViet',
+          'labelVi',
+          'labelEn',
+          'meaningVi',
+          'meaningEn',
+          'primaryPosition',
+          'positions',
+          'variants',
+          'variantPlacementsSummary',
+        ],
+        ...KANGXI_RADICALS.map((r) => [
+          r.number,
+          r.key,
+          r.glyph,
+          r.strokes,
+          r.hanViet,
+          r.labelVi,
+          r.labelEn,
+          r.meaningVi,
+          r.meaningEn,
+          r.primaryPosition,
+          r.positions.join('|'),
+          r.variants.join('|'),
+          (r.variantPlacements ?? [])
+            .map((vp) => `${vp.form}:${vp.position} (${vp.noteVi})`)
+            .join(' | '),
+        ]),
+      ];
+
+      const kanjiMasterRows = sanitizeRows(kanjiMasterRaw);
+      const radicals214Rows = sanitizeRows(radicals214Raw);
+      const joyoCompoundsRows = sanitizeRows(joyoCompoundsRaw);
+
+      kanjiMasterCount = kanjiMasterRows.length - 1;
+      radicals214Count = radicals214Rows.length - 1;
+      joyoCompoundsCount = joyoCompoundsRows.length - 1;
+
+      valueRanges.push(
+        { range: 'Kanji_Master_Joyo!A1', values: kanjiMasterRows },
+        { range: 'Radicals_214!A1', values: radicals214Rows },
+        { range: 'Joyo_Compounds_Bank!A1', values: joyoCompoundsRows }
+      );
+    }
   }
 
-  const chunkEstimate = chunkValueRanges(valueRanges, 2200);
+  const chunkEstimate = buildAdaptiveTabPlans(valueRanges);
   const totalDataRows = valueRanges.reduce(
     (acc, vr) => acc + Math.max(0, vr.values.length - 1),
     0
@@ -1276,11 +1655,17 @@ export async function buildFullSheetPayload(
     drills: drillsCount,
     totalRows: totalDataRows,
     tabsCount,
-    estimatedChunks: chunkEstimate.chunks.length,
+    estimatedChunks: chunkEstimate.totalBatches,
   };
 
   const direction =
-    mode === 'full' ? 'PUSH_FULL' : mode === 'learner' ? 'PUSH_LEARNER' : 'PUSH_CURRICULUM';
+    mode === 'full'
+      ? 'PUSH_FULL'
+      : mode === 'learner'
+        ? 'PUSH_LEARNER'
+        : mode === 'minna'
+          ? 'PUSH_MINNA'
+          : 'PUSH_KANJI_JOYO';
 
   const syncLogHeader = sanitizeRows([
     ['timestamp', 'actorEmail', 'direction', 'summary'],
@@ -1288,7 +1673,7 @@ export async function buildFullSheetPayload(
       nowIso,
       actorEmail,
       direction,
-      `${tabsCount} Tabs (${mode.toUpperCase()}) · ${totalDataRows} rows across ${counts.estimatedChunks} batches · Users:${counts.users}, LessonStats:${counts.lessonProgress}, SRS:${counts.srs}, Activity:${counts.activityLogs}, Vocab:${counts.vocab}, KanjiMaster:${counts.kanjiMaster}, Radicals:${counts.radicals214}, JoyoCompounds:${counts.joyoCompounds}`,
+      `${tabsCount} Tabs (${mode.toUpperCase()}) · ${totalDataRows} rows across ${counts.estimatedChunks} batches · Users:${counts.users}, LessonStats:${counts.lessonProgress}, SRS:${counts.srs}, Vocab:${counts.vocab}, Listening:${counts.listening}, Reading:${counts.reading}, Challenges:${counts.challenges}, Drills:${counts.drills}, KanjiMaster:${counts.kanjiMaster}, Radicals:${counts.radicals214}, JoyoCompounds:${counts.joyoCompounds}`,
     ],
   ]);
 
@@ -1300,6 +1685,10 @@ export async function buildFullSheetPayload(
   };
 }
 
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 export async function pushAllToGoogleSheets(
   accessToken: string,
   spreadsheetId: string,
@@ -1307,11 +1696,14 @@ export async function pushAllToGoogleSheets(
   actorEmail: string,
   options?: {
     mode?: SheetPushMode;
+    resumeCompletedTabs?: string[];
     onProgress?: (progress: SheetPushProgress) => void;
   }
 ) {
   const mode: SheetPushMode = options?.mode ?? 'full';
   const onProgress = options?.onProgress;
+  const completedSet = new Set<string>(options?.resumeCompletedTabs ?? []);
+  const completedTabsList = Array.from(completedSet);
 
   onProgress?.({
     phase: 'inspecting',
@@ -1321,9 +1713,12 @@ export async function pushAllToGoogleSheets(
     rowsWritten: 0,
     totalRows: 0,
     currentTab: 'Inspecting Spreadsheet',
+    completedTabs: completedTabsList,
   });
 
-  const meta = await inspectSpreadsheet(accessToken, spreadsheetId);
+  const meta = await inspectSpreadsheet(accessToken, spreadsheetId, {
+    checkStructuredTables: false,
+  });
   if (meta.missingTabs.length > 0) {
     await ensureKotoTabs(accessToken, spreadsheetId, meta.missingTabs);
   }
@@ -1336,91 +1731,237 @@ export async function pushAllToGoogleSheets(
     rowsWritten: 0,
     totalRows: 0,
     currentTab: 'Preparing Payload',
+    completedTabs: completedTabsList,
   });
 
   const { valueRanges, counts } = await buildFullSheetPayload(users, actorEmail, mode);
   const writeData = valueRanges.filter((vr) => vr.range !== 'Sync_Logs!A1');
-  const { chunks, totalRows } = chunkValueRanges(writeData, 2200);
-  const totalChunks = Math.max(1, chunks.length);
-
-  onProgress?.({
-    phase: 'clearing',
-    mode,
-    chunkIndex: 0,
-    totalChunks,
-    rowsWritten: 0,
-    totalRows,
-    currentTab: `${getTabsForPushMode(mode).length} target tabs`,
-  });
-
-  const clearRanges = getTabsForPushMode(mode).map((t) => `${t}!A:Z`);
+  const { plans, totalRows, totalBatches } = buildAdaptiveTabPlans(writeData);
+  const totalChunks = Math.max(1, totalBatches);
   const encodedId = encodeURIComponent(spreadsheetId);
-  const clearRes = await fetchWithRetry(
-    `https://sheets.googleapis.com/v4/spreadsheets/${encodedId}/values:batchClear`,
-    {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ ranges: clearRanges }),
+
+  // Refresh grid metadata if missing tabs were just created
+  const activeMeta =
+    meta.missingTabs.length > 0
+      ? await inspectSpreadsheet(accessToken, spreadsheetId, { checkStructuredTables: false })
+      : meta;
+
+  const remainingPlans = plans.filter((p) => !completedSet.has(p.tabName));
+
+  // Pre-expand gridDimensions for any remaining tabs whose rowCount/columnCount are smaller than incoming payload
+  const resizeRequests: Record<string, unknown>[] = [];
+  for (const plan of remainingPlans) {
+    const tabMeta = activeMeta.sheetMetaMap[plan.tabName];
+    if (!tabMeta || tabMeta.sheetId < 0) continue;
+    const neededRows = Math.max(tabMeta.rowCount, plan.totalRows + 100);
+    const neededCols = Math.max(tabMeta.columnCount, Math.max(26, plan.colCount));
+    if (neededRows > tabMeta.rowCount || neededCols > tabMeta.columnCount) {
+      resizeRequests.push({
+        updateSheetProperties: {
+          properties: {
+            sheetId: tabMeta.sheetId,
+            gridProperties: {
+              rowCount: neededRows,
+              columnCount: neededCols,
+            },
+          },
+          fields: 'gridProperties(rowCount,columnCount)',
+        },
+      });
     }
-  );
-  if (!clearRes.ok) {
-    const err = await safeReadJson<GoogleApiErrorShape>(clearRes);
-    throwGoogleApiError(err, clearRes.status, 'Failed to clear existing Google Sheet tabs.');
   }
 
-  let rowsWritten = 0;
-  for (let i = 0; i < chunks.length; i += 1) {
-    const chunk = chunks[i];
-    const currentTab = Array.from(
-      new Set(chunk.map((item) => item.range.split('!')[0]))
-    ).join(', ');
+  let rowsWritten = plans
+    .filter((p) => completedSet.has(p.tabName))
+    .reduce((acc, p) => acc + p.totalRows, 0);
+  let globalBatchIdx = plans
+    .filter((p) => completedSet.has(p.tabName))
+    .reduce((acc, p) => acc + p.batches.length, 0);
 
+  if (resizeRequests.length > 0) {
     onProgress?.({
-      phase: 'writing',
+      phase: 'resizing',
       mode,
-      chunkIndex: i + 1,
+      chunkIndex: globalBatchIdx,
       totalChunks,
       rowsWritten,
       totalRows,
-      currentTab,
+      currentTab: `${resizeRequests.length} large tabs`,
+      completedTabs: [...completedTabsList],
     });
-
-    const writeRes = await fetchWithRetry(
-      `https://sheets.googleapis.com/v4/spreadsheets/${encodedId}/values:batchUpdate`,
+    const resizeRes = await fetchWithRetry(
+      `https://sheets.googleapis.com/v4/spreadsheets/${encodedId}:batchUpdate`,
       {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${accessToken}`,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({
-          valueInputOption: 'RAW',
-          data: chunk,
-        }),
-      }
+        body: JSON.stringify({ requests: resizeRequests }),
+      },
+      { maxRetries: 2, timeoutMs: 25_000 }
     );
-    const writeJson = await safeReadJson<GoogleApiErrorShape>(writeRes);
-    if (!writeRes.ok) {
-      throwGoogleApiError(
-        writeJson,
-        writeRes.status,
-        `Failed to push batch ${i + 1}/${totalChunks} (${currentTab}) to Google Sheets.`
+    if (!resizeRes.ok) {
+      const errData = await safeReadJson<GoogleApiErrorShape>(resizeRes);
+      const errMsg = extractGoogleErrorMessage(
+        errData,
+        resizeRes.status,
+        'Failed to expand Google Sheet grid dimensions.'
       );
+      throw new SheetsSyncPushError({
+        message: errMsg,
+        status: resizeRes.status,
+        isTokenInvalid: resizeRes.status === 401,
+        failedTab: remainingPlans[0]?.tabName || 'Spreadsheet',
+        chunkIndex: globalBatchIdx,
+        totalChunks,
+        completedTabs: [...completedTabsList],
+      });
+    }
+  }
+
+  let chunksExecuted = 0;
+
+  // Atomic Per-Tab Execution: never wipe untouched tabs upfront; write all batches of Tab X, then trim stale tail rows
+  for (const plan of plans) {
+    if (completedSet.has(plan.tabName)) {
+      continue;
     }
 
-    rowsWritten += chunk.reduce((acc, item) => acc + item.values.length, 0);
-    onProgress?.({
-      phase: 'writing',
-      mode,
-      chunkIndex: i + 1,
-      totalChunks,
-      rowsWritten,
-      totalRows,
-      currentTab,
-    });
+    for (let bIdx = 0; bIdx < plan.batches.length; bIdx += 1) {
+      const batch = plan.batches[bIdx];
+      globalBatchIdx += 1;
+
+      onProgress?.({
+        phase: 'writing',
+        mode,
+        chunkIndex: globalBatchIdx,
+        totalChunks,
+        rowsWritten,
+        totalRows,
+        currentTab: plan.tabName,
+        completedTabs: [...completedTabsList],
+      });
+
+      try {
+        const writeRes = await fetchWithRetry(
+          `https://sheets.googleapis.com/v4/spreadsheets/${encodedId}/values:batchUpdate`,
+          {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${accessToken}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              valueInputOption: 'RAW',
+              data: batch,
+            }),
+          },
+          { maxRetries: 3, timeoutMs: 28_000 }
+        );
+        const writeJson = await safeReadJson<GoogleApiErrorShape>(writeRes);
+        if (!writeRes.ok) {
+          const msg = extractGoogleErrorMessage(
+            writeJson,
+            writeRes.status,
+            `HTTP ${writeRes.status} while writing batch ${globalBatchIdx}/${totalChunks} (${plan.tabName}).`
+          );
+          throw new SheetsSyncPushError({
+            message: msg,
+            status: writeRes.status,
+            isTokenInvalid: writeRes.status === 401,
+            failedTab: plan.tabName,
+            chunkIndex: globalBatchIdx,
+            totalChunks,
+            completedTabs: [...completedTabsList],
+          });
+        }
+      } catch (err) {
+        if (err instanceof SheetsSyncPushError) {
+          throw err;
+        }
+        const rawMsg =
+          err instanceof Error
+            ? err.message
+            : `Failed writing batch ${globalBatchIdx}/${totalChunks} (${plan.tabName}).`;
+        throw new SheetsSyncPushError({
+          message: rawMsg,
+          status: 0,
+          isTokenInvalid: isGoogleTokenInvalidError(err),
+          failedTab: plan.tabName,
+          chunkIndex: globalBatchIdx,
+          totalChunks,
+          completedTabs: [...completedTabsList],
+        });
+      }
+
+      chunksExecuted += 1;
+      rowsWritten += batch.reduce((acc, item) => acc + item.values.length, 0);
+
+      onProgress?.({
+        phase: 'writing',
+        mode,
+        chunkIndex: globalBatchIdx,
+        totalChunks,
+        rowsWritten,
+        totalRows,
+        currentTab: plan.tabName,
+        completedTabs: [...completedTabsList],
+      });
+
+      // Gentle pacing delay to stay comfortably under Google Sheets per-minute write quota
+      await sleep(260);
+    }
+
+    // Trim any leftover tail rows below the newly written dataset on this tab ONLY
+    const existingGridRows = activeMeta.sheetMetaMap[plan.tabName]?.rowCount ?? 1000;
+    if (plan.totalRows < existingGridRows) {
+      onProgress?.({
+        phase: 'trimming',
+        mode,
+        chunkIndex: globalBatchIdx,
+        totalChunks,
+        rowsWritten,
+        totalRows,
+        currentTab: plan.tabName,
+        completedTabs: [...completedTabsList],
+      });
+
+      const tailRange = `${plan.tabName}!A${plan.totalRows + 1}:Z${existingGridRows}`;
+      const trimRes = await fetchWithRetry(
+        `https://sheets.googleapis.com/v4/spreadsheets/${encodedId}/values/${encodeURIComponent(tailRange)}:clear`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({}),
+        },
+        { maxRetries: 2, timeoutMs: 20_000 }
+      );
+      if (!trimRes.ok) {
+        const trimErr = await safeReadJson<GoogleApiErrorShape>(trimRes);
+        const msg = extractGoogleErrorMessage(
+          trimErr,
+          trimRes.status,
+          `Written ${plan.tabName}, but failed to trim excess tail rows (${tailRange}).`
+        );
+        throw new SheetsSyncPushError({
+          message: msg,
+          status: trimRes.status,
+          isTokenInvalid: trimRes.status === 401,
+          failedTab: plan.tabName,
+          chunkIndex: globalBatchIdx,
+          totalChunks,
+          completedTabs: [...completedTabsList],
+        });
+      }
+      await sleep(140);
+    }
+
+    completedSet.add(plan.tabName);
+    completedTabsList.push(plan.tabName);
   }
 
   onProgress?.({
@@ -1431,6 +1972,7 @@ export async function pushAllToGoogleSheets(
     rowsWritten,
     totalRows,
     currentTab: 'Sync_Logs',
+    completedTabs: [...completedTabsList],
   });
 
   const logEntry = valueRanges.find((vr) => vr.range === 'Sync_Logs!A1')?.values?.[1] ?? [
@@ -1439,6 +1981,31 @@ export async function pushAllToGoogleSheets(
     `PUSH_${mode.toUpperCase()}`,
     `Exported ${counts.tabsCount} tabs (${counts.totalRows} data rows)`,
   ];
+
+  // Ensure Sync_Logs has header row if empty, then append
+  let syncLogsHasHeader = true;
+  try {
+    const checkHeaderRes = await fetchWithRetry(
+      `https://sheets.googleapis.com/v4/spreadsheets/${encodedId}/values/${encodeURIComponent(
+        'Sync_Logs!A1:D1'
+      )}`,
+      {
+        headers: { Authorization: `Bearer ${accessToken}` },
+        cache: 'no-store',
+      },
+      { maxRetries: 1, timeoutMs: 12_000 }
+    );
+    if (checkHeaderRes.ok) {
+      const checkJson = await safeReadJson<{ values?: string[][] }>(checkHeaderRes);
+      syncLogsHasHeader = Boolean(checkJson.values && checkJson.values.length > 0 && checkJson.values[0]?.length);
+    }
+  } catch {
+    // Fallback to regular append
+  }
+
+  const rowsToAppend = syncLogsHasHeader
+    ? [logEntry]
+    : [['timestamp', 'actorEmail', 'direction', 'summary'], logEntry];
 
   const appendRes = await fetchWithRetry(
     `https://sheets.googleapis.com/v4/spreadsheets/${encodedId}/values/${encodeURIComponent(
@@ -1450,12 +2017,26 @@ export async function pushAllToGoogleSheets(
         Authorization: `Bearer ${accessToken}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ values: [logEntry] }),
-    }
+      body: JSON.stringify({ values: rowsToAppend }),
+    },
+    { maxRetries: 2, timeoutMs: 20_000 }
   );
   if (!appendRes.ok) {
     const appendErr = await safeReadJson<GoogleApiErrorShape>(appendRes);
-    throwGoogleApiError(appendErr, appendRes.status, 'Data pushed, but failed to append Sync_Logs.');
+    const msg = extractGoogleErrorMessage(
+      appendErr,
+      appendRes.status,
+      'All data tabs pushed, but failed to append Sync_Logs.'
+    );
+    throw new SheetsSyncPushError({
+      message: msg,
+      status: appendRes.status,
+      isTokenInvalid: appendRes.status === 401,
+      failedTab: 'Sync_Logs',
+      chunkIndex: totalChunks,
+      totalChunks,
+      completedTabs: [...completedTabsList],
+    });
   }
 
   onProgress?.({
@@ -1466,9 +2047,16 @@ export async function pushAllToGoogleSheets(
     rowsWritten,
     totalRows,
     currentTab: 'Sync_Logs',
+    completedTabs: [...completedTabsList],
   });
 
-  return { meta, counts, mode, chunksExecuted: chunks.length };
+  return {
+    meta: activeMeta,
+    counts,
+    mode,
+    chunksExecuted: chunksExecuted || totalChunks,
+    completedTabs: completedTabsList,
+  };
 }
 
 export function diffUsersFromRows(
@@ -1527,14 +2115,15 @@ export async function pullUsersFromGoogleSheets(
   spreadsheetId: string,
   currentUsers: AdminUserRow[]
 ): Promise<SheetUserPullDiff[]> {
-  const res = await fetch(
+  const res = await fetchWithRetry(
     `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
       spreadsheetId
-    )}/values:batchGet?ranges=${encodeURIComponent('Users!A1:H2000')}`,
+    )}/values:batchGet?ranges=${encodeURIComponent('Users!A:H')}`,
     {
       headers: { Authorization: `Bearer ${accessToken}` },
       cache: 'no-store',
-    }
+    },
+    { maxRetries: 2, timeoutMs: 25_000 }
   );
   const data = await safeReadJson<{ valueRanges?: { values?: string[][] }[] } & GoogleApiErrorShape>(
     res
@@ -1771,18 +2360,19 @@ export async function pullCurriculumFromGoogleSheets(
   accessToken: string,
   spreadsheetId: string
 ): Promise<SheetCurriculumPullDiff> {
-  const query = ['Vocab_Bank!A1:K25000', 'Drills_Bank!A1:H25000']
+  const query = ['Vocab_Bank!A:K', 'Drills_Bank!A:H']
     .map((r) => `ranges=${encodeURIComponent(r)}`)
     .join('&');
 
-  const res = await fetch(
+  const res = await fetchWithRetry(
     `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
       spreadsheetId
     )}/values:batchGet?${query}`,
     {
       headers: { Authorization: `Bearer ${accessToken}` },
       cache: 'no-store',
-    }
+    },
+    { maxRetries: 2, timeoutMs: 25_000 }
   );
   const data = await safeReadJson<{ valueRanges?: { values?: string[][] }[] } & GoogleApiErrorShape>(
     res
@@ -1804,14 +2394,15 @@ export async function pullLearnerAnalyticsFromGoogleSheets(
   accessToken: string,
   spreadsheetId: string
 ): Promise<LearnerAnalyticsRow[]> {
-  const res = await fetch(
+  const res = await fetchWithRetry(
     `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
       spreadsheetId
-    )}/values:batchGet?ranges=${encodeURIComponent('Learner_Analytics!A1:U2000')}`,
+    )}/values:batchGet?ranges=${encodeURIComponent('Learner_Analytics!A:U')}`,
     {
       headers: { Authorization: `Bearer ${accessToken}` },
       cache: 'no-store',
-    }
+    },
+    { maxRetries: 2, timeoutMs: 25_000 }
   );
   const data = await safeReadJson<{ valueRanges?: { values?: string[][] }[] } & GoogleApiErrorShape>(
     res

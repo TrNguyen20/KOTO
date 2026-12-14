@@ -25,6 +25,7 @@ import {
   Clock,
   SlidersHorizontal,
   Info,
+  Wrench,
 } from 'lucide-react';
 import { useKoto } from '@/context/KotoContext';
 import { AVAILABLE_LESSONS_COUNT } from '@/lib/minna-index';
@@ -52,24 +53,27 @@ import {
   buildJsonBackupPayload,
   computeLearnerAnalyticsRows,
   createMasterSpreadsheet,
-  CURRICULUM_SHEET_TABS,
   ensureKotoTabs,
   extractSpreadsheetId,
   generateExcelSpreadsheetMl,
   inspectSpreadsheet,
   isGoogleTokenInvalidError,
+  KANJI_JOYO_SHEET_TABS,
   KOTO_SHEET_TABS,
   LEARNER_SHEET_TABS,
   listDriveSpreadsheets,
+  MINNA_SHEET_TABS,
   parseOfflineImportFile,
   pullCurriculumFromGoogleSheets,
   pullLearnerAnalyticsFromGoogleSheets,
   pullUsersFromGoogleSheets,
   pushAllToGoogleSheets,
+  repairStructuredTableTabs,
   SheetCurriculumPullDiff,
   SheetPushCounts,
   SheetPushMode,
   SheetPushProgress,
+  SheetsSyncPushError,
   SheetUserPullDiff,
 } from '@/lib/sheets-sync';
 import { localizeAccountRole, localizeAccountStatus } from '@/lib/koto-i18n';
@@ -88,12 +92,19 @@ type ConfirmModalState =
       missingTabs: string[];
     }
   | {
+      type: 'repair-tables';
+      spreadsheetId: string;
+      spreadsheetTitle: string;
+      tabsToReset: string[];
+    }
+  | {
       type: 'push-sheets';
       mode: SheetPushMode;
       spreadsheetId: string;
       spreadsheetTitle: string;
       counts: SheetPushCounts;
       usersSnapshot: AdminUserRow[];
+      resumeCompletedTabs?: string[];
     }
   | {
       type: 'pull-users';
@@ -120,6 +131,15 @@ type ConfirmModalState =
       actionLabel: string;
     }
   | null;
+
+interface ModalPushErrorState {
+  message: string;
+  isAuthError: boolean;
+  failedTab?: string;
+  chunkIndex?: number;
+  totalChunks?: number;
+  completedTabs?: string[];
+}
 
 function triggerBlobDownload(content: string, filename: string, mimeType: string): void {
   const blob = new Blob(['\uFEFF', content], { type: mimeType });
@@ -182,12 +202,14 @@ export function AdminSheetsView() {
   const [totalUsersCount, setTotalUsersCount] = useState(0);
   const [pendingUsersCount, setPendingUsersCount] = useState(0);
 
-  // Selective Push Mode & Chunk Progress
+  // Selective Push Mode, Chunk Progress & Structured Table Recovery
   const [pushMode, setPushMode] = useState<SheetPushMode>('full');
   const [pushProgress, setPushProgress] = useState<SheetPushProgress | null>(null);
+  const [structuredTableTabs, setStructuredTableTabs] = useState<string[]>([]);
 
-  // Explicit In-App Confirmation Modal
+  // Explicit In-App Confirmation Modal + In-Modal Error State
   const [confirmModal, setConfirmModal] = useState<ConfirmModalState>(null);
+  const [modalError, setModalError] = useState<ModalPushErrorState | null>(null);
 
   const isAdmin = userAccount?.role === 'admin' && userAccount?.status === 'active';
   const token = getAccessToken();
@@ -273,15 +295,20 @@ export function AdminSheetsView() {
 
   const handleGoogleApiFailure = useCallback(
     (err: unknown, fallbackVi: string, fallbackEn: string) => {
-      if (isGoogleTokenInvalidError(err)) {
+      const isAuth = isGoogleTokenInvalidError(err);
+      if (isAuth) {
         invalidateSheetsToken();
         setOauthErrorCode('token-expired');
       } else {
         setOauthErrorCode(null);
       }
-      setErrorBanner(err instanceof Error ? err.message : tr(fallbackVi, fallbackEn));
+      const msg = err instanceof Error ? err.message : tr(fallbackVi, fallbackEn);
+      setErrorBanner(msg);
+      if (confirmModal) {
+        setModalError({ message: msg, isAuthError: isAuth });
+      }
     },
-    [invalidateSheetsToken, tr]
+    [confirmModal, invalidateSheetsToken, tr]
   );
 
   const handleAuthorizeSheets = async () => {
@@ -290,7 +317,9 @@ export function AdminSheetsView() {
     setOauthErrorCode(null);
     try {
       const res = await authorizeSheetsOAuth();
-      if (!res.ok) {
+      if (res.ok) {
+        setModalError(null);
+      } else {
         const code = res.errorCode || 'oauth-error';
         setOauthErrorCode(code);
         const host = typeof window !== 'undefined' ? window.location.hostname : '';
@@ -413,8 +442,12 @@ export function AdminSheetsView() {
     }
     setBusyAction('inspect-sheet');
     setErrorBanner(null);
+    setModalError(null);
     try {
-      const meta = await inspectSpreadsheet(tok, spreadsheetId);
+      const meta = await inspectSpreadsheet(tok, spreadsheetId, {
+        checkStructuredTables: true,
+      });
+      setStructuredTableTabs(meta.structuredTableTabs);
       if (meta.missingTabs.length > 0) {
         setConfirmModal({
           type: 'ensure-tabs',
@@ -441,7 +474,12 @@ export function AdminSheetsView() {
         setSheetUrlInput(meta.spreadsheetUrl);
         setShowDrivePicker(false);
         showToast(
-          tr(`Đã kết nối Google Sheet: ${meta.title}`, `Connected Google Sheet: ${meta.title}`)
+          meta.structuredTableTabs.length > 0
+            ? tr(
+                `Đã kết nối "${meta.title}". Phát hiện ${meta.structuredTableTabs.length} tab bị kẹt cấu trúc Table (${meta.structuredTableTabs.join(', ')}).`,
+                `Connected "${meta.title}". Detected ${meta.structuredTableTabs.length} tabs with Google Table wrappers.`
+              )
+            : tr(`Đã kết nối Google Sheet: ${meta.title}`, `Connected Google Sheet: ${meta.title}`)
         );
       }
     } catch (err) {
@@ -455,15 +493,63 @@ export function AdminSheetsView() {
     }
   };
 
+  const handleScanStructuredTables = async () => {
+    const tok = requireToken();
+    if (!tok || !sheetConfig?.spreadsheetId) return;
+    setBusyAction('scan-tables');
+    setErrorBanner(null);
+    setModalError(null);
+    try {
+      const meta = await inspectSpreadsheet(tok, sheetConfig.spreadsheetId, {
+        checkStructuredTables: true,
+      });
+      setStructuredTableTabs(meta.structuredTableTabs);
+      if (meta.missingTabs.length > 0) {
+        setConfirmModal({
+          type: 'ensure-tabs',
+          spreadsheetId: meta.spreadsheetId,
+          spreadsheetUrl: meta.spreadsheetUrl,
+          spreadsheetTitle: meta.title,
+          missingTabs: meta.missingTabs,
+        });
+        return;
+      }
+      if (meta.structuredTableTabs.length > 0) {
+        setConfirmModal({
+          type: 'repair-tables',
+          spreadsheetId: meta.spreadsheetId,
+          spreadsheetTitle: meta.title,
+          tabsToReset: meta.structuredTableTabs,
+        });
+      } else {
+        showToast(
+          tr(
+            'Tất cả 18 tab đều sạch (không có Table Bảng_5/Bảng_6 bị kẹt). Bạn có thể đẩy dữ liệu ngay.',
+            'All 18 tabs are clean (no stuck Google Sheets Table wrappers detected).'
+          )
+        );
+      }
+    } catch (err) {
+      handleGoogleApiFailure(
+        err,
+        'Không thể quét cấu trúc bảng trên Google Sheets.',
+        'Failed to scan Google Sheet tab structures.'
+      );
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
   const handlePreparePush = async (targetMode: SheetPushMode = pushMode) => {
     const tok = requireToken();
     if (!tok || !sheetConfig?.spreadsheetId) return;
     setBusyAction('prepare-push');
     setPushProgress(null);
     setErrorBanner(null);
+    setModalError(null);
     try {
-      const fullUsers =
-        targetMode === 'curriculum' ? [] : await fetchAllUsersForAdmin();
+      const includeLearner = targetMode === 'full' || targetMode === 'learner';
+      const fullUsers = includeLearner ? await fetchAllUsersForAdmin() : [];
       const preview = await buildFullSheetPayload(fullUsers, userEmail, targetMode);
       setConfirmModal({
         type: 'push-sheets',
@@ -472,6 +558,7 @@ export function AdminSheetsView() {
         spreadsheetTitle: sheetConfig.spreadsheetTitle,
         counts: preview.counts,
         usersSnapshot: fullUsers,
+        resumeCompletedTabs: [],
       });
     } catch (err) {
       setErrorBanner(
@@ -886,154 +973,241 @@ export function AdminSheetsView() {
         return;
       }
 
-      const tok = requireToken();
-      if (!tok) {
-        setConfirmModal(null);
+      const activeTok = getAccessToken();
+      if (!activeTok) {
+        if (hasOAuthToken) invalidateSheetsToken();
+        setOauthErrorCode('missing-token');
+        const msg = tr(
+          'Token Google Sheets đã hết hạn hoặc chưa cấp lại. Hãy bấm nút "Cấp lại OAuth ngay" bên dưới để tiếp tục từ chỗ đang dừng.',
+          'Google Sheets OAuth token is missing or expired. Click "Re-authorize Google Sheets" below to continue without losing progress.'
+        );
+        if (confirmModal.type === 'push-sheets') {
+          setModalError({
+            message: msg,
+            isAuthError: true,
+            completedTabs: confirmModal.resumeCompletedTabs ?? [],
+          });
+        } else {
+          setErrorBanner(msg);
+          setConfirmModal(null);
+        }
+        return;
+      }
+      const tok = activeTok;
+
+      if (confirmModal.type === 'create-sheet') {
+        setBusyAction('create-sheet');
+        setErrorBanner(null);
+        setModalError(null);
+        try {
+          const created = await createMasterSpreadsheet(tok, confirmModal.title);
+          const nextConfig: Omit<WorkspaceSheetConfigRecord, 'updatedAt'> = {
+            spreadsheetId: created.spreadsheetId,
+            spreadsheetUrl: created.spreadsheetUrl,
+            spreadsheetTitle: created.title,
+            lastPushAt: '',
+            lastPullAt: '',
+            lastSyncSummary: tr(
+              `Đã tạo Google Sheet chủ với ${KOTO_SHEET_TABS.length} tab KOTO`,
+              `Created master Google Sheet with ${KOTO_SHEET_TABS.length} KOTO tabs`
+            ),
+            updatedByUid: firebaseUser.uid,
+          };
+          await saveAdminSheetConfig(nextConfig);
+          setSheetConfig(nextConfig);
+          setSheetUrlInput(created.spreadsheetUrl);
+          setStructuredTableTabs([]);
+          setConfirmModal(null);
+          showToast(
+            tr(
+              `Đã tạo Google Sheet chủ (${KOTO_SHEET_TABS.length} tab)!`,
+              `Created master Google Sheet (${KOTO_SHEET_TABS.length} tabs)!`
+            )
+          );
+        } catch (err) {
+          handleGoogleApiFailure(
+            err,
+            'Không thể tạo Google Sheet.',
+            'Failed to create Google Sheet.'
+          );
+        } finally {
+          setBusyAction(null);
+        }
         return;
       }
 
-    if (confirmModal.type === 'create-sheet') {
-      setBusyAction('create-sheet');
-      setErrorBanner(null);
-      try {
-        const created = await createMasterSpreadsheet(tok, confirmModal.title);
-        const nextConfig: Omit<WorkspaceSheetConfigRecord, 'updatedAt'> = {
-          spreadsheetId: created.spreadsheetId,
-          spreadsheetUrl: created.spreadsheetUrl,
-          spreadsheetTitle: created.title,
-          lastPushAt: '',
-          lastPullAt: '',
-          lastSyncSummary: tr(
-            `Đã tạo Google Sheet chủ với ${KOTO_SHEET_TABS.length} tab KOTO`,
-            `Created master Google Sheet with ${KOTO_SHEET_TABS.length} KOTO tabs`
-          ),
-          updatedByUid: firebaseUser.uid,
-        };
-        await saveAdminSheetConfig(nextConfig);
-        setSheetConfig(nextConfig);
-        setSheetUrlInput(created.spreadsheetUrl);
-        setConfirmModal(null);
-        showToast(
-          tr(
-            `Đã tạo Google Sheet chủ (${KOTO_SHEET_TABS.length} tab)!`,
-            `Created master Google Sheet (${KOTO_SHEET_TABS.length} tabs)!`
-          )
-        );
-      } catch (err) {
-        handleGoogleApiFailure(
-          err,
-          'Không thể tạo Google Sheet.',
-          'Failed to create Google Sheet.'
-        );
-      } finally {
-        setBusyAction(null);
+      if (confirmModal.type === 'ensure-tabs') {
+        setBusyAction('ensure-tabs');
+        setErrorBanner(null);
+        setModalError(null);
+        try {
+          await ensureKotoTabs(tok, confirmModal.spreadsheetId, confirmModal.missingTabs);
+          const nextConfig: Omit<WorkspaceSheetConfigRecord, 'updatedAt'> = {
+            spreadsheetId: confirmModal.spreadsheetId,
+            spreadsheetUrl: confirmModal.spreadsheetUrl,
+            spreadsheetTitle: confirmModal.spreadsheetTitle,
+            lastPushAt: sheetConfig?.lastPushAt || '',
+            lastPullAt: sheetConfig?.lastPullAt || '',
+            lastSyncSummary: tr(
+              `Đã kết nối & bổ sung ${confirmModal.missingTabs.length} tab còn thiếu`,
+              `Connected & added ${confirmModal.missingTabs.length} missing tabs`
+            ),
+            updatedByUid: firebaseUser.uid,
+          };
+          await saveAdminSheetConfig(nextConfig);
+          setSheetConfig(nextConfig);
+          setSheetUrlInput(confirmModal.spreadsheetUrl);
+          setShowDrivePicker(false);
+          setConfirmModal(null);
+          showToast(
+            tr(
+              `Đã kết nối "${confirmModal.spreadsheetTitle}" đủ ${KOTO_SHEET_TABS.length} tab.`,
+              `Connected "${confirmModal.spreadsheetTitle}" with all ${KOTO_SHEET_TABS.length} tabs.`
+            )
+          );
+        } catch (err) {
+          handleGoogleApiFailure(
+            err,
+            'Không thể thêm các tab còn thiếu.',
+            'Failed to add missing tabs.'
+          );
+        } finally {
+          setBusyAction(null);
+        }
+        return;
       }
-      return;
-    }
 
-    if (confirmModal.type === 'ensure-tabs') {
-      setBusyAction('ensure-tabs');
-      setErrorBanner(null);
-      try {
-        await ensureKotoTabs(tok, confirmModal.spreadsheetId, confirmModal.missingTabs);
-        const nextConfig: Omit<WorkspaceSheetConfigRecord, 'updatedAt'> = {
-          spreadsheetId: confirmModal.spreadsheetId,
-          spreadsheetUrl: confirmModal.spreadsheetUrl,
-          spreadsheetTitle: confirmModal.spreadsheetTitle,
-          lastPushAt: sheetConfig?.lastPushAt || '',
-          lastPullAt: sheetConfig?.lastPullAt || '',
-          lastSyncSummary: tr(
-            `Đã kết nối & bổ sung ${confirmModal.missingTabs.length} tab còn thiếu`,
-            `Connected & added ${confirmModal.missingTabs.length} missing tabs`
-          ),
-          updatedByUid: firebaseUser.uid,
-        };
-        await saveAdminSheetConfig(nextConfig);
-        setSheetConfig(nextConfig);
-        setSheetUrlInput(confirmModal.spreadsheetUrl);
-        setShowDrivePicker(false);
-        setConfirmModal(null);
-        showToast(
-          tr(
-            `Đã kết nối "${confirmModal.spreadsheetTitle}" đủ ${KOTO_SHEET_TABS.length} tab.`,
-            `Connected "${confirmModal.spreadsheetTitle}" with all ${KOTO_SHEET_TABS.length} tabs.`
-          )
-        );
-      } catch (err) {
-        handleGoogleApiFailure(
-          err,
-          'Không thể thêm các tab còn thiếu.',
-          'Failed to add missing tabs.'
-        );
-      } finally {
-        setBusyAction(null);
-      }
-      return;
-    }
-
-    if (confirmModal.type === 'push-sheets') {
-      setBusyAction('push-sheets');
-      setPushProgress(null);
-      setErrorBanner(null);
-      try {
-        const result = await pushAllToGoogleSheets(
-          tok,
-          confirmModal.spreadsheetId,
-          confirmModal.usersSnapshot,
-          userEmail,
-          {
-            mode: confirmModal.mode,
-            onProgress: (p) => setPushProgress(p),
+      if (confirmModal.type === 'repair-tables') {
+        setBusyAction('repair-tables');
+        setErrorBanner(null);
+        setModalError(null);
+        try {
+          const { resetTabs } = await repairStructuredTableTabs(
+            tok,
+            confirmModal.spreadsheetId,
+            confirmModal.tabsToReset
+          );
+          setStructuredTableTabs([]);
+          setConfirmModal(null);
+          showToast(
+            tr(
+              `Đã dọn sạch & tạo lại ${resetTabs.length} tab (${resetTabs.join(', ')}). Bây giờ bạn có thể đẩy dữ liệu Minna hoặc Đẩy đủ 18 bảng ngay!`,
+              `Rebuilt ${resetTabs.length} clean tabs (${resetTabs.join(', ')}). You can now push Minna or Full 18 tabs safely.`
+            )
+          );
+        } catch (err) {
+          const msg =
+            err instanceof Error
+              ? err.message
+              : tr('Không thể làm sạch các tab bị kẹt Table.', 'Failed to rebuild structured table tabs.');
+          const isAuth = isGoogleTokenInvalidError(err);
+          if (isAuth) {
+            invalidateSheetsToken();
+            setOauthErrorCode('token-expired');
           }
-        );
-        const nowIso = new Date().toISOString();
-        const modeLabelVi =
-          confirmModal.mode === 'full'
-            ? '18 tab đầy đủ'
-            : confirmModal.mode === 'learner'
-              ? '7 tab Học viên'
-              : '12 tab Giáo trình & Kanji';
-        const modeLabelEn =
-          confirmModal.mode === 'full'
-            ? '18 full tabs'
-            : confirmModal.mode === 'learner'
-              ? '7 Learner tabs'
-              : '12 Curriculum & Kanji tabs';
-        const summary = tr(
-          `Đã đẩy ${modeLabelVi} (${result.counts.totalRows} dòng / ${result.chunksExecuted} lô · ${result.counts.users} học viên, ${result.counts.kanjiMaster} Kanji Jōyō, ${result.counts.joyoCompounds} từ ghép)`,
-          `Pushed ${modeLabelEn} (${result.counts.totalRows} rows / ${result.chunksExecuted} batches · ${result.counts.users} users, ${result.counts.kanjiMaster} Jōyō Kanji, ${result.counts.joyoCompounds} compounds)`
-        ).slice(0, 280);
-        const nextConfig: Omit<WorkspaceSheetConfigRecord, 'updatedAt'> = {
-          spreadsheetId: result.meta.spreadsheetId,
-          spreadsheetUrl: result.meta.spreadsheetUrl,
-          spreadsheetTitle: result.meta.title,
-          lastPushAt: nowIso,
-          lastPullAt: sheetConfig?.lastPullAt || '',
-          lastSyncSummary: summary,
-          updatedByUid: firebaseUser.uid,
-        };
-        await saveAdminSheetConfig(nextConfig);
-        setSheetConfig(nextConfig);
-        setConfirmModal(null);
-        showToast(
-          tr(
-            `Đã đồng bộ ${modeLabelVi} (${result.counts.totalRows} dòng / ${result.chunksExecuted} lô) lên Google Sheets!`,
-            `Synced ${modeLabelEn} (${result.counts.totalRows} rows / ${result.chunksExecuted} batches) to Google Sheets!`
-          )
-        );
-      } catch (err) {
-        handleGoogleApiFailure(
-          err,
-          'Không thể đẩy cơ sở dữ liệu lên Sheets.',
-          'Failed to push database to Sheets.'
-        );
-      } finally {
-        setBusyAction(null);
-        setPushProgress(null);
+          setModalError({ message: msg, isAuthError: isAuth });
+          setErrorBanner(msg);
+        } finally {
+          setBusyAction(null);
+        }
+        return;
       }
-      return;
-    }
-  };
+
+      if (confirmModal.type === 'push-sheets') {
+        setBusyAction('push-sheets');
+        setPushProgress(null);
+        setErrorBanner(null);
+        setModalError(null);
+        try {
+          const result = await pushAllToGoogleSheets(
+            tok,
+            confirmModal.spreadsheetId,
+            confirmModal.usersSnapshot,
+            userEmail,
+            {
+              mode: confirmModal.mode,
+              resumeCompletedTabs: confirmModal.resumeCompletedTabs,
+              onProgress: (p) => setPushProgress(p),
+            }
+          );
+          const nowIso = new Date().toISOString();
+          const modeLabelVi =
+            confirmModal.mode === 'full'
+              ? '18 tab đầy đủ'
+              : confirmModal.mode === 'learner'
+                ? '7 tab Học viên'
+                : confirmModal.mode === 'minna'
+                  ? '9 tab Minna 102 bài'
+                  : '4 tab Kanji Jōyō & 214 Bộ thủ';
+          const modeLabelEn =
+            confirmModal.mode === 'full'
+              ? '18 full tabs'
+              : confirmModal.mode === 'learner'
+                ? '7 Learner tabs'
+                : confirmModal.mode === 'minna'
+                  ? '9 Minna 102-lesson tabs'
+                  : '4 Jōyō Kanji & Radicals tabs';
+          const summary = tr(
+            `Đã đẩy ${modeLabelVi} (${result.counts.totalRows} dòng / ${result.chunksExecuted} lô · Minna:${result.counts.vocab} từ, Nghe:${result.counts.listening}, Đọc:${result.counts.reading}, Jōyō:${result.counts.kanjiMaster}, Từ ghép:${result.counts.joyoCompounds})`,
+            `Pushed ${modeLabelEn} (${result.counts.totalRows} rows / ${result.chunksExecuted} batches · Vocab:${result.counts.vocab}, Listening:${result.counts.listening}, Reading:${result.counts.reading}, Jōyō:${result.counts.kanjiMaster}, Compounds:${result.counts.joyoCompounds})`
+          ).slice(0, 280);
+          const nextConfig: Omit<WorkspaceSheetConfigRecord, 'updatedAt'> = {
+            spreadsheetId: result.meta.spreadsheetId,
+            spreadsheetUrl: result.meta.spreadsheetUrl,
+            spreadsheetTitle: result.meta.title,
+            lastPushAt: nowIso,
+            lastPullAt: sheetConfig?.lastPullAt || '',
+            lastSyncSummary: summary,
+            updatedByUid: firebaseUser.uid,
+          };
+          await saveAdminSheetConfig(nextConfig);
+          setSheetConfig(nextConfig);
+          setStructuredTableTabs((prev) =>
+            prev.filter((t) => !result.completedTabs.includes(t))
+          );
+          setModalError(null);
+          setConfirmModal(null);
+          showToast(
+            tr(
+              `Đã đồng bộ ${modeLabelVi} (${result.counts.totalRows} dòng / ${result.chunksExecuted} lô) lên Google Sheets!`,
+              `Synced ${modeLabelEn} (${result.counts.totalRows} rows / ${result.chunksExecuted} batches) to Google Sheets!`
+            )
+          );
+        } catch (err) {
+          const pushErr = err instanceof SheetsSyncPushError ? err : null;
+          const isAuth = isGoogleTokenInvalidError(err);
+          if (isAuth) {
+            invalidateSheetsToken();
+            setOauthErrorCode('token-expired');
+          } else {
+            setOauthErrorCode(null);
+          }
+          const msg =
+            err instanceof Error
+              ? err.message
+              : tr('Không thể đẩy cơ sở dữ liệu lên Sheets.', 'Failed to push database to Sheets.');
+          const completedTabs = pushErr?.completedTabs ?? confirmModal.resumeCompletedTabs ?? [];
+          setConfirmModal((prev) =>
+            prev && prev.type === 'push-sheets'
+              ? { ...prev, resumeCompletedTabs: completedTabs }
+              : prev
+          );
+          setModalError({
+            message: msg,
+            isAuthError: isAuth,
+            failedTab: pushErr?.failedTab,
+            chunkIndex: pushErr?.chunkIndex,
+            totalChunks: pushErr?.totalChunks,
+            completedTabs,
+          });
+          setErrorBanner(msg);
+        } finally {
+          setBusyAction(null);
+          setPushProgress(null);
+        }
+        return;
+      }
+    };
 
   const handleQuickApprove = async (row: AdminUserRow) => {
     setBusyAction(`approve-${row.account.uid}`);
@@ -1472,8 +1646,23 @@ export function AdminSheetsView() {
                       ? tr(`Đẩy ${KOTO_SHEET_TABS.length} Bảng → Sheets`, `Push All ${KOTO_SHEET_TABS.length} Tabs → Sheets`)
                       : pushMode === 'learner'
                         ? tr(`Đẩy ${LEARNER_SHEET_TABS.length + 1} Bảng Học viên → Sheets`, `Push ${LEARNER_SHEET_TABS.length + 1} Learner Tabs → Sheets`)
-                        : tr(`Đẩy ${CURRICULUM_SHEET_TABS.length + 1} Bảng Giáo trình & Kanji → Sheets`, `Push ${CURRICULUM_SHEET_TABS.length + 1} Curriculum Tabs → Sheets`)}
+                        : pushMode === 'minna'
+                          ? tr(`Đẩy ${MINNA_SHEET_TABS.length + 1} Bảng Minna 102 bài → Sheets`, `Push ${MINNA_SHEET_TABS.length + 1} Minna Tabs → Sheets`)
+                          : tr(`Đẩy ${KANJI_JOYO_SHEET_TABS.length + 1} Bảng Kanji Jōyō → Sheets`, `Push ${KANJI_JOYO_SHEET_TABS.length + 1} Jōyō Kanji Tabs → Sheets`)}
                   </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleScanStructuredTables()}
+                  disabled={!hasToken || busyAction !== null}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-md bg-surface-container-lowest border border-on-surface/20 text-xs font-semibold text-on-surface hover:border-primary/50 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                >
+                  {busyAction === 'scan-tables' ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Wrench className="w-3.5 h-3.5 text-primary" />
+                  )}
+                  <span>{tr('Quét & Dọn tab lỗi Table', 'Scan & Repair Table Tabs')}</span>
                 </button>
                 <button
                   type="button"
@@ -1504,7 +1693,42 @@ export function AdminSheetsView() {
               </div>
             </div>
 
-            {/* Selective Push Mode Control */}
+            {structuredTableTabs.length > 0 && (
+              <div className="p-3 rounded-md bg-error-container/45 border border-error/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-on-error-container">
+                <div className="flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-error" />
+                  <div className="space-y-0.5">
+                    <div className="font-semibold">
+                      {tr(
+                        `Phát hiện ${structuredTableTabs.length} tab đang vướng cấu trúc Table Google Sheets (Bảng_5 / Bảng_6 · Cột 1, Cột 2...):`,
+                        `Detected ${structuredTableTabs.length} tabs with leftover Google Sheets Table formatting:`
+                      )}
+                    </div>
+                    <div className="font-mono text-[11px] opacity-90">
+                      {structuredTableTabs.join(', ')}
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={!hasToken || busyAction !== null}
+                  onClick={() =>
+                    setConfirmModal({
+                      type: 'repair-tables',
+                      spreadsheetId: sheetConfig.spreadsheetId,
+                      spreadsheetTitle: sheetConfig.spreadsheetTitle,
+                      tabsToReset: structuredTableTabs,
+                    })
+                  }
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xs bg-error text-on-error text-xs font-semibold shrink-0 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                >
+                  <Wrench className="w-3.5 h-3.5" />
+                  <span>{tr('Làm sạch & Khôi phục ngay', 'Rebuild Clean Tabs')}</span>
+                </button>
+              </div>
+            )}
+
+            {/* Selective Push Mode Control (4 Modes) */}
             <div className="pt-3 border-t border-on-surface/10 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
               <div
                 role="radiogroup"
@@ -1521,12 +1745,17 @@ export function AdminSheetsView() {
                     {
                       id: 'learner' as const,
                       labelVi: `Chỉ Học viên (${LEARNER_SHEET_TABS.length + 1} Bảng)`,
-                      labelEn: `Learners Only (${LEARNER_SHEET_TABS.length + 1} Tabs)`,
+                      labelEn: `Learners (${LEARNER_SHEET_TABS.length + 1} Tabs)`,
                     },
                     {
-                      id: 'curriculum' as const,
-                      labelVi: `Chỉ Giáo trình & 2.136 Kanji (${CURRICULUM_SHEET_TABS.length + 1} Bảng)`,
-                      labelEn: `Curriculum & 2,136 Kanji (${CURRICULUM_SHEET_TABS.length + 1} Tabs)`,
+                      id: 'minna' as const,
+                      labelVi: `Chỉ Minna 102 bài (${MINNA_SHEET_TABS.length + 1} Bảng)`,
+                      labelEn: `Minna 102 (${MINNA_SHEET_TABS.length + 1} Tabs)`,
+                    },
+                    {
+                      id: 'kanji_joyo' as const,
+                      labelVi: `Chỉ Kanji Jōyō & 214 Bộ (${KANJI_JOYO_SHEET_TABS.length + 1} Bảng)`,
+                      labelEn: `Jōyō & Radicals (${KANJI_JOYO_SHEET_TABS.length + 1} Tabs)`,
                     },
                   ] as const
                 ).map((opt) => (
@@ -1551,18 +1780,23 @@ export function AdminSheetsView() {
               <div className="text-[11px] text-outline leading-relaxed tabular-nums">
                 {pushMode === 'full' &&
                   tr(
-                    'Đồng bộ toàn bộ 6 bảng học viên + 11 bảng giáo trình, 2.136 Kanji Jōyō & 214 bộ thủ (chia lô tự động).',
-                    'Syncs all 6 learner tabs + 11 curriculum, 2,136 Jōyō Kanji & 214 radical tabs using automatic chunked batches.'
+                    'Ghi an toàn từng bảng: Học viên (6) → Minna 102 bài (8, gồm Nghe/Đọc/Thử thách/Luyện tập) → Jōyō & 214 bộ (3) → Sync_Logs.',
+                    'Atomic per-tab push: Learners (6) → Minna 102 lessons (8, incl. Listening/Reading/Challenges/Drills) → Jōyō & 214 Radicals (3) → Sync_Logs.'
                   )}
                 {pushMode === 'learner' &&
                   tr(
                     'Chế độ nhanh hằng ngày: chỉ cập nhật Users, Progress, Analytics, Lesson_Progress_Detail, SRS_Snapshot, Exam_And_Activity_Logs + Sync_Logs.',
-                    'Fast daily sync: updates Users, Progress, Analytics, Lesson_Progress_Detail, SRS_Snapshot, Exam_And_Activity_Logs + Sync_Logs without overwriting static Kanji/curriculum.'
+                    'Fast daily sync: updates Users, Progress, Analytics, Lesson_Progress_Detail, SRS_Snapshot, Exam_And_Activity_Logs + Sync_Logs.'
                   )}
-                {pushMode === 'curriculum' &&
+                {pushMode === 'minna' &&
                   tr(
-                    'Chỉ cập nhật 102 bài Minna, Kanji_Master_Joyo (2.141 chữ), Radicals_214, Joyo_Compounds_Bank + Sync_Logs; giữ nguyên bảng học viên.',
-                    'Updates 102 Minna lessons, Kanji_Master_Joyo (2,141 entries), Radicals_214, Joyo_Compounds_Bank + Sync_Logs while keeping learner tabs untouched.'
+                    'Khôi phục nhanh 8 bảng Minna 102 bài (Curriculum, Vocab, Grammar, Kanji, Listening, Reading, Challenges, Drills) + Sync_Logs chỉ trong vài giây.',
+                    'Fast restore for all 8 Minna 102-lesson tabs (Curriculum, Vocab, Grammar, Kanji, Listening, Reading, Challenges, Drills) + Sync_Logs.'
+                  )}
+                {pushMode === 'kanji_joyo' &&
+                  tr(
+                    'Chỉ đồng bộ kho lớn Kanji_Master_Joyo (2.141 chữ), Radicals_214 (214 bộ) & Joyo_Compounds_Bank (~9.764 từ ghép) + Sync_Logs.',
+                    'Syncs only Kanji_Master_Joyo (2,141 kanji), Radicals_214 (214 radicals) & Joyo_Compounds_Bank (~9,764 compounds) + Sync_Logs.'
                   )}
               </div>
             </div>
@@ -1992,20 +2226,28 @@ export function AdminSheetsView() {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div
             className="fixed inset-0 bg-on-surface/45 backdrop-blur-xs"
-            onClick={() => busyAction === null && setConfirmModal(null)}
+            onClick={() => {
+              if (busyAction === null) {
+                setConfirmModal(null);
+                setModalError(null);
+              }
+            }}
           />
-          <div className="relative z-10 w-full max-w-lg bg-surface-container-lowest rounded-lg border border-on-surface/20 p-6 space-y-4 shadow-lg">
+          <div className="relative z-10 w-full max-w-lg max-h-[90vh] overflow-y-auto bg-surface-container-lowest rounded-lg border border-on-surface/20 p-6 space-y-4 shadow-lg">
             <div className="flex items-center gap-2 text-primary font-serif text-lg font-bold">
               <AlertTriangle className="w-5 h-5 shrink-0" />
               <span>
                 {confirmModal.type === 'create-sheet' && tr('Tạo Google Sheet chủ', 'Create Master Google Sheet')}
                 {confirmModal.type === 'ensure-tabs' && tr('Thêm các tab KOTO còn thiếu', 'Add Missing KOTO Tabs to Sheet')}
+                {confirmModal.type === 'repair-tables' && tr('Làm sạch & Khôi phục tab bị kẹt Table', 'Rebuild Tabs & Remove Table Wrappers')}
                 {confirmModal.type === 'push-sheets' &&
                   (confirmModal.mode === 'full'
                     ? tr(`Xác nhận đẩy ${KOTO_SHEET_TABS.length} bảng CSDL lên Sheets`, `Confirm Pushing ${KOTO_SHEET_TABS.length} Tabs to Google Sheets`)
                     : confirmModal.mode === 'learner'
                       ? tr(`Xác nhận đẩy ${LEARNER_SHEET_TABS.length + 1} bảng Học viên lên Sheets`, `Confirm Pushing ${LEARNER_SHEET_TABS.length + 1} Learner Tabs`)
-                      : tr(`Xác nhận đẩy ${CURRICULUM_SHEET_TABS.length + 1} bảng Giáo trình & Kanji`, `Confirm Pushing ${CURRICULUM_SHEET_TABS.length + 1} Curriculum & Kanji Tabs`))}
+                      : confirmModal.mode === 'minna'
+                        ? tr(`Xác nhận đẩy ${MINNA_SHEET_TABS.length + 1} bảng Minna 102 bài`, `Confirm Pushing ${MINNA_SHEET_TABS.length + 1} Minna Tabs`)
+                        : tr(`Xác nhận đẩy ${KANJI_JOYO_SHEET_TABS.length + 1} bảng Kanji Jōyō & 214 Bộ`, `Confirm Pushing ${KANJI_JOYO_SHEET_TABS.length + 1} Jōyō Kanji Tabs`))}
                 {confirmModal.type === 'pull-users' && tr('Xác nhận kéo thay đổi học viên từ Sheets', 'Confirm Pulling User Changes from Sheets')}
                 {confirmModal.type === 'pull-curriculum' && tr('Xác nhận kéo Từ vựng & Bài tập từ Sheets', 'Confirm Pulling Custom Vocab & Drills')}
                 {confirmModal.type === 'offline-import' && tr('Xác nhận nhập dữ liệu ngoại tuyến vào Firestore', 'Confirm Offline File Import into Firestore')}
@@ -2029,16 +2271,39 @@ export function AdminSheetsView() {
                   {tr('Thêm các tab này ngay?', 'Add these tabs now?')}
                 </p>
               )}
+              {confirmModal.type === 'repair-tables' && (
+                <div className="space-y-2">
+                  <p>
+                    {tr(
+                      'Thao tác này sẽ xóa và tạo lại sạch sẽ (cùng vị trí & cố định dòng tiêu đề) các tab đang vướng định dạng Google Sheets Table (Bảng_5, Bảng_6 / Cột 1, Cột 2...) trong',
+                      'This will cleanly delete and recreate (preserving tab order and frozen row 1) tabs affected by Google Sheets Table wrappers in'
+                    )}{' '}
+                    <strong className="text-on-surface">{confirmModal.spreadsheetTitle}</strong>:
+                  </p>
+                  <div className="p-2.5 rounded-md bg-surface-container-low border border-on-surface/10 font-mono text-[11px] text-on-surface">
+                    {confirmModal.tabsToReset.join(' · ')}
+                  </div>
+                  <p className="text-[11px] text-outline">
+                    {tr(
+                      'Lưu ý: Sau khi làm sạch, hãy chạy chế độ "Chỉ Minna 102 bài" hoặc "Đẩy đủ 18 Bảng" để nạp lại toàn bộ dữ liệu gốc từ KOTO.',
+                      'Note: After rebuilding clean tabs, push "Minna 102" or "Full 18 Tabs" to repopulate all rows from KOTO.'
+                    )}
+                  </p>
+                </div>
+              )}
               {confirmModal.type === 'push-sheets' && (
                 <>
                   <p>
-                    {tr('Thao tác này sẽ xóa sạch toàn bộ cột (A:Z) của các tab mục tiêu trong', 'This will clear (A:Z) and overwrite the target tabs in')}{' '}
-                    <strong className="text-on-surface">{confirmModal.spreadsheetTitle}</strong>,{' '}
-                    {tr('đẩy dữ liệu theo lô (chunked RAW) và ghi lịch sử vào', 'push data in chunked RAW batches, and append an entry to')}{' '}
+                    {tr(
+                      'Hệ thống sẽ ghi nguyên tử theo từng tab (bắt đầu từ A1, chỉ dọn dòng thừa ở cuối sau khi tab đó ghi xong — các tab khác không bị xóa trắng nếu gián đoạn) trong',
+                      'This will overwrite atomically per tab from A1 (trimming trailing excess rows only after each tab completes, preserving untouched tabs on interruption) in'
+                    )}{' '}
+                    <strong className="text-on-surface">{confirmModal.spreadsheetTitle}</strong>{' '}
+                    {tr('và ghi lịch sử vào', 'and append an audit row to')}{' '}
                     <strong className="font-mono">Sync_Logs</strong>:
                   </p>
                   <div className="p-3 rounded-md bg-surface-container-low border border-on-surface/10 font-mono text-[11px] grid grid-cols-2 gap-1.5 tabular-nums">
-                    {confirmModal.mode !== 'curriculum' && (
+                    {(confirmModal.mode === 'full' || confirmModal.mode === 'learner') && (
                       <>
                         <span>Users: {confirmModal.counts.users} {tr('dòng', 'rows')}</span>
                         <span>Learner_Analytics: {confirmModal.counts.analytics} {tr('dòng', 'rows')}</span>
@@ -2047,19 +2312,23 @@ export function AdminSheetsView() {
                         <span>Exam_And_Activity_Logs: {confirmModal.counts.activityLogs} {tr('nhật ký', 'logs')}</span>
                       </>
                     )}
-                    {confirmModal.mode !== 'learner' && (
+                    {(confirmModal.mode === 'full' || confirmModal.mode === 'minna') && (
                       <>
                         <span>Curriculum_Index: {confirmModal.counts.curriculum} {tr('bài', 'lessons')}</span>
                         <span>Vocab_Bank: {confirmModal.counts.vocab} {tr('từ', 'words')}</span>
                         <span>Grammar_Bank: {confirmModal.counts.grammar} {tr('mẫu', 'patterns')}</span>
                         <span>Kanji_Bank (Minna): {confirmModal.counts.kanji} kanji</span>
-                        <span>Kanji_Master_Joyo: {confirmModal.counts.kanjiMaster} kanji</span>
-                        <span>Radicals_214: {confirmModal.counts.radicals214} {tr('bộ', 'radicals')}</span>
-                        <span>Joyo_Compounds_Bank: {confirmModal.counts.joyoCompounds} {tr('từ ghép', 'compounds')}</span>
                         <span>Listening_Bank: {confirmModal.counts.listening} {tr('đoạn', 'clips')}</span>
                         <span>Reading_Bank: {confirmModal.counts.reading} {tr('bài', 'passages')}</span>
                         <span>Challenges_Bank: {confirmModal.counts.challenges} {tr('câu', 'prompts')}</span>
                         <span>Drills_Bank: {confirmModal.counts.drills} {tr('câu', 'drills')}</span>
+                      </>
+                    )}
+                    {(confirmModal.mode === 'full' || confirmModal.mode === 'kanji_joyo') && (
+                      <>
+                        <span>Kanji_Master_Joyo: {confirmModal.counts.kanjiMaster} kanji</span>
+                        <span>Radicals_214: {confirmModal.counts.radicals214} {tr('bộ', 'radicals')}</span>
+                        <span>Joyo_Compounds_Bank: {confirmModal.counts.joyoCompounds} {tr('từ ghép', 'compounds')}</span>
                       </>
                     )}
                     <div className="col-span-2 pt-1.5 mt-1 border-t border-on-surface/10 flex flex-wrap justify-between gap-2 text-on-surface font-semibold">
@@ -2067,27 +2336,38 @@ export function AdminSheetsView() {
                         {tr('Tổng dòng dữ liệu', 'Total Data Rows')}: {confirmModal.counts.totalRows.toLocaleString()}
                       </span>
                       <span>
-                        {tr('Số lô API (≤2.200 dòng/lô)', 'API Batches (≤2,200 rows/batch)')}: {confirmModal.counts.estimatedChunks}
+                        {tr('Số lô thích ứng (~15k ô / ≤1.2MB)', 'Adaptive Batches (~15k cells / ≤1.2MB)')}: {confirmModal.counts.estimatedChunks}
                       </span>
                     </div>
                   </div>
 
+                  {confirmModal.resumeCompletedTabs && confirmModal.resumeCompletedTabs.length > 0 && !modalError && (
+                    <div className="p-2.5 rounded-md bg-tertiary-fixed/40 border border-tertiary/30 text-[11px] font-mono text-tertiary tabular-nums">
+                      {tr(
+                        `Sẵn sàng tiếp tục: đã hoàn tất ${confirmModal.resumeCompletedTabs.length} tab (${confirmModal.resumeCompletedTabs.join(', ')}) và sẽ ghi các tab còn lại.`,
+                        `Ready to resume: ${confirmModal.resumeCompletedTabs.length} tabs already saved (${confirmModal.resumeCompletedTabs.join(', ')}).`
+                      )}
+                    </div>
+                  )}
+
                   {busyAction === 'push-sheets' && pushProgress && (
                     <div className="p-3 rounded-md bg-surface-container border border-primary/25 space-y-2 tabular-nums">
                       <div className="flex items-center justify-between text-[11px] font-mono">
-                        <span className="font-semibold text-primary">
+                        <span className="font-semibold text-primary truncate pr-2">
                           {pushProgress.phase === 'inspecting' && tr('Đang kiểm tra bảng tính...', 'Inspecting spreadsheet...')}
                           {pushProgress.phase === 'preparing' && tr('Đang đóng gói dữ liệu...', 'Preparing payload...')}
-                          {pushProgress.phase === 'clearing' && tr('Đang làm sạch các tab mục tiêu...', 'Clearing target tabs...')}
+                          {pushProgress.phase === 'resizing' && tr(`Đang mở rộng lưới ô · ${pushProgress.currentTab}`, `Expanding grid size · ${pushProgress.currentTab}`)}
                           {pushProgress.phase === 'writing' &&
                             tr(
                               `Đang ghi lô ${pushProgress.chunkIndex}/${pushProgress.totalChunks} · ${pushProgress.currentTab}`,
                               `Writing batch ${pushProgress.chunkIndex}/${pushProgress.totalChunks} · ${pushProgress.currentTab}`
                             )}
+                          {pushProgress.phase === 'trimming' &&
+                            tr(`Đang dọn dòng thừa cuối bảng · ${pushProgress.currentTab}`, `Trimming tail rows · ${pushProgress.currentTab}`)}
                           {pushProgress.phase === 'logging' && tr('Đang ghi nhật ký Sync_Logs...', 'Writing Sync_Logs...')}
                           {pushProgress.phase === 'done' && tr('Hoàn tất đồng bộ!', 'Sync complete!')}
                         </span>
-                        <span className="text-on-surface-variant">
+                        <span className="text-on-surface-variant shrink-0">
                           {pushProgress.rowsWritten.toLocaleString()} / {Math.max(pushProgress.totalRows, 1).toLocaleString()}
                         </span>
                       </div>
@@ -2189,13 +2469,60 @@ export function AdminSheetsView() {
                   {tr('cho tài khoản', 'for')} <strong className="text-on-surface">{confirmModal.displayName}</strong> ({confirmModal.email})?
                 </p>
               )}
+
+              {modalError && (
+                <div className="p-3 rounded-md bg-error-container/75 border border-error/40 text-xs text-on-error-container space-y-2">
+                  <div className="flex items-start gap-2">
+                    <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-error" />
+                    <div className="space-y-1 min-w-0">
+                      <div className="font-semibold">
+                        {modalError.failedTab
+                          ? tr(
+                              `Gián đoạn tại bảng ${modalError.failedTab}${modalError.chunkIndex ? ` (lô ${modalError.chunkIndex}/${modalError.totalChunks})` : ''}`,
+                              `Interrupted at ${modalError.failedTab}${modalError.chunkIndex ? ` (batch ${modalError.chunkIndex}/${modalError.totalChunks})` : ''}`
+                            )
+                          : tr('Đồng bộ gặp sự cố', 'Synchronization error')}
+                      </div>
+                      <p className="leading-relaxed break-words">{modalError.message}</p>
+                      {modalError.completedTabs && modalError.completedTabs.length > 0 && (
+                        <div className="font-mono text-[11px] opacity-90 pt-0.5">
+                          {tr(
+                            `Đã lưu an toàn ${modalError.completedTabs.length} tab trước đó — các tab chưa ghi vẫn nguyên vẹn. Bạn có thể bấm nút Tiếp tục bên dưới.`,
+                            `Safely preserved ${modalError.completedTabs.length} completed tabs. Click Resume below to finish remaining tabs.`
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  {modalError.isAuthError && (
+                    <div className="pl-6">
+                      <button
+                        type="button"
+                        disabled={busyAction !== null}
+                        onClick={() => void handleAuthorizeSheets()}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xs bg-primary text-on-primary text-[11px] font-semibold cursor-pointer disabled:opacity-50"
+                      >
+                        {busyAction === 'oauth-sheets' ? (
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                        ) : (
+                          <KeyRound className="w-3 h-3" />
+                        )}
+                        <span>{tr('Cấp lại OAuth ngay (không mất tiến độ)', 'Re-authorize OAuth Now (Keep Progress)')}</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
 
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
                 disabled={busyAction !== null}
-                onClick={() => setConfirmModal(null)}
+                onClick={() => {
+                  setConfirmModal(null);
+                  setModalError(null);
+                }}
                 className="px-4 py-2 rounded-md border border-on-surface/15 text-xs font-semibold text-on-surface cursor-pointer disabled:opacity-50"
               >
                 {tr('Hủy', 'Cancel')}
@@ -2206,8 +2533,19 @@ export function AdminSheetsView() {
                 onClick={() => void executeConfirmedAction()}
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container cursor-pointer disabled:opacity-50"
               >
-                {busyAction !== null && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                <span>{tr('Xác nhận & Thực thi', 'Confirm & Execute')}</span>
+                {busyAction !== null && busyAction !== 'oauth-sheets' && (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                )}
+                <span>
+                  {confirmModal.type === 'push-sheets' &&
+                  confirmModal.resumeCompletedTabs &&
+                  confirmModal.resumeCompletedTabs.length > 0
+                    ? tr(
+                        `Tiếp tục phần còn lại (${confirmModal.resumeCompletedTabs.length} tab đã xong)`,
+                        `Resume Remaining (${confirmModal.resumeCompletedTabs.length} tabs done)`
+                      )
+                    : tr('Xác nhận & Thực thi', 'Confirm & Execute')}
+                </span>
               </button>
             </div>
           </div>
