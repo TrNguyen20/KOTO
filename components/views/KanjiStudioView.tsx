@@ -387,11 +387,12 @@ export function KanjiStudioView() {
   }, [filteredCatalog, kanjiSrsIndex, writingMasteryMap, nowMs]);
 
   const isBookmarked = bookmarkedKanji.includes(activeEntry.char);
-  const hasActiveFilters =
-    searchQuery.trim() !== '' ||
-    jlptFilter !== 'all' ||
-    srsFilter !== 'all' ||
-    radicalFilter !== 'all';
+  const activeFilterCount =
+    (searchQuery.trim() !== '' ? 1 : 0) +
+    (jlptFilter !== 'all' ? 1 : 0) +
+    (srsFilter !== 'all' ? 1 : 0) +
+    (radicalFilter !== 'all' ? 1 : 0);
+  const hasActiveFilters = activeFilterCount > 0;
 
   const resetAllFilters = () => {
     setSearchQuery('');
@@ -833,6 +834,200 @@ export function KanjiStudioView() {
     );
   };
 
+  const renderFilterAndSortControls = (compactPopover = false) => (
+    <div className="space-y-3">
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+        {/* Search Box */}
+        <div className="relative flex-1 max-w-md">
+          <Search className="w-4 h-4 text-outline absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              setRosterLimit(ROSTER_PAGE_SIZE);
+              setMatrixLimit(MATRIX_PAGE_SIZE);
+            }}
+            placeholder={t(
+              `Tìm trong ${catalog.length} Kanji (chữ, Hán Việt, nghĩa, On/Kun, Lxx)...`,
+              `Search ${catalog.length} Kanji (char, meaning, On/Kun, Lxx)...`
+            )}
+            className="w-full pl-9 pr-3 py-2 rounded-md bg-surface-container-low border border-on-surface/10 text-xs text-on-surface placeholder:text-outline focus:outline-none focus:border-primary"
+          />
+        </div>
+
+        {/* Standard JLPT + SRS/Writing Status + Sort */}
+        <div className="flex flex-wrap items-center gap-2">
+          <div
+            title={t('Lọc theo cấp độ JLPT tiêu chuẩn', 'Filter by standard JLPT level')}
+            className="flex flex-wrap items-center gap-1 p-1 rounded-md bg-surface-container border border-on-surface/10"
+          >
+            {(['all', 'N5', 'N4', 'N3', 'N2', 'N1'] as const).map((lvl) => (
+              <button
+                key={lvl}
+                type="button"
+                onClick={() => {
+                  setJlptFilter(lvl);
+                  setRosterLimit(ROSTER_PAGE_SIZE);
+                  setMatrixLimit(MATRIX_PAGE_SIZE);
+                }}
+                className={`px-2.5 py-1 rounded-sm text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  jlptFilter === lvl
+                    ? 'bg-surface-container-lowest text-primary border border-on-surface/15'
+                    : 'text-on-surface-variant hover:text-on-surface border border-transparent'
+                }`}
+              >
+                {lvl === 'all' ? t('JLPT: Tất cả', 'All JLPT') : lvl}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1 p-1 rounded-md bg-surface-container border border-on-surface/10">
+            {(
+              [
+                { id: 'all' as const, label: t('Mọi trạng thái', 'All') },
+                { id: 'mastered' as const, label: t('Đã thuộc', 'Mastered') },
+                { id: 'learning' as const, label: t('Đang ôn', 'In SRS') },
+                { id: 'unqueued' as const, label: t('Chưa nạp', 'Unqueued') },
+                { id: 'needs-blind' as const, label: t('Chưa viết mù', 'Needs Blind') },
+              ] as const
+            ).map((st) => (
+              <button
+                key={st.id}
+                type="button"
+                onClick={() => {
+                  setSrsFilter(st.id);
+                  setRosterLimit(ROSTER_PAGE_SIZE);
+                  setMatrixLimit(MATRIX_PAGE_SIZE);
+                }}
+                className={`px-2.5 py-1 rounded-sm text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  srsFilter === st.id
+                    ? 'bg-surface-container-lowest text-primary border border-on-surface/15'
+                    : 'text-on-surface-variant hover:text-on-surface border border-transparent'
+                }`}
+              >
+                {st.label}
+              </button>
+            ))}
+          </div>
+
+          {!compactPopover && (
+            <label className="inline-flex items-center gap-1.5 text-xs text-outline">
+              <span className="font-mono text-[11px]">{t('Xếp:', 'Sort:')}</span>
+              <select
+                value={sortMode}
+                onChange={(e) => setSortMode(e.target.value as SortMode)}
+                className="px-2.5 py-1.5 rounded-md bg-surface-container-low border border-on-surface/10 text-xs font-semibold text-on-surface cursor-pointer focus:outline-none focus:border-primary"
+              >
+                <option value="lesson">{t('Bài học L01–102', 'Lesson L01–102')}</option>
+                <option value="weakest">{t('Ưu tiên chữ yếu / đến hạn', 'Weakest & Due First')}</option>
+                <option value="strokes-asc">{t('Ít nét → Nhiều nét', 'Strokes ↑')}</option>
+                <option value="jlpt">{t('JLPT N5 → N1', 'JLPT N5 → N1')}</option>
+              </select>
+            </label>
+          )}
+
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={resetAllFilters}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-surface-container-low border border-on-surface/10 text-xs font-semibold text-outline hover:text-primary cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>{t('Đặt lại', 'Reset')}</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* 42-Radical Filter Ribbon + "Bộ khác" */}
+      <div
+        className={`flex flex-wrap items-center gap-1.5 pt-2 border-t border-outline-variant/15 ${
+          compactPopover ? 'max-h-48 overflow-y-auto pr-1' : ''
+        }`}
+      >
+        <span className="inline-flex items-center gap-1 text-[11px] font-mono uppercase tracking-wider text-outline mr-1 shrink-0">
+          <SlidersHorizontal className="w-3 h-3" />
+          {t('Bộ thủ:', 'Radical:')}
+        </span>
+        <button
+          type="button"
+          onClick={() => {
+            setRadicalFilter('all');
+            setRosterLimit(ROSTER_PAGE_SIZE);
+            setMatrixLimit(MATRIX_PAGE_SIZE);
+          }}
+          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs border transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
+            radicalFilter === 'all'
+              ? 'bg-primary-fixed/40 border-primary/45 text-primary font-semibold'
+              : 'bg-surface-container-low border-outline-variant/20 text-on-surface hover:border-primary/35'
+          }`}
+        >
+          <span>{t(`Tất cả (${preRadicalCatalog.length})`, `All (${preRadicalCatalog.length})`)}</span>
+        </button>
+
+        {activeRadicals.map((fam) => {
+          const count = radicalCounts.get(fam.key) ?? 0;
+          const active = radicalFilter === fam.key;
+          return (
+            <button
+              key={fam.key}
+              type="button"
+              onClick={() => {
+                setRadicalFilter(fam.key);
+                setRosterLimit(ROSTER_PAGE_SIZE);
+                setMatrixLimit(MATRIX_PAGE_SIZE);
+              }}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs border transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
+                active
+                  ? 'bg-primary-fixed/40 border-primary/45 text-primary font-semibold'
+                  : 'bg-surface-container-low border-outline-variant/20 text-on-surface hover:border-primary/35'
+              }`}
+            >
+              <span className="font-serif text-sm font-bold">{fam.glyph}</span>
+              <span className="text-[11px] text-outline">
+                {(isVi ? fam.labelVi : fam.labelEn).split(' (')[0]} ({count})
+              </span>
+            </button>
+          );
+        })}
+
+        {otherRadicalCount > 0 && (
+          <button
+            type="button"
+            onClick={() => {
+              setRadicalFilter(RADICAL_OTHER_KEY);
+              setRosterLimit(ROSTER_PAGE_SIZE);
+              setMatrixLimit(MATRIX_PAGE_SIZE);
+            }}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs border transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
+              radicalFilter === RADICAL_OTHER_KEY
+                ? 'bg-primary-fixed/40 border-primary/45 text-primary font-semibold'
+                : 'bg-surface-container-low border-outline-variant/20 text-on-surface hover:border-primary/35'
+            }`}
+          >
+            <span className="font-serif text-sm font-bold">他</span>
+            <span className="text-[11px] text-outline">
+              {t(`Bộ khác (${otherRadicalCount})`, `Other (${otherRadicalCount})`)}
+            </span>
+          </button>
+        )}
+
+        {totalActiveRadicalCount > 14 && (
+          <button
+            type="button"
+            onClick={() => setShowAllRadicalsRibbon((v) => !v)}
+            className="px-2 py-1 text-[11px] font-semibold text-primary hover:underline cursor-pointer whitespace-nowrap"
+          >
+            {showAllRadicalsRibbon
+              ? t('Thu gọn bộ thủ', 'Fewer Radicals')
+              : t(`+ Xem đủ ${totalActiveRadicalCount} bộ`, `+ All ${totalActiveRadicalCount} Radicals`)}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+
   return (
     <div className="space-y-6">
       {/* Return Context Bar if jumped from Vocab/Grammar/Reading/SRS */}
@@ -1222,9 +1417,9 @@ export function KanjiStudioView() {
                     <Sparkles className="w-4 h-4 text-secondary" />
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {activeMinnaKanji.compounds.map((comp) => (
+                    {activeMinnaKanji.compounds.map((comp, idx) => (
                       <div
-                        key={comp.word}
+                        key={`${comp.word}:${idx}`}
                         className="p-3.5 rounded-md bg-surface-container-low border border-outline-variant/15 flex items-center justify-between gap-3"
                       >
                         <div>
@@ -1264,192 +1459,12 @@ export function KanjiStudioView() {
         <div className="space-y-4">
           {renderStudyLoopBar()}
 
-          {/* Unified Curriculum Filter & Sort Bar */}
-          <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-4 space-y-3">
-            <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
-              {/* Search Box */}
-              <div className="relative flex-1 max-w-md">
-                <Search className="w-4 h-4 text-outline absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => {
-                    setSearchQuery(e.target.value);
-                    setRosterLimit(ROSTER_PAGE_SIZE);
-                    setMatrixLimit(MATRIX_PAGE_SIZE);
-                  }}
-                  placeholder={t(
-                    `Tìm trong ${catalog.length} Kanji (chữ, Hán Việt, nghĩa, On/Kun, Lxx)...`,
-                    `Search ${catalog.length} Kanji (char, meaning, On/Kun, Lxx)...`
-                  )}
-                  className="w-full pl-9 pr-3 py-2 rounded-md bg-surface-container-low border border-on-surface/10 text-xs text-on-surface placeholder:text-outline focus:outline-none focus:border-primary"
-                />
-              </div>
-
-              {/* Standard JLPT + SRS/Writing Status + Sort */}
-              <div className="flex flex-wrap items-center gap-2">
-                <div
-                  title={t('Lọc theo cấp độ JLPT tiêu chuẩn', 'Filter by standard JLPT level')}
-                  className="flex items-center gap-1 p-1 rounded-md bg-surface-container border border-on-surface/10"
-                >
-                  {(['all', 'N5', 'N4', 'N3', 'N2', 'N1'] as const).map((lvl) => (
-                    <button
-                      key={lvl}
-                      type="button"
-                      onClick={() => {
-                        setJlptFilter(lvl);
-                        setRosterLimit(ROSTER_PAGE_SIZE);
-                        setMatrixLimit(MATRIX_PAGE_SIZE);
-                      }}
-                      className={`px-2.5 py-1 rounded-sm text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                        jlptFilter === lvl
-                          ? 'bg-surface-container-lowest text-primary border border-on-surface/15'
-                          : 'text-on-surface-variant hover:text-on-surface border border-transparent'
-                      }`}
-                    >
-                      {lvl === 'all' ? t('JLPT: Tất cả', 'All JLPT') : lvl}
-                    </button>
-                  ))}
-                </div>
-
-                <div className="flex flex-wrap items-center gap-1 p-1 rounded-md bg-surface-container border border-on-surface/10">
-                  {(
-                    [
-                      { id: 'all' as const, label: t('Mọi trạng thái', 'All') },
-                      { id: 'mastered' as const, label: t('Đã thuộc', 'Mastered') },
-                      { id: 'learning' as const, label: t('Đang ôn', 'In SRS') },
-                      { id: 'unqueued' as const, label: t('Chưa nạp', 'Unqueued') },
-                      { id: 'needs-blind' as const, label: t('Chưa viết mù', 'Needs Blind') },
-                    ] as const
-                  ).map((st) => (
-                    <button
-                      key={st.id}
-                      type="button"
-                      onClick={() => {
-                        setSrsFilter(st.id);
-                        setRosterLimit(ROSTER_PAGE_SIZE);
-                        setMatrixLimit(MATRIX_PAGE_SIZE);
-                      }}
-                      className={`px-2.5 py-1 rounded-sm text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                        srsFilter === st.id
-                          ? 'bg-surface-container-lowest text-primary border border-on-surface/15'
-                          : 'text-on-surface-variant hover:text-on-surface border border-transparent'
-                      }`}
-                    >
-                      {st.label}
-                    </button>
-                  ))}
-                </div>
-
-                <label className="inline-flex items-center gap-1.5 text-xs text-outline">
-                  <span className="font-mono text-[11px]">{t('Xếp:', 'Sort:')}</span>
-                  <select
-                    value={sortMode}
-                    onChange={(e) => setSortMode(e.target.value as SortMode)}
-                    className="px-2.5 py-1.5 rounded-md bg-surface-container-low border border-on-surface/10 text-xs font-semibold text-on-surface cursor-pointer focus:outline-none focus:border-primary"
-                  >
-                    <option value="lesson">{t('Bài học L01–102', 'Lesson L01–102')}</option>
-                    <option value="weakest">{t('Ưu tiên chữ yếu / đến hạn', 'Weakest & Due First')}</option>
-                    <option value="strokes-asc">{t('Ít nét → Nhiều nét', 'Strokes ↑')}</option>
-                    <option value="jlpt">{t('JLPT N5 → N1', 'JLPT N5 → N1')}</option>
-                  </select>
-                </label>
-
-                {hasActiveFilters && (
-                  <button
-                    type="button"
-                    onClick={resetAllFilters}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-surface-container-low border border-on-surface/10 text-xs font-semibold text-outline hover:text-primary cursor-pointer whitespace-nowrap shrink-0"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    <span>{t('Đặt lại', 'Reset')}</span>
-                  </button>
-                )}
-              </div>
+          {/* Unified Curriculum Filter & Sort Bar (consolidated into Popover when on Mindmap tab) */}
+          {activeTab !== 'mindmap' && (
+            <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-4">
+              {renderFilterAndSortControls(false)}
             </div>
-
-            {/* 42-Radical Filter Ribbon + "Bộ khác" */}
-            <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-outline-variant/15">
-              <span className="inline-flex items-center gap-1 text-[11px] font-mono uppercase tracking-wider text-outline mr-1 shrink-0">
-                <SlidersHorizontal className="w-3 h-3" />
-                {t('Bộ thủ:', 'Radical:')}
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  setRadicalFilter('all');
-                  setRosterLimit(ROSTER_PAGE_SIZE);
-                  setMatrixLimit(MATRIX_PAGE_SIZE);
-                }}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs border transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
-                  radicalFilter === 'all'
-                    ? 'bg-primary-fixed/40 border-primary/45 text-primary font-semibold'
-                    : 'bg-surface-container-low border-outline-variant/20 text-on-surface hover:border-primary/35'
-                }`}
-              >
-                <span>{t(`Tất cả (${preRadicalCatalog.length})`, `All (${preRadicalCatalog.length})`)}</span>
-              </button>
-
-              {activeRadicals.map((fam) => {
-                const count = radicalCounts.get(fam.key) ?? 0;
-                const active = radicalFilter === fam.key;
-                return (
-                  <button
-                    key={fam.key}
-                    type="button"
-                    onClick={() => {
-                      setRadicalFilter(fam.key);
-                      setRosterLimit(ROSTER_PAGE_SIZE);
-                      setMatrixLimit(MATRIX_PAGE_SIZE);
-                    }}
-                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs border transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
-                      active
-                        ? 'bg-primary-fixed/40 border-primary/45 text-primary font-semibold'
-                        : 'bg-surface-container-low border-outline-variant/20 text-on-surface hover:border-primary/35'
-                    }`}
-                  >
-                    <span className="font-serif text-sm font-bold">{fam.glyph}</span>
-                    <span className="text-[11px] text-outline">
-                      {(isVi ? fam.labelVi : fam.labelEn).split(' (')[0]} ({count})
-                    </span>
-                  </button>
-                );
-              })}
-
-              {otherRadicalCount > 0 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setRadicalFilter(RADICAL_OTHER_KEY);
-                    setRosterLimit(ROSTER_PAGE_SIZE);
-                    setMatrixLimit(MATRIX_PAGE_SIZE);
-                  }}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs border transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
-                    radicalFilter === RADICAL_OTHER_KEY
-                      ? 'bg-primary-fixed/40 border-primary/45 text-primary font-semibold'
-                      : 'bg-surface-container-low border-outline-variant/20 text-on-surface hover:border-primary/35'
-                  }`}
-                >
-                  <span className="font-serif text-sm font-bold">他</span>
-                  <span className="text-[11px] text-outline">
-                    {t(`Bộ khác (${otherRadicalCount})`, `Other (${otherRadicalCount})`)}
-                  </span>
-                </button>
-              )}
-
-              {totalActiveRadicalCount > 14 && (
-                <button
-                  type="button"
-                  onClick={() => setShowAllRadicalsRibbon((v) => !v)}
-                  className="px-2 py-1 text-[11px] font-semibold text-primary hover:underline cursor-pointer whitespace-nowrap"
-                >
-                  {showAllRadicalsRibbon
-                    ? t('Thu gọn bộ thủ', 'Fewer Radicals')
-                    : t(`+ Xem đủ ${totalActiveRadicalCount} bộ`, `+ All ${totalActiveRadicalCount} Radicals`)}
-                </button>
-              )}
-            </div>
-          </div>
+          )}
 
           {/* VIEW 1: SƠ ĐỒ KẾT NỐI (MINDMAP & CONSTELLATION) */}
           {activeTab === 'mindmap' ? (
@@ -1457,6 +1472,9 @@ export function KanjiStudioView() {
               centerChar={activeEntry.char}
               catalog={catalog}
               filteredCatalog={filteredCatalog}
+              writingMasteryMap={writingMasteryMap}
+              activeFilterCount={activeFilterCount}
+              filterPopoverContent={renderFilterAndSortControls(true)}
               onSelectKanji={selectCatalogKanji}
               onJumpToTab={(nextTab) => setActiveTab(nextTab)}
             />
@@ -1846,7 +1864,7 @@ export function KanjiStudioView() {
                                 </span>
                               ) : activeEntry.appearances.length > 0 ? (
                                 activeEntry.appearances.map((app, idx) => (
-                                  <React.Fragment key={app.lesson}>
+                                  <React.Fragment key={`${app.lesson}:${idx}`}>
                                     <button
                                       type="button"
                                       onClick={() => {
@@ -1965,9 +1983,9 @@ export function KanjiStudioView() {
 
                         {activeEntry.coreItem ? (
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                            {activeEntry.coreItem.components.map((comp) => (
+                            {activeEntry.coreItem.components.map((comp, idx) => (
                               <div
-                                key={comp.glyph}
+                                key={`${comp.glyph}:${idx}`}
                                 className="p-3 rounded-md bg-surface-container-lowest border border-outline-variant/20 flex items-center gap-3"
                               >
                                 <span
@@ -2090,9 +2108,9 @@ export function KanjiStudioView() {
                                   : activeEntry.coreItem.onyomi.romaji}
                               </div>
                               <div className="flex flex-wrap gap-1.5 pt-1">
-                                {activeEntry.coreItem.onyomi.compounds.map((c) => (
+                                {activeEntry.coreItem.onyomi.compounds.map((c, idx) => (
                                   <button
-                                    key={c}
+                                    key={`${c}:${idx}`}
                                     type="button"
                                     onClick={() => speakJapanese(c.split(' ')[0])}
                                     className="text-[11px] px-2 py-0.5 rounded-xs bg-surface-container-lowest border border-outline-variant/25 font-serif hover:border-primary cursor-pointer"
@@ -2130,9 +2148,9 @@ export function KanjiStudioView() {
                                   : activeEntry.coreItem.kunyomi.romaji}
                               </div>
                               <div className="flex flex-wrap gap-1.5 pt-1">
-                                {activeEntry.coreItem.kunyomi.compounds.map((c) => (
+                                {activeEntry.coreItem.kunyomi.compounds.map((c, idx) => (
                                   <button
-                                    key={c}
+                                    key={`${c}:${idx}`}
                                     type="button"
                                     onClick={() => speakJapanese(c.split(' ')[0])}
                                     className="text-[11px] px-2 py-0.5 rounded-xs bg-surface-container-lowest border border-outline-variant/25 font-serif hover:border-secondary cursor-pointer"
@@ -2432,7 +2450,7 @@ export function KanjiStudioView() {
                         </div>
                       ) : (
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                          {combinedLexiconItems.map((comp) => {
+                          {combinedLexiconItems.map((comp, idx) => {
                             const inSrs = vocabSrsFrontSet.has(comp.word);
                             const rubyShown = showFurigana && !hideCompoundFurigana;
                             const traitsList: string[] = [];
@@ -2451,7 +2469,7 @@ export function KanjiStudioView() {
 
                             return (
                               <div
-                                key={comp.word}
+                                key={`${comp.source}:${comp.word}:${idx}`}
                                 className="p-4 rounded-md bg-surface-container-low border border-outline-variant/20 flex items-start justify-between gap-3"
                               >
                                 <div className="min-w-0">
@@ -2520,12 +2538,12 @@ export function KanjiStudioView() {
                             {t('Từ ghép theo Âm On', 'On-yomi Usage')} · {activeEntry.onyomi}
                           </div>
                           <div className="flex flex-wrap gap-1.5">
-                            {activeEntry.coreItem.onyomi.compounds.map((c) => {
+                            {activeEntry.coreItem.onyomi.compounds.map((c, idx) => {
                               const word = c.split(' ')[0];
                               const inSrs = vocabSrsFrontSet.has(word);
                               return (
                                 <div
-                                  key={c}
+                                  key={`${c}:${idx}`}
                                   className="inline-flex items-center rounded-sm bg-surface-container-low border border-outline-variant/20 overflow-hidden"
                                 >
                                   <button
@@ -2565,12 +2583,12 @@ export function KanjiStudioView() {
                             {t('Từ & Động từ theo Âm Kun', 'Kun-yomi Usage')} · {activeEntry.kunyomi}
                           </div>
                           <div className="flex flex-wrap gap-1.5">
-                            {activeEntry.coreItem.kunyomi.compounds.map((c) => {
+                            {activeEntry.coreItem.kunyomi.compounds.map((c, idx) => {
                               const word = c.split(' ')[0];
                               const inSrs = vocabSrsFrontSet.has(word);
                               return (
                                 <div
-                                  key={c}
+                                  key={`${c}:${idx}`}
                                   className="inline-flex items-center rounded-sm bg-surface-container-low border border-outline-variant/20 overflow-hidden"
                                 >
                                   <button

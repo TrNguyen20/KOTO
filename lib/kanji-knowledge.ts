@@ -4,6 +4,13 @@ import { isSrsCardMastered } from '@/lib/koto-srs';
 import { MinnaKanjiEntry, MinnaLessonPack, MinnaVocabEntry } from '@/lib/minna-types';
 import searchIndexRaw from '@/lib/minna/search-index.json';
 import type { N5SearchEntry } from '@/lib/minna/n5-engine';
+import {
+  extractKanjiComponents,
+  getAntonymsForChar,
+  KanjiComponentNode,
+} from '@/lib/kanji-decomposition-data';
+
+export type { ComponentRole, KanjiComponentNode } from '@/lib/kanji-decomposition-data';
 
 export interface AncientScriptSvgData {
   oraclePaths: string[];
@@ -1900,6 +1907,43 @@ export interface KanjiConfusablePeer {
   tipEn: string;
 }
 
+export interface KanjiAntonymPeer {
+  entry: UnifiedKanjiEntry;
+  noteVi: string;
+  noteEn: string;
+}
+
+export interface KanjiComponentPeer {
+  entry: UnifiedKanjiEntry;
+  sharedComponents: KanjiComponentNode[];
+}
+
+export interface KanjiDecompositionBranch {
+  component: KanjiComponentNode;
+  peers: UnifiedKanjiEntry[];
+}
+
+export type MindmapRelationKind =
+  | 'confusable'
+  | 'antonym'
+  | 'phonetic'
+  | 'compound'
+  | 'component'
+  | 'radical';
+
+export interface KanjiMindmapNodeDetail {
+  char: string;
+  entry?: UnifiedKanjiEntry;
+  kinds: MindmapRelationKind[];
+  primaryKind: MindmapRelationKind;
+  compounds: KanjiCompoundBridge[];
+  confusableTipsVi: string[];
+  confusableTipsEn: string[];
+  antonymNotesVi: string[];
+  antonymNotesEn: string[];
+  sharedComponents: KanjiComponentNode[];
+}
+
 export interface KanjiMindmapData {
   center: UnifiedKanjiEntry;
   radicalPeers: UnifiedKanjiEntry[];
@@ -1909,9 +1953,47 @@ export interface KanjiMindmapData {
     compounds: KanjiCompoundBridge[];
   }[];
   confusablePeers: KanjiConfusablePeer[];
+  antonymPeers: KanjiAntonymPeer[];
+  componentPeers: KanjiComponentPeer[];
+  centerComponents: KanjiComponentNode[];
+  decompositionTree: KanjiDecompositionBranch[];
+  relationsByChar: Record<string, KanjiMindmapNodeDetail>;
 }
 
 const KANJI_REGEX = /[\u4e00-\u9faf]/g;
+const MINDMAP_JLPT_RANK: Record<JlptLevel, number> = { N5: 1, N4: 2, N3: 3, N2: 4, N1: 5 };
+const RELATION_PRIORITY: MindmapRelationKind[] = [
+  'confusable',
+  'antonym',
+  'phonetic',
+  'compound',
+  'component',
+  'radical',
+];
+const COMPONENT_CACHE = new WeakMap<UnifiedKanjiEntry, KanjiComponentNode[]>();
+
+function getCachedComponents(entry: UnifiedKanjiEntry): KanjiComponentNode[] {
+  const cached = COMPONENT_CACHE.get(entry);
+  if (cached) return cached;
+  const comps = extractKanjiComponents(entry, STRUCTURAL_NOTES[entry.char]);
+  COMPONENT_CACHE.set(entry, comps);
+  return comps;
+}
+
+function compareMindmapPeers(center: UnifiedKanjiEntry) {
+  const cRank = MINDMAP_JLPT_RANK[center.officialJlpt];
+  return (a: UnifiedKanjiEntry, b: UnifiedKanjiEntry) => {
+    const diffA = Math.abs(MINDMAP_JLPT_RANK[a.officialJlpt] - cRank);
+    const diffB = Math.abs(MINDMAP_JLPT_RANK[b.officialJlpt] - cRank);
+    if (diffA !== diffB) return diffA - diffB;
+    const rankA = MINDMAP_JLPT_RANK[a.officialJlpt];
+    const rankB = MINDMAP_JLPT_RANK[b.officialJlpt];
+    if (rankA !== rankB) return rankA - rankB;
+    const lA = a.lesson >= 1 ? a.lesson : 999;
+    const lB = b.lesson >= 1 ? b.lesson : 999;
+    return lA - lB;
+  };
+}
 
 export function buildKanjiMindmapForChar(
   targetChar: string,
@@ -1921,18 +2003,20 @@ export function buildKanjiMindmapForChar(
   const center = byChar.get(targetChar) ?? catalog[0];
   if (!center) return null;
 
-  // 1. Shared radical peers
+  const peerComparator = compareMindmapPeers(center);
+
+  // 1. Shared radical peers (full list sorted by JLPT & lesson proximity)
   const radicalPeers = catalog
     .filter(
       (c) => c.char !== center.char && c.radicalNormalized === center.radicalNormalized
     )
-    .slice(0, 8);
+    .sort(peerComparator);
 
-  // 2. Phonetic series peers
+  // 2. Phonetic series peers (full list sorted by JLPT & lesson proximity)
   const phoneticChars = new Set<string>(center.phoneticFamily?.chars ?? []);
   const phoneticPeers = catalog
     .filter((c) => c.char !== center.char && phoneticChars.has(c.char))
-    .slice(0, 8);
+    .sort(peerComparator);
 
   // 3. Compound bridges: search compounds & vocabLinks across catalog
   const bridgeMap = new Map<string, KanjiCompoundBridge[]>();
@@ -1980,8 +2064,13 @@ export function buildKanjiMindmapForChar(
       };
     })
     .filter((x) => Boolean(x.partner))
-    .sort((a, b) => (a.compounds[0]?.word.length ?? 9) - (b.compounds[0]?.word.length ?? 9))
-    .slice(0, 8);
+    .sort((a, b) => {
+      const lenDiff = (a.compounds[0]?.word.length ?? 9) - (b.compounds[0]?.word.length ?? 9);
+      if (lenDiff !== 0) return lenDiff;
+      const countDiff = b.compounds.length - a.compounds.length;
+      if (countDiff !== 0) return countDiff;
+      return peerComparator(a.partner, b.partner);
+    });
 
   // 4. Confusable peers
   const confusablePeers: KanjiConfusablePeer[] = [];
@@ -2007,11 +2096,153 @@ export function buildKanjiMindmapForChar(
     }
   }
 
+  // 5. Antonym pairs within active pool
+  const antonymDefs = getAntonymsForChar(center.char);
+  const antonymPeers: KanjiAntonymPeer[] = [];
+  for (const def of antonymDefs) {
+    const found = byChar.get(def.char);
+    if (found && found.char !== center.char) {
+      antonymPeers.push({
+        entry: found,
+        noteVi: def.noteVi,
+        noteEn: def.noteEn,
+      });
+    }
+  }
+  antonymPeers.sort((a, b) => peerComparator(a.entry, b.entry));
+
+  // 6. Component decomposition tree & cross-radical shared component peers
+  const centerComponents = getCachedComponents(center);
+  const centerCompKeys = new Set(centerComponents.map((c) => c.normalizedKey));
+  const peersByCompKey = new Map<string, UnifiedKanjiEntry[]>();
+  for (const key of centerCompKeys) {
+    peersByCompKey.set(key, []);
+  }
+
+  const compPeerMap = new Map<
+    string,
+    { entry: UnifiedKanjiEntry; shared: KanjiComponentNode[] }
+  >();
+
+  for (const other of catalog) {
+    if (other.char === center.char) continue;
+    const otherComps = getCachedComponents(other);
+    const sharedForThisPeer: KanjiComponentNode[] = [];
+
+    for (const cNode of centerComponents) {
+      if (otherComps.some((oc) => oc.normalizedKey === cNode.normalizedKey)) {
+        peersByCompKey.get(cNode.normalizedKey)?.push(other);
+        sharedForThisPeer.push(cNode);
+      }
+    }
+
+    if (sharedForThisPeer.length > 0) {
+      const hasDistinctComponentSignal = sharedForThisPeer.some(
+        (sc) =>
+          sc.normalizedKey !== center.radicalNormalized ||
+          other.radicalNormalized !== center.radicalNormalized
+      );
+      if (hasDistinctComponentSignal) {
+        compPeerMap.set(other.char, {
+          entry: other,
+          shared: sharedForThisPeer,
+        });
+      }
+    }
+  }
+
+  const decompositionTree: KanjiDecompositionBranch[] = centerComponents.map(
+    (component) => ({
+      component,
+      peers: (peersByCompKey.get(component.normalizedKey) ?? []).sort(
+        peerComparator
+      ),
+    })
+  );
+
+  const componentPeers: KanjiComponentPeer[] = Array.from(compPeerMap.values())
+    .map((v) => ({ entry: v.entry, sharedComponents: v.shared }))
+    .sort((a, b) => {
+      const sharedDiff = b.sharedComponents.length - a.sharedComponents.length;
+      if (sharedDiff !== 0) return sharedDiff;
+      return peerComparator(a.entry, b.entry);
+    });
+
+  // 7. Deduplicated multi-relation index per neighbor char
+  const relationsByChar: Record<string, KanjiMindmapNodeDetail> = {};
+  const ensureNodeDetail = (char: string, entry?: UnifiedKanjiEntry): KanjiMindmapNodeDetail => {
+    if (!relationsByChar[char]) {
+      relationsByChar[char] = {
+        char,
+        entry: entry ?? byChar.get(char),
+        kinds: [],
+        primaryKind: 'radical',
+        compounds: [],
+        confusableTipsVi: [],
+        confusableTipsEn: [],
+        antonymNotesVi: [],
+        antonymNotesEn: [],
+        sharedComponents: [],
+      };
+    } else if (entry && !relationsByChar[char].entry) {
+      relationsByChar[char].entry = entry;
+    }
+    return relationsByChar[char];
+  };
+
+  for (const cp of confusablePeers) {
+    const det = ensureNodeDetail(cp.char, cp.entry);
+    if (!det.kinds.includes('confusable')) det.kinds.push('confusable');
+    if (cp.tipVi && !det.confusableTipsVi.includes(cp.tipVi)) det.confusableTipsVi.push(cp.tipVi);
+    if (cp.tipEn && !det.confusableTipsEn.includes(cp.tipEn)) det.confusableTipsEn.push(cp.tipEn);
+  }
+
+  for (const ant of antonymPeers) {
+    const det = ensureNodeDetail(ant.entry.char, ant.entry);
+    if (!det.kinds.includes('antonym')) det.kinds.push('antonym');
+    if (ant.noteVi && !det.antonymNotesVi.includes(ant.noteVi)) det.antonymNotesVi.push(ant.noteVi);
+    if (ant.noteEn && !det.antonymNotesEn.includes(ant.noteEn)) det.antonymNotesEn.push(ant.noteEn);
+  }
+
+  for (const peer of phoneticPeers) {
+    const det = ensureNodeDetail(peer.char, peer);
+    if (!det.kinds.includes('phonetic')) det.kinds.push('phonetic');
+  }
+
+  for (const bridge of compoundBridges) {
+    const det = ensureNodeDetail(bridge.partner.char, bridge.partner);
+    if (!det.kinds.includes('compound')) det.kinds.push('compound');
+    det.compounds = bridge.compounds;
+  }
+
+  for (const cpPeer of componentPeers) {
+    const det = ensureNodeDetail(cpPeer.entry.char, cpPeer.entry);
+    if (!det.kinds.includes('component')) det.kinds.push('component');
+    det.sharedComponents = cpPeer.sharedComponents;
+  }
+
+  for (const peer of radicalPeers) {
+    const det = ensureNodeDetail(peer.char, peer);
+    if (!det.kinds.includes('radical')) det.kinds.push('radical');
+  }
+
+  for (const det of Object.values(relationsByChar)) {
+    det.kinds.sort(
+      (a, b) => RELATION_PRIORITY.indexOf(a) - RELATION_PRIORITY.indexOf(b)
+    );
+    det.primaryKind = det.kinds[0] ?? 'radical';
+  }
+
   return {
     center,
     radicalPeers,
     phoneticPeers,
     compoundBridges,
     confusablePeers,
+    antonymPeers,
+    componentPeers,
+    centerComponents,
+    decompositionTree,
+    relationsByChar,
   };
 }

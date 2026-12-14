@@ -2155,9 +2155,9 @@ export function WritingCompositionView() {
           <span className="text-[10px] font-mono uppercase text-outline mr-1">
             {t('Từ vựng gợi ý:', 'Lesson Vocab:')}
           </span>
-          {activePrompt.suggestedVocab.map((word) => (
+          {activePrompt.suggestedVocab.map((word, idx) => (
             <button
-              key={word}
+              key={`${word}:${idx}`}
               type="button"
               onClick={() =>
                 setDraftForActive(draft ? `${draft}${word}` : word)
