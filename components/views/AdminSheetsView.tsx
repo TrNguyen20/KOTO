@@ -52,12 +52,14 @@ import {
   buildJsonBackupPayload,
   computeLearnerAnalyticsRows,
   createMasterSpreadsheet,
+  CURRICULUM_SHEET_TABS,
   ensureKotoTabs,
   extractSpreadsheetId,
   generateExcelSpreadsheetMl,
   inspectSpreadsheet,
   isGoogleTokenInvalidError,
   KOTO_SHEET_TABS,
+  LEARNER_SHEET_TABS,
   listDriveSpreadsheets,
   parseOfflineImportFile,
   pullCurriculumFromGoogleSheets,
@@ -66,6 +68,8 @@ import {
   pushAllToGoogleSheets,
   SheetCurriculumPullDiff,
   SheetPushCounts,
+  SheetPushMode,
+  SheetPushProgress,
   SheetUserPullDiff,
 } from '@/lib/sheets-sync';
 import { localizeAccountRole, localizeAccountStatus } from '@/lib/koto-i18n';
@@ -85,6 +89,7 @@ type ConfirmModalState =
     }
   | {
       type: 'push-sheets';
+      mode: SheetPushMode;
       spreadsheetId: string;
       spreadsheetTitle: string;
       counts: SheetPushCounts;
@@ -176,6 +181,10 @@ export function AdminSheetsView() {
   const [hasMoreUsers, setHasMoreUsers] = useState(false);
   const [totalUsersCount, setTotalUsersCount] = useState(0);
   const [pendingUsersCount, setPendingUsersCount] = useState(0);
+
+  // Selective Push Mode & Chunk Progress
+  const [pushMode, setPushMode] = useState<SheetPushMode>('full');
+  const [pushProgress, setPushProgress] = useState<SheetPushProgress | null>(null);
 
   // Explicit In-App Confirmation Modal
   const [confirmModal, setConfirmModal] = useState<ConfirmModalState>(null);
@@ -446,16 +455,19 @@ export function AdminSheetsView() {
     }
   };
 
-  const handlePreparePush = async () => {
+  const handlePreparePush = async (targetMode: SheetPushMode = pushMode) => {
     const tok = requireToken();
     if (!tok || !sheetConfig?.spreadsheetId) return;
     setBusyAction('prepare-push');
+    setPushProgress(null);
     setErrorBanner(null);
     try {
-      const fullUsers = await fetchAllUsersForAdmin();
-      const preview = await buildFullSheetPayload(fullUsers, userEmail);
+      const fullUsers =
+        targetMode === 'curriculum' ? [] : await fetchAllUsersForAdmin();
+      const preview = await buildFullSheetPayload(fullUsers, userEmail, targetMode);
       setConfirmModal({
         type: 'push-sheets',
+        mode: targetMode,
         spreadsheetId: sheetConfig.spreadsheetId,
         spreadsheetTitle: sheetConfig.spreadsheetTitle,
         counts: preview.counts,
@@ -568,18 +580,18 @@ export function AdminSheetsView() {
       setErrorBanner(null);
       try {
         const fullUsers = await fetchAllUsersForAdmin();
-        const { valueRanges, counts } = await buildFullSheetPayload(fullUsers, userEmail);
+        const { valueRanges, counts } = await buildFullSheetPayload(fullUsers, userEmail, 'full');
         const xml = generateExcelSpreadsheetMl(valueRanges);
         const dateTag = new Date().toISOString().slice(0, 10);
         triggerBlobDownload(
           xml,
-          `koto-database-13tabs-${dateTag}.xls`,
+          `koto-database-18tabs-${dateTag}.xls`,
           'application/vnd.ms-excel;charset=utf-8'
         );
         showToast(
           tr(
-            `Đã tải xuống file Excel 13 bảng (${counts.users} tài khoản, ${counts.vocab} từ vựng, ${counts.drills} bài tập)!`,
-            `Downloaded 13-tab Excel workbook (${counts.users} users, ${counts.vocab} vocab, ${counts.drills} drills)!`
+            `Đã tải xuống file Excel ${counts.tabsCount} bảng (${counts.users} tài khoản, ${counts.vocab} từ vựng, ${counts.kanjiMaster} Kanji Jōyō, ${counts.joyoCompounds} từ ghép)!`,
+            `Downloaded ${counts.tabsCount}-tab Excel workbook (${counts.users} users, ${counts.vocab} vocab, ${counts.kanjiMaster} Jōyō Kanji, ${counts.joyoCompounds} compounds)!`
           )
         );
       } catch (err) {
@@ -598,17 +610,17 @@ export function AdminSheetsView() {
       setErrorBanner(null);
       try {
         const fullUsers = await fetchAllUsersForAdmin();
-        const payload = await buildJsonBackupPayload(fullUsers, userEmail);
+        const payload = await buildJsonBackupPayload(fullUsers, userEmail, 'full');
         const dateTag = new Date().toISOString().slice(0, 10);
         triggerBlobDownload(
           JSON.stringify(payload, null, 2),
-          `koto-backup-${dateTag}.json`,
+          `koto-backup-18tabs-${dateTag}.json`,
           'application/json;charset=utf-8'
         );
         showToast(
           tr(
-            `Đã xuất bản sao lưu JSON đầy đủ 13 bảng (${payload.counts.vocab} từ vựng).`,
-            `Exported full 13-table JSON backup (${payload.counts.vocab} vocab).`
+            `Đã xuất bản sao lưu JSON đầy đủ ${payload.counts.tabsCount} bảng (${payload.counts.kanjiMaster} Kanji Jōyō, ${payload.counts.vocab} từ vựng).`,
+            `Exported full ${payload.counts.tabsCount}-table JSON backup (${payload.counts.kanjiMaster} Jōyō Kanji, ${payload.counts.vocab} vocab).`
           )
         );
       } catch (err) {
@@ -961,19 +973,36 @@ export function AdminSheetsView() {
 
     if (confirmModal.type === 'push-sheets') {
       setBusyAction('push-sheets');
+      setPushProgress(null);
       setErrorBanner(null);
       try {
         const result = await pushAllToGoogleSheets(
           tok,
           confirmModal.spreadsheetId,
           confirmModal.usersSnapshot,
-          userEmail
+          userEmail,
+          {
+            mode: confirmModal.mode,
+            onProgress: (p) => setPushProgress(p),
+          }
         );
         const nowIso = new Date().toISOString();
+        const modeLabelVi =
+          confirmModal.mode === 'full'
+            ? '18 tab đầy đủ'
+            : confirmModal.mode === 'learner'
+              ? '7 tab Học viên'
+              : '12 tab Giáo trình & Kanji';
+        const modeLabelEn =
+          confirmModal.mode === 'full'
+            ? '18 full tabs'
+            : confirmModal.mode === 'learner'
+              ? '7 Learner tabs'
+              : '12 Curriculum & Kanji tabs';
         const summary = tr(
-          `Đã đẩy 13 tab (${result.counts.users} tài khoản, ${result.counts.vocab} từ vựng, ${result.counts.grammar} ngữ pháp, ${result.counts.kanji} kanji, ${result.counts.listening} nghe, ${result.counts.reading} đọc hiểu, ${result.counts.drills} bài tập)`,
-          `Pushed 13 tabs (${result.counts.users} users, ${result.counts.vocab} vocab, ${result.counts.grammar} grammar, ${result.counts.kanji} kanji, ${result.counts.listening} listening, ${result.counts.reading} reading, ${result.counts.drills} drills)`
-        );
+          `Đã đẩy ${modeLabelVi} (${result.counts.totalRows} dòng / ${result.chunksExecuted} lô · ${result.counts.users} học viên, ${result.counts.kanjiMaster} Kanji Jōyō, ${result.counts.joyoCompounds} từ ghép)`,
+          `Pushed ${modeLabelEn} (${result.counts.totalRows} rows / ${result.chunksExecuted} batches · ${result.counts.users} users, ${result.counts.kanjiMaster} Jōyō Kanji, ${result.counts.joyoCompounds} compounds)`
+        ).slice(0, 280);
         const nextConfig: Omit<WorkspaceSheetConfigRecord, 'updatedAt'> = {
           spreadsheetId: result.meta.spreadsheetId,
           spreadsheetUrl: result.meta.spreadsheetUrl,
@@ -988,8 +1017,8 @@ export function AdminSheetsView() {
         setConfirmModal(null);
         showToast(
           tr(
-            `Đã sao lưu trọn vẹn 13 tab (${AVAILABLE_LESSONS_COUNT} bài N5–N1) lên Google Sheets!`,
-            `All 13 KOTO tabs (${AVAILABLE_LESSONS_COUNT} N5–N1 lessons) pushed to Google Sheets!`
+            `Đã đồng bộ ${modeLabelVi} (${result.counts.totalRows} dòng / ${result.chunksExecuted} lô) lên Google Sheets!`,
+            `Synced ${modeLabelEn} (${result.counts.totalRows} rows / ${result.chunksExecuted} batches) to Google Sheets!`
           )
         );
       } catch (err) {
@@ -1000,6 +1029,7 @@ export function AdminSheetsView() {
         );
       } finally {
         setBusyAction(null);
+        setPushProgress(null);
       }
       return;
     }
@@ -1062,8 +1092,8 @@ export function AdminSheetsView() {
           </h1>
           <p className="text-xs sm:text-sm text-on-surface-variant mt-1">
             {tr(
-              'Phê duyệt tài khoản Google Sign-In trên Firestore và đồng bộ 2 chiều đầy đủ 13 bảng (12 kho dữ liệu + Learner_Analytics) với Google Sheets.',
-              'Manage Google Sign-In approvals in Firestore and synchronize all 13 relational tabs (12 curriculum/user banks + Learner_Analytics) with Google Sheets.'
+              'Phê duyệt tài khoản Google Sign-In trên Firestore và đồng bộ 2 chiều theo mô hình 18 bảng (Học viên, Điểm chi tiết, Nhật ký thi/AI, 2.136 Kanji Jōyō, 214 Bộ thủ & Từ ghép) với Google Sheets.',
+              'Manage Google Sign-In approvals in Firestore and synchronize the 18-tab KOTO schema (learners, lesson details, exam/AI logs, 2,136 Jōyō Kanji, 214 Radicals & compounds) with Google Sheets.'
             )}
           </p>
         </div>
@@ -1147,8 +1177,8 @@ export function AdminSheetsView() {
               <div>
                 •{' '}
                 {tr(
-                  'Gợi ý: Bạn vẫn có thể xuất Excel 13 bảng, sao lưu JSON và biên tập từ vựng/bài tập trực tiếp bên dưới mà không cần OAuth.',
-                  'Tip: Zero-OAuth Excel/JSON Export & Inline Curriculum Editor below work immediately without Sheets OAuth.'
+                  'Gợi ý: Bạn vẫn có thể xuất Excel 18 bảng, sao lưu JSON và biên tập từ vựng/bài tập trực tiếp bên dưới mà không cần OAuth.',
+                  'Tip: Zero-OAuth 18-tab Excel/JSON Export & Inline Curriculum Editor below work immediately without Sheets OAuth.'
                 )}
               </div>
             </div>
@@ -1254,8 +1284,8 @@ export function AdminSheetsView() {
             </div>
             <p className="text-[11px] text-outline">
               {tr(
-                'Tải trọn bộ 13 bảng dữ liệu (bao gồm Bài 00 Kana & N5–N1) về Excel/JSON hoặc nạp lại tệp đã chỉnh sửa thẳng vào Firestore.',
-                'Download all 13 relational tables (incl. Lesson 00 Kana & N5–N1) as Excel/JSON, or import edited files straight to Firestore.'
+                `Tải trọn bộ ${KOTO_SHEET_TABS.length} bảng dữ liệu (Học viên, Tiến độ bài, Nhật ký thi, 2.136 Kanji Jōyō, 214 Bộ thủ & N5–N1) về Excel/JSON hoặc nạp lại tệp đã chỉnh sửa thẳng vào Firestore.`,
+                `Download all ${KOTO_SHEET_TABS.length} relational tables (Learners, Lesson Details, Activity Logs, 2,136 Jōyō Kanji, 214 Radicals & N5–N1) as Excel/JSON, or import edited files straight to Firestore.`
               )}
             </p>
           </div>
@@ -1272,7 +1302,7 @@ export function AdminSheetsView() {
               ) : (
                 <FileSpreadsheet className="w-3.5 h-3.5 text-tertiary" />
               )}
-              <span>{tr('Xuất Excel 13 Bảng (.xls)', 'Export 13-Tab Excel (.xls)')}</span>
+              <span>{tr(`Xuất Excel ${KOTO_SHEET_TABS.length} Bảng (.xls)`, `Export ${KOTO_SHEET_TABS.length}-Tab Excel (.xls)`)}</span>
             </button>
 
             <button
@@ -1389,81 +1419,152 @@ export function AdminSheetsView() {
 
         {/* Active Sheet Status & 2-Way Sync Buttons */}
         {sheetConfig ? (
-          <div className="p-4 rounded-md bg-surface-container-low border border-on-surface/12 flex flex-col xl:flex-row xl:items-center justify-between gap-4">
-            <div className="space-y-1 min-w-0">
-              <div className="flex items-center gap-2">
-                <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-xs bg-tertiary-fixed text-tertiary">
-                  {tr('ĐÃ KẾT NỐI', 'BOUND SHEET')}
-                </span>
-                <a
-                  href={sheetConfig.spreadsheetUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="font-serif text-base font-bold text-primary hover:underline inline-flex items-center gap-1 truncate"
+          <div className="p-4 rounded-md bg-surface-container-low border border-on-surface/12 space-y-4">
+            <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+              <div className="space-y-1 min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-xs bg-tertiary-fixed text-tertiary">
+                    {tr('ĐÃ KẾT NỐI', 'BOUND SHEET')}
+                  </span>
+                  <a
+                    href={sheetConfig.spreadsheetUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-serif text-base font-bold text-primary hover:underline inline-flex items-center gap-1 truncate"
+                  >
+                    <span className="truncate">{sheetConfig.spreadsheetTitle}</span>
+                    <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                  </a>
+                </div>
+                <div className="text-xs text-on-surface-variant">
+                  {sheetConfig.lastSyncSummary || tr('Đã kết nối với Google Sheets.', 'Connected to Google Sheets.')}
+                </div>
+                <div className="text-[11px] font-mono text-outline flex flex-wrap gap-4 tabular-nums">
+                  <span>
+                    {tr('Đẩy lên gần nhất', 'Last Push')}:{' '}
+                    {sheetConfig.lastPushAt
+                      ? new Date(sheetConfig.lastPushAt).toLocaleString(uiLocale === 'vi' ? 'vi-VN' : 'en-US')
+                      : tr('Chưa có', 'Never')}
+                  </span>
+                  <span>
+                    {tr('Kéo về gần nhất', 'Last Pull')}:{' '}
+                    {sheetConfig.lastPullAt
+                      ? new Date(sheetConfig.lastPullAt).toLocaleString(uiLocale === 'vi' ? 'vi-VN' : 'en-US')
+                      : tr('Chưa có', 'Never')}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => void handlePreparePush(pushMode)}
+                  disabled={!hasToken || busyAction !== null}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-md bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container cursor-pointer disabled:opacity-50 whitespace-nowrap"
                 >
-                  <span className="truncate">{sheetConfig.spreadsheetTitle}</span>
-                  <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-                </a>
-              </div>
-              <div className="text-xs text-on-surface-variant">
-                {sheetConfig.lastSyncSummary || tr('Đã kết nối với Google Sheets.', 'Connected to Google Sheets.')}
-              </div>
-              <div className="text-[11px] font-mono text-outline flex flex-wrap gap-4 tabular-nums">
-                <span>
-                  {tr('Đẩy lên gần nhất', 'Last Push')}:{' '}
-                  {sheetConfig.lastPushAt
-                    ? new Date(sheetConfig.lastPushAt).toLocaleString(uiLocale === 'vi' ? 'vi-VN' : 'en-US')
-                    : tr('Chưa có', 'Never')}
-                </span>
-                <span>
-                  {tr('Kéo về gần nhất', 'Last Pull')}:{' '}
-                  {sheetConfig.lastPullAt
-                    ? new Date(sheetConfig.lastPullAt).toLocaleString(uiLocale === 'vi' ? 'vi-VN' : 'en-US')
-                    : tr('Chưa có', 'Never')}
-                </span>
+                  {busyAction === 'prepare-push' ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <UploadCloud className="w-3.5 h-3.5" />
+                  )}
+                  <span>
+                    {pushMode === 'full'
+                      ? tr(`Đẩy ${KOTO_SHEET_TABS.length} Bảng → Sheets`, `Push All ${KOTO_SHEET_TABS.length} Tabs → Sheets`)
+                      : pushMode === 'learner'
+                        ? tr(`Đẩy ${LEARNER_SHEET_TABS.length + 1} Bảng Học viên → Sheets`, `Push ${LEARNER_SHEET_TABS.length + 1} Learner Tabs → Sheets`)
+                        : tr(`Đẩy ${CURRICULUM_SHEET_TABS.length + 1} Bảng Giáo trình & Kanji → Sheets`, `Push ${CURRICULUM_SHEET_TABS.length + 1} Curriculum Tabs → Sheets`)}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handlePreparePullUsers()}
+                  disabled={!hasToken || busyAction !== null}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-md bg-surface-container-lowest border border-on-surface/20 text-xs font-semibold text-on-surface hover:border-secondary cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                >
+                  {busyAction === 'prepare-pull-users' ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <DownloadCloud className="w-3.5 h-3.5 text-secondary" />
+                  )}
+                  <span>{tr('Kéo Users ← Sheets', 'Pull Users ← Sheets')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handlePreparePullCurriculum()}
+                  disabled={!hasToken || busyAction !== null}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-md bg-surface-container-lowest border border-primary/30 text-xs font-semibold text-primary hover:bg-primary-fixed/30 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                >
+                  {busyAction === 'prepare-pull-curriculum' ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <BookMarked className="w-3.5 h-3.5" />
+                  )}
+                  <span>{tr('Kéo Từ vựng & Bài tập ← Sheets', 'Pull Vocab & Drills ← Sheets')}</span>
+                </button>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => void handlePreparePush()}
-                disabled={!hasToken || busyAction !== null}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-md bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container cursor-pointer disabled:opacity-50"
+            {/* Selective Push Mode Control */}
+            <div className="pt-3 border-t border-on-surface/10 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+              <div
+                role="radiogroup"
+                aria-label={tr('Chế độ đẩy dữ liệu lên Google Sheets', 'Google Sheets Push Mode')}
+                className="inline-flex flex-wrap items-center gap-1 p-1 rounded-md bg-surface-container border border-on-surface/12 text-xs"
               >
-                {busyAction === 'prepare-push' ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <UploadCloud className="w-3.5 h-3.5" />
-                )}
-                <span>{tr('Đẩy 13 Bảng DB → Sheets', 'Push All 13 Tabs → Sheets')}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => void handlePreparePullUsers()}
-                disabled={!hasToken || busyAction !== null}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-md bg-surface-container-lowest border border-on-surface/20 text-xs font-semibold text-on-surface hover:border-secondary cursor-pointer disabled:opacity-50"
-              >
-                {busyAction === 'prepare-pull-users' ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <DownloadCloud className="w-3.5 h-3.5 text-secondary" />
-                )}
-                <span>{tr('Kéo Users ← Sheets', 'Pull Users ← Sheets')}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => void handlePreparePullCurriculum()}
-                disabled={!hasToken || busyAction !== null}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-md bg-surface-container-lowest border border-primary/30 text-xs font-semibold text-primary hover:bg-primary-fixed/30 cursor-pointer disabled:opacity-50"
-              >
-                {busyAction === 'prepare-pull-curriculum' ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <BookMarked className="w-3.5 h-3.5" />
-                )}
-                <span>{tr('Kéo Từ vựng & Bài tập ← Sheets', 'Pull Vocab & Drills ← Sheets')}</span>
-              </button>
+                {(
+                  [
+                    {
+                      id: 'full' as const,
+                      labelVi: `Đẩy đủ ${KOTO_SHEET_TABS.length} Bảng`,
+                      labelEn: `Full ${KOTO_SHEET_TABS.length} Tabs`,
+                    },
+                    {
+                      id: 'learner' as const,
+                      labelVi: `Chỉ Học viên (${LEARNER_SHEET_TABS.length + 1} Bảng)`,
+                      labelEn: `Learners Only (${LEARNER_SHEET_TABS.length + 1} Tabs)`,
+                    },
+                    {
+                      id: 'curriculum' as const,
+                      labelVi: `Chỉ Giáo trình & 2.136 Kanji (${CURRICULUM_SHEET_TABS.length + 1} Bảng)`,
+                      labelEn: `Curriculum & 2,136 Kanji (${CURRICULUM_SHEET_TABS.length + 1} Tabs)`,
+                    },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={pushMode === opt.id}
+                    disabled={busyAction !== null}
+                    onClick={() => setPushMode(opt.id)}
+                    className={`px-3 py-1.5 rounded-xs text-[11px] font-semibold whitespace-nowrap cursor-pointer transition-colors disabled:opacity-50 ${
+                      pushMode === opt.id
+                        ? 'bg-surface-container-lowest text-primary border border-primary/25'
+                        : 'text-on-surface-variant hover:text-on-surface'
+                    }`}
+                  >
+                    {tr(opt.labelVi, opt.labelEn)}
+                  </button>
+                ))}
+              </div>
+
+              <div className="text-[11px] text-outline leading-relaxed tabular-nums">
+                {pushMode === 'full' &&
+                  tr(
+                    'Đồng bộ toàn bộ 6 bảng học viên + 11 bảng giáo trình, 2.136 Kanji Jōyō & 214 bộ thủ (chia lô tự động).',
+                    'Syncs all 6 learner tabs + 11 curriculum, 2,136 Jōyō Kanji & 214 radical tabs using automatic chunked batches.'
+                  )}
+                {pushMode === 'learner' &&
+                  tr(
+                    'Chế độ nhanh hằng ngày: chỉ cập nhật Users, Progress, Analytics, Lesson_Progress_Detail, SRS_Snapshot, Exam_And_Activity_Logs + Sync_Logs.',
+                    'Fast daily sync: updates Users, Progress, Analytics, Lesson_Progress_Detail, SRS_Snapshot, Exam_And_Activity_Logs + Sync_Logs without overwriting static Kanji/curriculum.'
+                  )}
+                {pushMode === 'curriculum' &&
+                  tr(
+                    'Chỉ cập nhật 102 bài Minna, Kanji_Master_Joyo (2.141 chữ), Radicals_214, Joyo_Compounds_Bank + Sync_Logs; giữ nguyên bảng học viên.',
+                    'Updates 102 Minna lessons, Kanji_Master_Joyo (2,141 entries), Radicals_214, Joyo_Compounds_Bank + Sync_Logs while keeping learner tabs untouched.'
+                  )}
+              </div>
             </div>
           </div>
         ) : (
@@ -1899,7 +2000,12 @@ export function AdminSheetsView() {
               <span>
                 {confirmModal.type === 'create-sheet' && tr('Tạo Google Sheet chủ', 'Create Master Google Sheet')}
                 {confirmModal.type === 'ensure-tabs' && tr('Thêm các tab KOTO còn thiếu', 'Add Missing KOTO Tabs to Sheet')}
-                {confirmModal.type === 'push-sheets' && tr('Xác nhận đẩy 13 bảng CSDL lên Sheets', 'Confirm Pushing 13 Tabs to Google Sheets')}
+                {confirmModal.type === 'push-sheets' &&
+                  (confirmModal.mode === 'full'
+                    ? tr(`Xác nhận đẩy ${KOTO_SHEET_TABS.length} bảng CSDL lên Sheets`, `Confirm Pushing ${KOTO_SHEET_TABS.length} Tabs to Google Sheets`)
+                    : confirmModal.mode === 'learner'
+                      ? tr(`Xác nhận đẩy ${LEARNER_SHEET_TABS.length + 1} bảng Học viên lên Sheets`, `Confirm Pushing ${LEARNER_SHEET_TABS.length + 1} Learner Tabs`)
+                      : tr(`Xác nhận đẩy ${CURRICULUM_SHEET_TABS.length + 1} bảng Giáo trình & Kanji`, `Confirm Pushing ${CURRICULUM_SHEET_TABS.length + 1} Curriculum & Kanji Tabs`))}
                 {confirmModal.type === 'pull-users' && tr('Xác nhận kéo thay đổi học viên từ Sheets', 'Confirm Pulling User Changes from Sheets')}
                 {confirmModal.type === 'pull-curriculum' && tr('Xác nhận kéo Từ vựng & Bài tập từ Sheets', 'Confirm Pulling Custom Vocab & Drills')}
                 {confirmModal.type === 'offline-import' && tr('Xác nhận nhập dữ liệu ngoại tuyến vào Firestore', 'Confirm Offline File Import into Firestore')}
@@ -1926,23 +2032,81 @@ export function AdminSheetsView() {
               {confirmModal.type === 'push-sheets' && (
                 <>
                   <p>
-                    {tr('Thao tác này sẽ ghi đè dữ liệu vào', 'This will overwrite tabs in')}{' '}
-                    <strong className="text-on-surface">{confirmModal.spreadsheetTitle}</strong>{' '}
-                    {tr('và ghi nhận lịch sử vào', 'and append an entry to')} <strong className="font-mono">Sync_Logs</strong>:
+                    {tr('Thao tác này sẽ xóa sạch toàn bộ cột (A:Z) của các tab mục tiêu trong', 'This will clear (A:Z) and overwrite the target tabs in')}{' '}
+                    <strong className="text-on-surface">{confirmModal.spreadsheetTitle}</strong>,{' '}
+                    {tr('đẩy dữ liệu theo lô (chunked RAW) và ghi lịch sử vào', 'push data in chunked RAW batches, and append an entry to')}{' '}
+                    <strong className="font-mono">Sync_Logs</strong>:
                   </p>
                   <div className="p-3 rounded-md bg-surface-container-low border border-on-surface/10 font-mono text-[11px] grid grid-cols-2 gap-1.5 tabular-nums">
-                    <span>Users: {confirmModal.counts.users} {tr('dòng', 'rows')}</span>
-                    <span>Learner_Analytics: {confirmModal.counts.analytics} {tr('dòng', 'rows')}</span>
-                    <span>Curriculum_Index: {confirmModal.counts.curriculum} {tr('bài', 'lessons')}</span>
-                    <span>Vocab_Bank: {confirmModal.counts.vocab} {tr('từ', 'words')}</span>
-                    <span>Grammar_Bank: {confirmModal.counts.grammar} {tr('mẫu', 'patterns')}</span>
-                    <span>Kanji_Bank: {confirmModal.counts.kanji} kanji</span>
-                    <span>Listening_Bank: {confirmModal.counts.listening} {tr('đoạn', 'clips')}</span>
-                    <span>Reading_Bank: {confirmModal.counts.reading} {tr('bài', 'passages')}</span>
-                    <span>Challenges_Bank: {confirmModal.counts.challenges} {tr('câu', 'prompts')}</span>
-                    <span>Drills_Bank: {confirmModal.counts.drills} {tr('câu', 'drills')}</span>
-                    <span>SRS_Snapshot: {confirmModal.counts.srs} {tr('thẻ', 'cards')}</span>
+                    {confirmModal.mode !== 'curriculum' && (
+                      <>
+                        <span>Users: {confirmModal.counts.users} {tr('dòng', 'rows')}</span>
+                        <span>Learner_Analytics: {confirmModal.counts.analytics} {tr('dòng', 'rows')}</span>
+                        <span>Lesson_Progress_Detail: {confirmModal.counts.lessonProgress} {tr('dòng', 'rows')}</span>
+                        <span>SRS_Snapshot: {confirmModal.counts.srs} {tr('thẻ', 'cards')}</span>
+                        <span>Exam_And_Activity_Logs: {confirmModal.counts.activityLogs} {tr('nhật ký', 'logs')}</span>
+                      </>
+                    )}
+                    {confirmModal.mode !== 'learner' && (
+                      <>
+                        <span>Curriculum_Index: {confirmModal.counts.curriculum} {tr('bài', 'lessons')}</span>
+                        <span>Vocab_Bank: {confirmModal.counts.vocab} {tr('từ', 'words')}</span>
+                        <span>Grammar_Bank: {confirmModal.counts.grammar} {tr('mẫu', 'patterns')}</span>
+                        <span>Kanji_Bank (Minna): {confirmModal.counts.kanji} kanji</span>
+                        <span>Kanji_Master_Joyo: {confirmModal.counts.kanjiMaster} kanji</span>
+                        <span>Radicals_214: {confirmModal.counts.radicals214} {tr('bộ', 'radicals')}</span>
+                        <span>Joyo_Compounds_Bank: {confirmModal.counts.joyoCompounds} {tr('từ ghép', 'compounds')}</span>
+                        <span>Listening_Bank: {confirmModal.counts.listening} {tr('đoạn', 'clips')}</span>
+                        <span>Reading_Bank: {confirmModal.counts.reading} {tr('bài', 'passages')}</span>
+                        <span>Challenges_Bank: {confirmModal.counts.challenges} {tr('câu', 'prompts')}</span>
+                        <span>Drills_Bank: {confirmModal.counts.drills} {tr('câu', 'drills')}</span>
+                      </>
+                    )}
+                    <div className="col-span-2 pt-1.5 mt-1 border-t border-on-surface/10 flex flex-wrap justify-between gap-2 text-on-surface font-semibold">
+                      <span>
+                        {tr('Tổng dòng dữ liệu', 'Total Data Rows')}: {confirmModal.counts.totalRows.toLocaleString()}
+                      </span>
+                      <span>
+                        {tr('Số lô API (≤2.200 dòng/lô)', 'API Batches (≤2,200 rows/batch)')}: {confirmModal.counts.estimatedChunks}
+                      </span>
+                    </div>
                   </div>
+
+                  {busyAction === 'push-sheets' && pushProgress && (
+                    <div className="p-3 rounded-md bg-surface-container border border-primary/25 space-y-2 tabular-nums">
+                      <div className="flex items-center justify-between text-[11px] font-mono">
+                        <span className="font-semibold text-primary">
+                          {pushProgress.phase === 'inspecting' && tr('Đang kiểm tra bảng tính...', 'Inspecting spreadsheet...')}
+                          {pushProgress.phase === 'preparing' && tr('Đang đóng gói dữ liệu...', 'Preparing payload...')}
+                          {pushProgress.phase === 'clearing' && tr('Đang làm sạch các tab mục tiêu...', 'Clearing target tabs...')}
+                          {pushProgress.phase === 'writing' &&
+                            tr(
+                              `Đang ghi lô ${pushProgress.chunkIndex}/${pushProgress.totalChunks} · ${pushProgress.currentTab}`,
+                              `Writing batch ${pushProgress.chunkIndex}/${pushProgress.totalChunks} · ${pushProgress.currentTab}`
+                            )}
+                          {pushProgress.phase === 'logging' && tr('Đang ghi nhật ký Sync_Logs...', 'Writing Sync_Logs...')}
+                          {pushProgress.phase === 'done' && tr('Hoàn tất đồng bộ!', 'Sync complete!')}
+                        </span>
+                        <span className="text-on-surface-variant">
+                          {pushProgress.rowsWritten.toLocaleString()} / {Math.max(pushProgress.totalRows, 1).toLocaleString()}
+                        </span>
+                      </div>
+                      <div className="w-full h-1.5 rounded-xs bg-surface-container-lowest overflow-hidden border border-on-surface/10">
+                        <div
+                          className="h-full bg-primary transition-transform duration-150 origin-left"
+                          style={{
+                            transform: `scaleX(${
+                              pushProgress.totalRows > 0
+                                ? Math.min(1, Math.max(0.05, pushProgress.rowsWritten / pushProgress.totalRows))
+                                : pushProgress.phase === 'done'
+                                  ? 1
+                                  : 0.12
+                            })`,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  )}
                 </>
               )}
               {confirmModal.type === 'pull-users' && (

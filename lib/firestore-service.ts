@@ -1434,6 +1434,16 @@ export async function fetchAllUsersForAdmin(): Promise<AdminUserRow[]> {
         // Admin fallback if collection empty
       }
 
+      let writingSubmissions: WritingSubmissionRecord[] = [];
+      try {
+        const writingSnap = await getDocs(
+          query(collection(db, 'users', uid, 'writingSubmissions'), limit(100))
+        );
+        writingSubmissions = writingSnap.docs.map((d) => d.data() as WritingSubmissionRecord);
+      } catch {
+        // Admin fallback if collection empty
+      }
+
       return {
         account: { ...account, uid },
         email,
@@ -1442,6 +1452,7 @@ export async function fetchAllUsersForAdmin(): Promise<AdminUserRow[]> {
         srsCards,
         examAttempts,
         senseiSessions,
+        writingSubmissions,
       } satisfies AdminUserRow;
     })
   );

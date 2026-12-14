@@ -331,6 +331,7 @@ export interface AdminUserRow {
   srsCards?: SrsCardRecord[];
   examAttempts?: ExamAttemptRecord[];
   senseiSessions?: SenseiSessionRecord[];
+  writingSubmissions?: WritingSubmissionRecord[];
 }
 
 export interface AdminUserPageResult {

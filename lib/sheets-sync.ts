@@ -12,21 +12,59 @@ import { AVAILABLE_LESSONS_COUNT, MINNA_LESSONS_META } from '@/lib/minna-index';
 import { getActiveCurriculumOverrides } from '@/lib/minna/loader';
 import { loadAllN5Lessons, loadBaseN5Lessons } from '@/lib/minna/n5-engine';
 
-export const KOTO_SHEET_TABS = [
+import { buildMergedKanjiCatalog, KANGXI_RADICALS } from '@/lib/kanji-knowledge';
+import {
+  getCachedJoyoCompounds,
+  getJoyoVocabVersion,
+  preloadAllJoyoVocabPacks,
+} from '@/lib/kanji-vocab-loader';
+
+export type SheetPushMode = 'full' | 'learner' | 'curriculum';
+
+export const LEARNER_SHEET_TABS = [
   'Users',
   'Progress',
   'Learner_Analytics',
+  'Lesson_Progress_Detail',
+  'SRS_Snapshot',
+  'Exam_And_Activity_Logs',
+] as const;
+
+export const CURRICULUM_SHEET_TABS = [
   'Curriculum_Index',
   'Vocab_Bank',
   'Grammar_Bank',
   'Kanji_Bank',
+  'Kanji_Master_Joyo',
+  'Radicals_214',
+  'Joyo_Compounds_Bank',
   'Listening_Bank',
   'Reading_Bank',
   'Challenges_Bank',
   'Drills_Bank',
-  'SRS_Snapshot',
+] as const;
+
+export const KOTO_SHEET_TABS = [
+  ...LEARNER_SHEET_TABS,
+  ...CURRICULUM_SHEET_TABS,
   'Sync_Logs',
 ] as const;
+
+export function getTabsForPushMode(mode: SheetPushMode): string[] {
+  if (mode === 'learner') return [...LEARNER_SHEET_TABS];
+  if (mode === 'curriculum') return [...CURRICULUM_SHEET_TABS];
+  return [...LEARNER_SHEET_TABS, ...CURRICULUM_SHEET_TABS];
+}
+
+export interface SheetPushProgress {
+  phase: 'inspecting' | 'preparing' | 'clearing' | 'writing' | 'logging' | 'done';
+  mode: SheetPushMode;
+  chunkIndex: number;
+  totalChunks: number;
+  rowsWritten: number;
+  totalRows: number;
+  currentTab: string;
+}
 
 export interface SheetMetadataResult {
   spreadsheetId: string;
@@ -56,15 +94,23 @@ export interface SheetCurriculumPullDiff {
 export interface SheetPushCounts {
   users: number;
   analytics: number;
+  lessonProgress: number;
+  srs: number;
+  activityLogs: number;
   curriculum: number;
   vocab: number;
   grammar: number;
   kanji: number;
+  kanjiMaster: number;
+  radicals214: number;
+  joyoCompounds: number;
   listening: number;
   reading: number;
   challenges: number;
   drills: number;
-  srs: number;
+  totalRows: number;
+  tabsCount: number;
+  estimatedChunks: number;
 }
 
 export function extractSpreadsheetId(rawInput: string): string | null {
@@ -361,440 +407,895 @@ export function computeLearnerAnalyticsRows(users: AdminUserRow[]): LearnerAnaly
   });
 }
 
+type SheetCell = string | number | boolean;
+export type SheetValueRange = { range: string; values: SheetCell[][] };
+
+function sanitizeCell(val: unknown): SheetCell {
+  if (typeof val === 'boolean') return val;
+  if (typeof val === 'number') return Number.isFinite(val) ? val : 0;
+  if (val === null || val === undefined) return '';
+  const str = String(val);
+  return str.length > 48_000 ? `${str.slice(0, 47_997)}...` : str;
+}
+
+function sanitizeRows(rows: unknown[][]): SheetCell[][] {
+  return rows.map((row) => row.map(sanitizeCell));
+}
+
+function formatTimestampCell(ms?: number, ts?: unknown): string {
+  if (typeof ms === 'number' && Number.isFinite(ms) && ms > 0) {
+    return new Date(ms).toISOString();
+  }
+  if (ts && typeof ts === 'object') {
+    const rec = ts as { toMillis?: () => number; seconds?: number };
+    if (typeof rec.toMillis === 'function') {
+      const m = rec.toMillis();
+      if (Number.isFinite(m) && m > 0) return new Date(m).toISOString();
+    }
+    if (typeof rec.seconds === 'number' && Number.isFinite(rec.seconds) && rec.seconds > 0) {
+      return new Date(rec.seconds * 1000).toISOString();
+    }
+  }
+  if (typeof ts === 'string' && ts.trim()) return ts.trim();
+  return '';
+}
+
+export function chunkValueRanges(
+  ranges: SheetValueRange[],
+  maxRowsPerBatch = 2200
+): {
+  chunks: SheetValueRange[][];
+  totalRows: number;
+} {
+  const safeMax = Math.max(200, Math.round(maxRowsPerBatch));
+  const chunks: SheetValueRange[][] = [];
+  let currentChunk: SheetValueRange[] = [];
+  let currentCount = 0;
+  let totalRows = 0;
+
+  const flush = () => {
+    if (currentChunk.length > 0) {
+      chunks.push(currentChunk);
+      currentChunk = [];
+      currentCount = 0;
+    }
+  };
+
+  for (const vr of ranges) {
+    const tabName = vr.range.split('!')[0] || 'Sheet';
+    const rows = vr.values;
+    if (!rows || rows.length === 0) continue;
+    totalRows += rows.length;
+
+    let offset = 0;
+    while (offset < rows.length) {
+      const remainingInBatch = safeMax - currentCount;
+      if (remainingInBatch <= 0) {
+        flush();
+        continue;
+      }
+      const take = Math.min(remainingInBatch, rows.length - offset);
+      const slice = rows.slice(offset, offset + take);
+      currentChunk.push({
+        range: `${tabName}!A${offset + 1}`,
+        values: slice,
+      });
+      currentCount += take;
+      offset += take;
+      if (currentCount >= safeMax) {
+        flush();
+      }
+    }
+  }
+
+  flush();
+  return { chunks, totalRows };
+}
+
+async function fetchWithRetry(
+  url: string,
+  init: RequestInit,
+  maxRetries = 3
+): Promise<Response> {
+  const backoffMs = [800, 2000, 4500];
+  let lastRes: Response | null = null;
+  for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
+    const res = await fetch(url, init);
+    lastRes = res;
+    if (res.status !== 429 && res.status !== 503 && res.status !== 502) {
+      return res;
+    }
+    if (attempt === maxRetries) {
+      return res;
+    }
+    const retryAfterSec = Number(res.headers.get('Retry-After'));
+    const waitMs =
+      Number.isFinite(retryAfterSec) && retryAfterSec > 0
+        ? Math.min(10_000, retryAfterSec * 1000)
+        : (backoffMs[attempt] ?? 4500);
+    await new Promise((resolve) => setTimeout(resolve, waitMs));
+  }
+  return lastRes as Response;
+}
+
 export async function buildFullSheetPayload(
   users: AdminUserRow[],
-  actorEmail: string
+  actorEmail: string,
+  mode: SheetPushMode = 'full'
 ): Promise<{
-  valueRanges: { range: string; values: (string | number | boolean)[][] }[];
+  valueRanges: SheetValueRange[];
   counts: SheetPushCounts;
 }> {
   const nowIso = new Date().toISOString();
-  const overrides = getActiveCurriculumOverrides();
-  const customVocabIds = new Set((overrides?.customVocab ?? []).map((v) => v.id));
-  const customDrillIds = new Set((overrides?.customDrills ?? []).map((d) => d.id));
+  const includeLearner = mode !== 'curriculum';
+  const includeCurriculum = mode !== 'learner';
+  const valueRanges: SheetValueRange[] = [];
 
-  const usersRows: (string | number | boolean)[][] = [
-    [
-      'uid',
-      'email',
-      'displayName',
-      'role',
-      'status',
-      'activeLessonNumber',
-      'completedLessonsCount',
-      'updatedAt',
-    ],
-    ...users.map((u) => [
-      u.account.uid,
-      u.email,
-      u.account.displayName,
-      u.account.role,
-      u.account.status,
-      u.account.activeLessonNumber,
-      u.account.completedLessonsCount,
-      nowIso,
-    ]),
-  ];
+  let analyticsCount = 0;
+  let lessonProgressCount = 0;
+  let srsCount = 0;
+  let activityLogsCount = 0;
 
-  const progressRows: (string | number | boolean)[][] = [
-    [
-      'uid',
-      'email',
-      'activeJlpt',
-      'activeLessonNumber',
-      'completedLessons',
-      'srsDueCount',
-      'srsReviewedCount',
-      'srsMasteredCount',
-      'streakDays',
-      'examBestScore',
-      'bookmarkedKanji',
-      'weeklyMinutes',
-      'updatedAt',
-    ],
-    ...users.map((u) => {
-      const p = u.progress;
-      const srsTotal = u.srsCards?.length ?? p?.srsQueue?.length ?? 0;
-      const srsDue = u.srsCards
-        ? u.srsCards.filter((c) => c.dueAt <= Date.now()).length
-        : (p?.srsQueue?.length ?? 0);
-      return [
+  let curriculumCount = 0;
+  let vocabCount = 0;
+  let grammarCount = 0;
+  let kanjiCount = 0;
+  let kanjiMasterCount = 0;
+  let radicals214Count = 0;
+  let joyoCompoundsCount = 0;
+  let listeningCount = 0;
+  let readingCount = 0;
+  let challengesCount = 0;
+  let drillsCount = 0;
+
+  if (includeLearner) {
+    const nowMs = Date.now();
+    const usersRows = sanitizeRows([
+      [
+        'uid',
+        'email',
+        'displayName',
+        'role',
+        'status',
+        'activeLessonNumber',
+        'completedLessonsCount',
+        'updatedAt',
+      ],
+      ...users.map((u) => [
         u.account.uid,
         u.email,
-        p?.activeJlpt ?? 'N5',
-        p?.activeLessonNumber ?? u.account.activeLessonNumber,
-        (p?.completedLessons ?? []).join(','),
-        srsDue || srsTotal,
-        p?.srsReviewedCount ?? 0,
-        p?.srsMasteredCount ?? 0,
-        p?.streakDays ?? 0,
-        p?.examBestScore ?? 0,
-        (p?.bookmarkedKanji ?? []).join(','),
-        (p?.weeklyMinutes ?? [0, 0, 0, 0, 0, 0, 0]).join(','),
+        u.account.displayName,
+        u.account.role,
+        u.account.status,
+        u.account.activeLessonNumber,
+        u.account.completedLessonsCount,
         nowIso,
-      ];
-    }),
-  ];
+      ]),
+    ]);
 
-  const analyticsComputed = computeLearnerAnalyticsRows(users);
-  const analyticsRows: (string | number | boolean)[][] = [
-    [
-      'uid',
-      'email',
-      'displayName',
-      'status',
-      'activeLessonNumber',
-      'completedLessonsCount',
-      'masteredLessonsCount',
-      'avg4PillarPct',
-      'kanaMastered',
-      'kanaQuizPct',
-      'kanaTracedCount',
-      'bestMockScore',
-      'examAttemptsCount',
-      'avgExamPct',
-      'srsDueCount',
-      'srsMasteredCount',
-      'senseiSessionsCount',
-      'avgSenseiNaturalness',
-      'weeklyMinutesTotal',
-      'streakDays',
-      'lastStudyDate',
-    ],
-    ...analyticsComputed.map((a) => [
-      a.uid,
-      a.email,
-      a.displayName,
-      a.status,
-      a.activeLessonNumber,
-      a.completedLessonsCount,
-      a.masteredLessonsCount,
-      a.avg4PillarPct,
-      a.kanaMastered,
-      a.kanaQuizPct,
-      a.kanaTracedCount,
-      a.bestMockScore,
-      a.examAttemptsCount,
-      a.avgExamPct,
-      a.srsDueCount,
-      a.srsMasteredCount,
-      a.senseiSessionsCount,
-      a.avgSenseiNaturalness,
-      a.weeklyMinutesTotal,
-      a.streakDays,
-      a.lastStudyDate,
-    ]),
-  ];
-
-  const curriculumRows: (string | number | boolean)[][] = [
-    [
-      'lessonNumber',
-      'jlpt',
-      'unitNumber',
-      'titleJp',
-      'titleEn',
-      'titleVi',
-      'topicTag',
-      'grammarSummary',
-      'status',
-    ],
-    [
-      0,
-      'Pre-N5',
-      0,
-      'ひらがな・カタカナ',
-      'Kana Alphabet & Pronunciation',
-      'Bảng chữ cái & Phát âm chuẩn (Kana)',
-      'Kana Foundation · Bài 00',
-      'Gojūon 46 | Dakuten & Handakuten | Yōon | Sokuon & Chōonpu | 20Q Quiz',
-      'available',
-    ],
-    ...MINNA_LESSONS_META.map((m) => [
-      m.lessonNumber,
-      m.jlpt,
-      m.unitNumber,
-      m.titleJp,
-      m.titleEn,
-      m.titleVi,
-      m.topicTag,
-      m.grammarSummary.join(' | '),
-      m.status,
-    ]),
-  ];
-
-  const vocabRows: (string | number | boolean)[][] = [
-    [
-      'id',
-      'lesson',
-      'word',
-      'reading',
-      'romaji',
-      'pos',
-      'meaningEn',
-      'meaningVi',
-      'pitchType',
-      'audioUrl',
-      'source',
-    ],
-  ];
-  const grammarRows: (string | number | boolean)[][] = [
-    ['id', 'lesson', 'shortLabel', 'title', 'patternFormula', 'summaryEn', 'summaryVi'],
-  ];
-  const kanjiRows: (string | number | boolean)[][] = [
-    [
-      'lesson',
-      'char',
-      'jlpt',
-      'strokes',
-      'radical',
-      'onyomi',
-      'kunyomi',
-      'meaning',
-      'meaningVi',
-      'mnemonic',
-    ],
-  ];
-  const listeningRows: (string | number | boolean)[][] = [
-    [
-      'id',
-      'lesson',
-      'title',
-      'speaker',
-      'plain',
-      'romaji',
-      'en',
-      'vi',
-      'question',
-      'correctId',
-      'pitchMoras',
-    ],
-  ];
-  const readingRows: (string | number | boolean)[][] = [
-    [
-      'lesson',
-      'title',
-      'titleEn',
-      'titleVi',
-      'sentencesCount',
-      'fullJapanese',
-      'questionPrompt',
-      'correctId',
-      'explanation',
-    ],
-  ];
-  const challengesRows: (string | number | boolean)[][] = [
-    [
-      'id',
-      'lesson',
-      'code',
-      'category',
-      'venue',
-      'promptTitle',
-      'promptDesc',
-      'fullJapanese',
-      'literalTranslation',
-      'pitchMoras',
-    ],
-  ];
-  const drillsRows: (string | number | boolean)[][] = [
-    ['id', 'lesson', 'prompt', 'en', 'optionsJson', 'correctIdx', 'explanation', 'source'],
-  ];
-
-  const packs = await loadAllN5Lessons();
-  for (const pack of packs) {
-    for (const v of pack.vocab) {
-      vocabRows.push([
-        v.id,
-        v.lesson,
-        v.word,
-        v.reading,
-        v.romaji,
-        v.pos,
-        v.meaningEn,
-        v.meaningVi,
-        v.pitchType,
-        v.audioUrl ?? '',
-        customVocabIds.has(v.id) ? 'custom' : 'core',
-      ]);
-    }
-    for (const g of pack.grammar) {
-      grammarRows.push([
-        g.id,
-        g.lesson,
-        g.shortLabel,
-        g.title,
-        g.patternFormula,
-        g.summaryEn,
-        g.summaryVi,
-      ]);
-    }
-    for (const k of pack.kanji) {
-      kanjiRows.push([
-        k.lesson,
-        k.char,
-        k.jlpt,
-        k.strokes,
-        k.radical,
-        k.onyomi,
-        k.kunyomi,
-        k.meaning,
-        k.meaningVi,
-        k.mnemonic,
-      ]);
-    }
-    for (const seg of pack.listening) {
-      listeningRows.push([
-        seg.id,
-        seg.lesson,
-        seg.title,
-        seg.speaker,
-        seg.plain,
-        seg.romaji,
-        seg.en,
-        seg.vi,
-        seg.comprehension.question,
-        seg.comprehension.correctId,
-        seg.pitchMoras.join('|'),
-      ]);
-    }
-    if (pack.reading) {
-      readingRows.push([
-        pack.reading.lesson,
-        pack.reading.title,
-        pack.reading.titleEn,
-        pack.reading.titleVi,
-        pack.reading.sentences.length,
-        pack.reading.sentences.map((s) => s.plain).join(' '),
-        pack.reading.question.prompt,
-        pack.reading.question.correctId,
-        pack.reading.question.explanation,
-      ]);
-    }
-    for (const ch of pack.exercises.challenges) {
-      challengesRows.push([
-        ch.id,
-        pack.lessonNumber,
-        ch.code,
-        ch.category,
-        ch.venue,
-        ch.promptTitle,
-        ch.promptDesc,
-        ch.fullJapanese,
-        ch.literalTranslation,
-        ch.pitchMoras.join('|'),
-      ]);
-    }
-    for (const d of pack.exercises.drills) {
-      drillsRows.push([
-        d.id,
-        pack.lessonNumber,
-        d.prompt,
-        d.en,
-        JSON.stringify(d.options),
-        d.correctIdx,
-        d.explanation,
-        customDrillIds.has(d.id) ? 'custom' : 'core',
-      ]);
-    }
-  }
-
-  const srsRows: (string | number | boolean)[][] = [
-    [
-      'uid',
-      'email',
-      'cardId',
-      'front',
-      'reading',
-      'meaning',
-      'jlpt',
-      'reps',
-      'intervalDays',
-      'easeFactor',
-      'lapses',
-      'dueAt',
-      'context',
-    ],
-  ];
-  for (const u of users) {
-    if (u.srsCards && u.srsCards.length > 0) {
-      for (const c of u.srsCards) {
-        srsRows.push([
+    const progressRows = sanitizeRows([
+      [
+        'uid',
+        'email',
+        'activeJlpt',
+        'activeLessonNumber',
+        'completedLessons',
+        'srsDueCount',
+        'srsReviewedCount',
+        'srsMasteredCount',
+        'streakDays',
+        'examBestScore',
+        'bookmarkedKanji',
+        'weeklyMinutes',
+        'updatedAt',
+      ],
+      ...users.map((u) => {
+        const p = u.progress;
+        const srsTotal = u.srsCards?.length ?? p?.srsQueue?.length ?? 0;
+        const srsDue = u.srsCards
+          ? u.srsCards.filter((c) => c.dueAt <= nowMs).length
+          : (p?.srsQueue?.length ?? 0);
+        return [
           u.account.uid,
           u.email,
-          c.id,
-          c.front,
-          c.reading,
-          c.meaning,
-          c.jlpt,
-          c.reps,
-          c.intervalDays,
-          c.easeFactor,
-          c.lapses,
-          c.dueAt ? new Date(c.dueAt).toISOString() : '',
-          c.context ?? '',
-        ]);
-      }
-    } else {
-      for (const c of u.progress?.srsQueue ?? []) {
-        srsRows.push([
+          p?.activeJlpt ?? 'N5',
+          p?.activeLessonNumber ?? u.account.activeLessonNumber,
+          (p?.completedLessons ?? []).join(','),
+          srsDue || srsTotal,
+          p?.srsReviewedCount ?? 0,
+          p?.srsMasteredCount ?? 0,
+          p?.streakDays ?? 0,
+          p?.examBestScore ?? 0,
+          (p?.bookmarkedKanji ?? []).join(','),
+          (p?.weeklyMinutes ?? [0, 0, 0, 0, 0, 0, 0]).join(','),
+          nowIso,
+        ];
+      }),
+    ]);
+
+    const analyticsComputed = computeLearnerAnalyticsRows(users);
+    analyticsCount = analyticsComputed.length;
+    const analyticsRows = sanitizeRows([
+      [
+        'uid',
+        'email',
+        'displayName',
+        'status',
+        'activeLessonNumber',
+        'completedLessonsCount',
+        'masteredLessonsCount',
+        'avg4PillarPct',
+        'kanaMastered',
+        'kanaQuizPct',
+        'kanaTracedCount',
+        'bestMockScore',
+        'examAttemptsCount',
+        'avgExamPct',
+        'srsDueCount',
+        'srsMasteredCount',
+        'senseiSessionsCount',
+        'avgSenseiNaturalness',
+        'weeklyMinutesTotal',
+        'streakDays',
+        'lastStudyDate',
+      ],
+      ...analyticsComputed.map((a) => [
+        a.uid,
+        a.email,
+        a.displayName,
+        a.status,
+        a.activeLessonNumber,
+        a.completedLessonsCount,
+        a.masteredLessonsCount,
+        a.avg4PillarPct,
+        a.kanaMastered,
+        a.kanaQuizPct,
+        a.kanaTracedCount,
+        a.bestMockScore,
+        a.examAttemptsCount,
+        a.avgExamPct,
+        a.srsDueCount,
+        a.srsMasteredCount,
+        a.senseiSessionsCount,
+        a.avgSenseiNaturalness,
+        a.weeklyMinutesTotal,
+        a.streakDays,
+        a.lastStudyDate,
+      ]),
+    ]);
+
+    const lessonProgressRaw: unknown[][] = [
+      [
+        'uid',
+        'email',
+        'lessonNumber',
+        'overallScore',
+        'mastered',
+        'coreCompletionPct',
+        'coreCompleted',
+        'drillsCorrect',
+        'drillsTotal',
+        'grammarCorrect',
+        'grammarTotal',
+        'listeningCorrect',
+        'listeningTotal',
+        'readingCorrect',
+        'readingTotal',
+        'kanjiPracticedCount',
+        'kanjiTracedCount',
+        'kanjiBlindPassedCount',
+        'kanjiTotal',
+        'kanjiBestScoresJson',
+      ],
+    ];
+    for (const u of users) {
+      const entries = Object.entries(u.progress?.lessonStats ?? {}).sort(
+        ([a], [b]) => Number(a) - Number(b)
+      );
+      for (const [lessonKey, stat] of entries) {
+        lessonProgressRaw.push([
           u.account.uid,
           u.email,
-          c.id,
-          c.front,
-          c.reading,
-          c.meaning,
-          c.jlpt,
-          0,
-          0,
-          2.5,
-          0,
-          '',
-          c.context ?? '',
+          Number.isFinite(Number(lessonKey)) ? Number(lessonKey) : lessonKey,
+          stat.overallScore ?? 0,
+          Boolean(stat.mastered),
+          stat.coreCompletionPct ?? 0,
+          Boolean(stat.coreCompleted),
+          stat.drillsCorrect ?? 0,
+          stat.drillsTotal ?? 0,
+          stat.grammarCorrect ?? 0,
+          stat.grammarTotal ?? 0,
+          stat.listeningCorrect ?? 0,
+          stat.listeningTotal ?? 0,
+          stat.readingCorrect ?? 0,
+          stat.readingTotal ?? 0,
+          stat.kanjiPracticedChars?.length ?? 0,
+          stat.kanjiTracedChars?.length ?? 0,
+          stat.kanjiBlindPassedChars?.length ?? 0,
+          stat.kanjiTotal ?? 0,
+          stat.kanjiBestScores && Object.keys(stat.kanjiBestScores).length > 0
+            ? JSON.stringify(stat.kanjiBestScores)
+            : '',
         ]);
       }
     }
-  }
+    const lessonProgressRows = sanitizeRows(lessonProgressRaw);
+    lessonProgressCount = lessonProgressRows.length - 1;
 
-  const counts: SheetPushCounts = {
-    users: users.length,
-    analytics: analyticsComputed.length,
-    curriculum: curriculumRows.length - 1,
-    vocab: vocabRows.length - 1,
-    grammar: grammarRows.length - 1,
-    kanji: kanjiRows.length - 1,
-    listening: listeningRows.length - 1,
-    reading: readingRows.length - 1,
-    challenges: challengesRows.length - 1,
-    drills: drillsRows.length - 1,
-    srs: srsRows.length - 1,
-  };
+    const srsRaw: unknown[][] = [
+      [
+        'uid',
+        'email',
+        'cardId',
+        'front',
+        'reading',
+        'meaning',
+        'jlpt',
+        'kind',
+        'lesson',
+        'reps',
+        'intervalDays',
+        'easeFactor',
+        'lapses',
+        'dueAt',
+        'context',
+      ],
+    ];
+    for (const u of users) {
+      if (u.srsCards && u.srsCards.length > 0) {
+        for (const c of u.srsCards) {
+          srsRaw.push([
+            u.account.uid,
+            u.email,
+            c.id,
+            c.front,
+            c.reading,
+            c.meaning,
+            c.jlpt,
+            c.kind ?? 'vocab',
+            c.lesson ?? 0,
+            c.reps,
+            c.intervalDays,
+            c.easeFactor,
+            c.lapses,
+            c.dueAt ? new Date(c.dueAt).toISOString() : '',
+            c.context ?? '',
+          ]);
+        }
+      } else {
+        for (const c of u.progress?.srsQueue ?? []) {
+          srsRaw.push([
+            u.account.uid,
+            u.email,
+            c.id,
+            c.front,
+            c.reading,
+            c.meaning,
+            c.jlpt,
+            'vocab',
+            0,
+            0,
+            0,
+            2.5,
+            0,
+            '',
+            c.context ?? '',
+          ]);
+        }
+      }
+    }
+    const srsRows = sanitizeRows(srsRaw);
+    srsCount = srsRows.length - 1;
 
-  const syncLogHeader: (string | number | boolean)[][] = [
-    ['timestamp', 'actorEmail', 'direction', 'summary'],
-    [
-      nowIso,
-      actorEmail,
-      'PUSH',
-      `13 Tabs · Users: ${counts.users}, Vocab: ${counts.vocab}, Grammar: ${counts.grammar}, Kanji: ${counts.kanji}, Listening: ${counts.listening}, Reading: ${counts.reading}, Challenges: ${counts.challenges}, Drills: ${counts.drills}`,
-    ],
-  ];
+    const activityLogsRaw: unknown[][] = [
+      [
+        'recordType',
+        'uid',
+        'email',
+        'recordId',
+        'jlptOrLesson',
+        'modeOrScenario',
+        'scoreOrPct',
+        'secondaryMetric',
+        'durationOrTurns',
+        'summary',
+        'createdAt',
+      ],
+    ];
+    for (const u of users) {
+      for (const ex of u.examAttempts ?? []) {
+        const topicSummary = Object.entries(ex.topicStats ?? {})
+          .map(([topic, val]) => `${topic}:${val.correct}/${val.total}`)
+          .join(' | ');
+        activityLogsRaw.push([
+          'exam',
+          u.account.uid,
+          u.email,
+          ex.id,
+          ex.jlpt,
+          `${ex.mode}:${ex.scope}`,
+          ex.scaledScore,
+          `${ex.correctCount}/${ex.totalQuestions} (${ex.percentage}%)`,
+          `${ex.durationSec}s`,
+          topicSummary,
+          formatTimestampCell(ex.createdAtMs, ex.createdAt),
+        ]);
+      }
+      for (const se of u.senseiSessions ?? []) {
+        activityLogsRaw.push([
+          'sensei',
+          u.account.uid,
+          u.email,
+          se.id,
+          `L${se.lessonNumber}`,
+          se.scenarioTitle || se.scenarioId,
+          se.avgNaturalness,
+          se.registerPolicy,
+          `${se.turnCount} turns`,
+          (se.mistakeNotes ?? []).slice(0, 3).join(' | '),
+          formatTimestampCell(se.updatedAtMs, se.updatedAt || se.createdAt),
+        ]);
+      }
+      for (const wr of u.writingSubmissions ?? []) {
+        activityLogsRaw.push([
+          'writing',
+          u.account.uid,
+          u.email,
+          wr.id,
+          `L${wr.lessonNumber}`,
+          wr.promptTitle || wr.promptId,
+          wr.naturalnessScore,
+          wr.targetGrammarUsed ? 'grammar_ok' : 'grammar_missing',
+          `${(wr.submissionText || '').length} chars`,
+          wr.correctedJapanese || wr.keyTakeaway || wr.feedback,
+          formatTimestampCell(wr.createdAtMs, wr.createdAt),
+        ]);
+      }
+    }
+    const activityLogsRows = sanitizeRows(activityLogsRaw);
+    activityLogsCount = activityLogsRows.length - 1;
 
-  return {
-    valueRanges: [
+    valueRanges.push(
       { range: 'Users!A1', values: usersRows },
       { range: 'Progress!A1', values: progressRows },
       { range: 'Learner_Analytics!A1', values: analyticsRows },
+      { range: 'Lesson_Progress_Detail!A1', values: lessonProgressRows },
+      { range: 'SRS_Snapshot!A1', values: srsRows },
+      { range: 'Exam_And_Activity_Logs!A1', values: activityLogsRows }
+    );
+  }
+
+  if (includeCurriculum) {
+    const overrides = getActiveCurriculumOverrides();
+    const customVocabIds = new Set((overrides?.customVocab ?? []).map((v) => v.id));
+    const customDrillIds = new Set((overrides?.customDrills ?? []).map((d) => d.id));
+
+    const curriculumRows = sanitizeRows([
+      [
+        'lessonNumber',
+        'jlpt',
+        'unitNumber',
+        'titleJp',
+        'titleEn',
+        'titleVi',
+        'topicTag',
+        'grammarSummary',
+        'status',
+      ],
+      [
+        0,
+        'Pre-N5',
+        0,
+        'ひらがな・カタカナ',
+        'Kana Alphabet & Pronunciation',
+        'Bảng chữ cái & Phát âm chuẩn (Kana)',
+        'Kana Foundation · Bài 00',
+        'Gojūon 46 | Dakuten & Handakuten | Yōon | Sokuon & Chōonpu | 20Q Quiz',
+        'available',
+      ],
+      ...MINNA_LESSONS_META.map((m) => [
+        m.lessonNumber,
+        m.jlpt,
+        m.unitNumber,
+        m.titleJp,
+        m.titleEn,
+        m.titleVi,
+        m.topicTag,
+        m.grammarSummary.join(' | '),
+        m.status,
+      ]),
+    ]);
+    curriculumCount = curriculumRows.length - 1;
+
+    const vocabRaw: unknown[][] = [
+      [
+        'id',
+        'lesson',
+        'word',
+        'reading',
+        'romaji',
+        'pos',
+        'meaningEn',
+        'meaningVi',
+        'pitchType',
+        'audioUrl',
+        'source',
+      ],
+    ];
+    const grammarRaw: unknown[][] = [
+      ['id', 'lesson', 'shortLabel', 'title', 'patternFormula', 'summaryEn', 'summaryVi'],
+    ];
+    const kanjiRaw: unknown[][] = [
+      [
+        'lesson',
+        'char',
+        'jlpt',
+        'strokes',
+        'radical',
+        'onyomi',
+        'kunyomi',
+        'meaning',
+        'meaningVi',
+        'mnemonic',
+      ],
+    ];
+    const listeningRaw: unknown[][] = [
+      [
+        'id',
+        'lesson',
+        'title',
+        'speaker',
+        'plain',
+        'romaji',
+        'en',
+        'vi',
+        'question',
+        'correctId',
+        'pitchMoras',
+      ],
+    ];
+    const readingRaw: unknown[][] = [
+      [
+        'lesson',
+        'title',
+        'titleEn',
+        'titleVi',
+        'sentencesCount',
+        'fullJapanese',
+        'questionPrompt',
+        'correctId',
+        'explanation',
+      ],
+    ];
+    const challengesRaw: unknown[][] = [
+      [
+        'id',
+        'lesson',
+        'code',
+        'category',
+        'venue',
+        'promptTitle',
+        'promptDesc',
+        'fullJapanese',
+        'literalTranslation',
+        'pitchMoras',
+      ],
+    ];
+    const drillsRaw: unknown[][] = [
+      ['id', 'lesson', 'prompt', 'en', 'optionsJson', 'correctIdx', 'explanation', 'source'],
+    ];
+
+    const [packs] = await Promise.all([loadAllN5Lessons(), preloadAllJoyoVocabPacks()]);
+    for (const pack of packs) {
+      for (const v of pack.vocab) {
+        vocabRaw.push([
+          v.id,
+          v.lesson,
+          v.word,
+          v.reading,
+          v.romaji,
+          v.pos,
+          v.meaningEn,
+          v.meaningVi,
+          v.pitchType,
+          v.audioUrl ?? '',
+          customVocabIds.has(v.id) ? 'custom' : 'core',
+        ]);
+      }
+      for (const g of pack.grammar) {
+        grammarRaw.push([
+          g.id,
+          g.lesson,
+          g.shortLabel,
+          g.title,
+          g.patternFormula,
+          g.summaryEn,
+          g.summaryVi,
+        ]);
+      }
+      for (const k of pack.kanji) {
+        kanjiRaw.push([
+          k.lesson,
+          k.char,
+          k.jlpt,
+          k.strokes,
+          k.radical,
+          k.onyomi,
+          k.kunyomi,
+          k.meaning,
+          k.meaningVi,
+          k.mnemonic,
+        ]);
+      }
+      for (const seg of pack.listening) {
+        listeningRaw.push([
+          seg.id,
+          seg.lesson,
+          seg.title,
+          seg.speaker,
+          seg.plain,
+          seg.romaji,
+          seg.en,
+          seg.vi,
+          seg.comprehension.question,
+          seg.comprehension.correctId,
+          seg.pitchMoras.join('|'),
+        ]);
+      }
+      if (pack.reading) {
+        readingRaw.push([
+          pack.reading.lesson,
+          pack.reading.title,
+          pack.reading.titleEn,
+          pack.reading.titleVi,
+          pack.reading.sentences.length,
+          pack.reading.sentences.map((s) => s.plain).join(' '),
+          pack.reading.question.prompt,
+          pack.reading.question.correctId,
+          pack.reading.question.explanation,
+        ]);
+      }
+      for (const ch of pack.exercises.challenges) {
+        challengesRaw.push([
+          ch.id,
+          pack.lessonNumber,
+          ch.code,
+          ch.category,
+          ch.venue,
+          ch.promptTitle,
+          ch.promptDesc,
+          ch.fullJapanese,
+          ch.literalTranslation,
+          ch.pitchMoras.join('|'),
+        ]);
+      }
+      for (const d of pack.exercises.drills) {
+        drillsRaw.push([
+          d.id,
+          pack.lessonNumber,
+          d.prompt,
+          d.en,
+          JSON.stringify(d.options),
+          d.correctIdx,
+          d.explanation,
+          customDrillIds.has(d.id) ? 'custom' : 'core',
+        ]);
+      }
+    }
+
+    const masterCatalog = buildMergedKanjiCatalog(packs, getJoyoVocabVersion());
+    const kanjiMasterRaw: unknown[][] = [
+      [
+        'char',
+        'sourceTier',
+        'officialJlpt',
+        'lesson',
+        'grade',
+        'frequency',
+        'strokes',
+        'radicalNumber',
+        'radical',
+        'radicalNormalized',
+        'radicalPosition',
+        'hanViet',
+        'meaningVi',
+        'meaningEn',
+        'onyomi',
+        'kunyomi',
+        'kyujitai',
+        'mnemonicVi',
+        'vocabPackId',
+      ],
+    ];
+    const joyoCompoundsRaw: unknown[][] = [
+      [
+        'kanjiChar',
+        'officialJlpt',
+        'vocabPackId',
+        'word',
+        'reading',
+        'romaji',
+        'meaningVi',
+        'meaningEn',
+        'source',
+      ],
+    ];
+
+    for (const entry of masterCatalog) {
+      kanjiMasterRaw.push([
+        entry.char,
+        entry.sourceTier ?? 'curriculum',
+        entry.officialJlpt,
+        entry.lesson,
+        entry.grade ?? '',
+        entry.frequency ?? '',
+        entry.strokes,
+        entry.radicalNumber ?? '',
+        entry.radical,
+        entry.radicalNormalized,
+        entry.radicalPosition ?? entry.radicalPrimaryPosition ?? '',
+        entry.hanViet,
+        entry.meaningVi,
+        entry.meaningEn,
+        entry.onyomi,
+        entry.kunyomi,
+        entry.kyujitai ?? '',
+        entry.mnemonicVi,
+        entry.vocabPackId ?? '',
+      ]);
+
+      const seenWords = new Set<string>();
+      const joyoList = getCachedJoyoCompounds(entry.char);
+      for (const jc of joyoList) {
+        if (!jc.word || seenWords.has(jc.word)) continue;
+        seenWords.add(jc.word);
+        joyoCompoundsRaw.push([
+          entry.char,
+          entry.officialJlpt,
+          entry.vocabPackId ?? '',
+          jc.word,
+          jc.reading,
+          jc.romaji,
+          jc.meaningVi,
+          jc.meaningEn,
+          'joyo_pack',
+        ]);
+      }
+      for (const cc of entry.compounds) {
+        if (!cc.word || seenWords.has(cc.word)) continue;
+        seenWords.add(cc.word);
+        joyoCompoundsRaw.push([
+          entry.char,
+          entry.officialJlpt,
+          entry.vocabPackId ?? '',
+          cc.word,
+          cc.reading,
+          cc.romaji,
+          cc.meaningVi,
+          cc.meaningEn,
+          'curriculum',
+        ]);
+      }
+    }
+
+    const radicals214Raw: unknown[][] = [
+      [
+        'number',
+        'key',
+        'glyph',
+        'strokes',
+        'hanViet',
+        'labelVi',
+        'labelEn',
+        'meaningVi',
+        'meaningEn',
+        'primaryPosition',
+        'positions',
+        'variants',
+        'variantPlacementsSummary',
+      ],
+      ...KANGXI_RADICALS.map((r) => [
+        r.number,
+        r.key,
+        r.glyph,
+        r.strokes,
+        r.hanViet,
+        r.labelVi,
+        r.labelEn,
+        r.meaningVi,
+        r.meaningEn,
+        r.primaryPosition,
+        r.positions.join('|'),
+        r.variants.join('|'),
+        (r.variantPlacements ?? [])
+          .map((vp) => `${vp.form}:${vp.position} (${vp.noteVi})`)
+          .join(' | '),
+      ]),
+    ];
+
+    const vocabRows = sanitizeRows(vocabRaw);
+    const grammarRows = sanitizeRows(grammarRaw);
+    const kanjiRows = sanitizeRows(kanjiRaw);
+    const kanjiMasterRows = sanitizeRows(kanjiMasterRaw);
+    const radicals214Rows = sanitizeRows(radicals214Raw);
+    const joyoCompoundsRows = sanitizeRows(joyoCompoundsRaw);
+    const listeningRows = sanitizeRows(listeningRaw);
+    const readingRows = sanitizeRows(readingRaw);
+    const challengesRows = sanitizeRows(challengesRaw);
+    const drillsRows = sanitizeRows(drillsRaw);
+
+    vocabCount = vocabRows.length - 1;
+    grammarCount = grammarRows.length - 1;
+    kanjiCount = kanjiRows.length - 1;
+    kanjiMasterCount = kanjiMasterRows.length - 1;
+    radicals214Count = radicals214Rows.length - 1;
+    joyoCompoundsCount = joyoCompoundsRows.length - 1;
+    listeningCount = listeningRows.length - 1;
+    readingCount = readingRows.length - 1;
+    challengesCount = challengesRows.length - 1;
+    drillsCount = drillsRows.length - 1;
+
+    valueRanges.push(
       { range: 'Curriculum_Index!A1', values: curriculumRows },
       { range: 'Vocab_Bank!A1', values: vocabRows },
       { range: 'Grammar_Bank!A1', values: grammarRows },
       { range: 'Kanji_Bank!A1', values: kanjiRows },
+      { range: 'Kanji_Master_Joyo!A1', values: kanjiMasterRows },
+      { range: 'Radicals_214!A1', values: radicals214Rows },
+      { range: 'Joyo_Compounds_Bank!A1', values: joyoCompoundsRows },
       { range: 'Listening_Bank!A1', values: listeningRows },
       { range: 'Reading_Bank!A1', values: readingRows },
       { range: 'Challenges_Bank!A1', values: challengesRows },
-      { range: 'Drills_Bank!A1', values: drillsRows },
-      { range: 'SRS_Snapshot!A1', values: srsRows },
-      { range: 'Sync_Logs!A1', values: syncLogHeader },
+      { range: 'Drills_Bank!A1', values: drillsRows }
+    );
+  }
+
+  const chunkEstimate = chunkValueRanges(valueRanges, 2200);
+  const totalDataRows = valueRanges.reduce(
+    (acc, vr) => acc + Math.max(0, vr.values.length - 1),
+    0
+  );
+  const tabsCount = valueRanges.length + 1;
+
+  const counts: SheetPushCounts = {
+    users: includeLearner ? users.length : 0,
+    analytics: analyticsCount,
+    lessonProgress: lessonProgressCount,
+    srs: srsCount,
+    activityLogs: activityLogsCount,
+    curriculum: curriculumCount,
+    vocab: vocabCount,
+    grammar: grammarCount,
+    kanji: kanjiCount,
+    kanjiMaster: kanjiMasterCount,
+    radicals214: radicals214Count,
+    joyoCompounds: joyoCompoundsCount,
+    listening: listeningCount,
+    reading: readingCount,
+    challenges: challengesCount,
+    drills: drillsCount,
+    totalRows: totalDataRows,
+    tabsCount,
+    estimatedChunks: chunkEstimate.chunks.length,
+  };
+
+  const direction =
+    mode === 'full' ? 'PUSH_FULL' : mode === 'learner' ? 'PUSH_LEARNER' : 'PUSH_CURRICULUM';
+
+  const syncLogHeader = sanitizeRows([
+    ['timestamp', 'actorEmail', 'direction', 'summary'],
+    [
+      nowIso,
+      actorEmail,
+      direction,
+      `${tabsCount} Tabs (${mode.toUpperCase()}) · ${totalDataRows} rows across ${counts.estimatedChunks} batches · Users:${counts.users}, LessonStats:${counts.lessonProgress}, SRS:${counts.srs}, Activity:${counts.activityLogs}, Vocab:${counts.vocab}, KanjiMaster:${counts.kanjiMaster}, Radicals:${counts.radicals214}, JoyoCompounds:${counts.joyoCompounds}`,
     ],
+  ]);
+
+  valueRanges.push({ range: 'Sync_Logs!A1', values: syncLogHeader });
+
+  return {
+    valueRanges,
     counts,
   };
 }
@@ -803,18 +1304,58 @@ export async function pushAllToGoogleSheets(
   accessToken: string,
   spreadsheetId: string,
   users: AdminUserRow[],
-  actorEmail: string
+  actorEmail: string,
+  options?: {
+    mode?: SheetPushMode;
+    onProgress?: (progress: SheetPushProgress) => void;
+  }
 ) {
+  const mode: SheetPushMode = options?.mode ?? 'full';
+  const onProgress = options?.onProgress;
+
+  onProgress?.({
+    phase: 'inspecting',
+    mode,
+    chunkIndex: 0,
+    totalChunks: 1,
+    rowsWritten: 0,
+    totalRows: 0,
+    currentTab: 'Inspecting Spreadsheet',
+  });
+
   const meta = await inspectSpreadsheet(accessToken, spreadsheetId);
   if (meta.missingTabs.length > 0) {
     await ensureKotoTabs(accessToken, spreadsheetId, meta.missingTabs);
   }
 
-  const clearRanges = KOTO_SHEET_TABS.filter((t) => t !== 'Sync_Logs').map(
-    (t) => `${t}!A1:Z10000`
-  );
+  onProgress?.({
+    phase: 'preparing',
+    mode,
+    chunkIndex: 0,
+    totalChunks: 1,
+    rowsWritten: 0,
+    totalRows: 0,
+    currentTab: 'Preparing Payload',
+  });
+
+  const { valueRanges, counts } = await buildFullSheetPayload(users, actorEmail, mode);
+  const writeData = valueRanges.filter((vr) => vr.range !== 'Sync_Logs!A1');
+  const { chunks, totalRows } = chunkValueRanges(writeData, 2200);
+  const totalChunks = Math.max(1, chunks.length);
+
+  onProgress?.({
+    phase: 'clearing',
+    mode,
+    chunkIndex: 0,
+    totalChunks,
+    rowsWritten: 0,
+    totalRows,
+    currentTab: `${getTabsForPushMode(mode).length} target tabs`,
+  });
+
+  const clearRanges = getTabsForPushMode(mode).map((t) => `${t}!A:Z`);
   const encodedId = encodeURIComponent(spreadsheetId);
-  const clearRes = await fetch(
+  const clearRes = await fetchWithRetry(
     `https://sheets.googleapis.com/v4/spreadsheets/${encodedId}/values:batchClear`,
     {
       method: 'POST',
@@ -830,38 +1371,79 @@ export async function pushAllToGoogleSheets(
     throwGoogleApiError(err, clearRes.status, 'Failed to clear existing Google Sheet tabs.');
   }
 
-  const { valueRanges, counts } = await buildFullSheetPayload(users, actorEmail);
-  const writeData = valueRanges.filter((vr) => vr.range !== 'Sync_Logs!A1');
-  const writeRes = await fetch(
-    `https://sheets.googleapis.com/v4/spreadsheets/${encodedId}/values:batchUpdate`,
-    {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        valueInputOption: 'USER_ENTERED',
-        data: writeData,
-      }),
+  let rowsWritten = 0;
+  for (let i = 0; i < chunks.length; i += 1) {
+    const chunk = chunks[i];
+    const currentTab = Array.from(
+      new Set(chunk.map((item) => item.range.split('!')[0]))
+    ).join(', ');
+
+    onProgress?.({
+      phase: 'writing',
+      mode,
+      chunkIndex: i + 1,
+      totalChunks,
+      rowsWritten,
+      totalRows,
+      currentTab,
+    });
+
+    const writeRes = await fetchWithRetry(
+      `https://sheets.googleapis.com/v4/spreadsheets/${encodedId}/values:batchUpdate`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          valueInputOption: 'RAW',
+          data: chunk,
+        }),
+      }
+    );
+    const writeJson = await safeReadJson<GoogleApiErrorShape>(writeRes);
+    if (!writeRes.ok) {
+      throwGoogleApiError(
+        writeJson,
+        writeRes.status,
+        `Failed to push batch ${i + 1}/${totalChunks} (${currentTab}) to Google Sheets.`
+      );
     }
-  );
-  const writeJson = await safeReadJson<GoogleApiErrorShape>(writeRes);
-  if (!writeRes.ok) {
-    throwGoogleApiError(writeJson, writeRes.status, 'Failed to push rows to Google Sheets.');
+
+    rowsWritten += chunk.reduce((acc, item) => acc + item.values.length, 0);
+    onProgress?.({
+      phase: 'writing',
+      mode,
+      chunkIndex: i + 1,
+      totalChunks,
+      rowsWritten,
+      totalRows,
+      currentTab,
+    });
   }
+
+  onProgress?.({
+    phase: 'logging',
+    mode,
+    chunkIndex: totalChunks,
+    totalChunks,
+    rowsWritten,
+    totalRows,
+    currentTab: 'Sync_Logs',
+  });
 
   const logEntry = valueRanges.find((vr) => vr.range === 'Sync_Logs!A1')?.values?.[1] ?? [
     new Date().toISOString(),
     actorEmail,
-    'PUSH',
-    `Exported ${counts.users} users & ${counts.vocab} vocab rows`,
+    `PUSH_${mode.toUpperCase()}`,
+    `Exported ${counts.tabsCount} tabs (${counts.totalRows} data rows)`,
   ];
 
-  await fetch(
+  const appendRes = await fetchWithRetry(
     `https://sheets.googleapis.com/v4/spreadsheets/${encodedId}/values/${encodeURIComponent(
       'Sync_Logs!A1'
-    )}:append?valueInputOption=USER_ENTERED`,
+    )}:append?valueInputOption=RAW`,
     {
       method: 'POST',
       headers: {
@@ -871,8 +1453,22 @@ export async function pushAllToGoogleSheets(
       body: JSON.stringify({ values: [logEntry] }),
     }
   );
+  if (!appendRes.ok) {
+    const appendErr = await safeReadJson<GoogleApiErrorShape>(appendRes);
+    throwGoogleApiError(appendErr, appendRes.status, 'Data pushed, but failed to append Sync_Logs.');
+  }
 
-  return { meta, counts };
+  onProgress?.({
+    phase: 'done',
+    mode,
+    chunkIndex: totalChunks,
+    totalChunks,
+    rowsWritten,
+    totalRows,
+    currentTab: 'Sync_Logs',
+  });
+
+  return { meta, counts, mode, chunksExecuted: chunks.length };
 }
 
 export function diffUsersFromRows(
@@ -934,7 +1530,7 @@ export async function pullUsersFromGoogleSheets(
   const res = await fetch(
     `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
       spreadsheetId
-    )}/values:batchGet?ranges=${encodeURIComponent('Users!A1:H500')}`,
+    )}/values:batchGet?ranges=${encodeURIComponent('Users!A1:H2000')}`,
     {
       headers: { Authorization: `Bearer ${accessToken}` },
       cache: 'no-store',
@@ -1175,7 +1771,7 @@ export async function pullCurriculumFromGoogleSheets(
   accessToken: string,
   spreadsheetId: string
 ): Promise<SheetCurriculumPullDiff> {
-  const query = ['Vocab_Bank!A1:K3000', 'Drills_Bank!A1:H3000']
+  const query = ['Vocab_Bank!A1:K25000', 'Drills_Bank!A1:H25000']
     .map((r) => `ranges=${encodeURIComponent(r)}`)
     .join('&');
 
@@ -1211,7 +1807,7 @@ export async function pullLearnerAnalyticsFromGoogleSheets(
   const res = await fetch(
     `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
       spreadsheetId
-    )}/values:batchGet?ranges=${encodeURIComponent('Learner_Analytics!A1:U500')}`,
+    )}/values:batchGet?ranges=${encodeURIComponent('Learner_Analytics!A1:U2000')}`,
     {
       headers: { Authorization: `Bearer ${accessToken}` },
       cache: 'no-store',
@@ -1344,6 +1940,7 @@ export function generateExcelSpreadsheetMl(
 
 export interface KotoJsonBackupPayload {
   schemaVersion: number;
+  mode: SheetPushMode;
   exportedAt: string;
   actorEmail: string;
   counts: SheetPushCounts;
@@ -1353,16 +1950,18 @@ export interface KotoJsonBackupPayload {
 
 export async function buildJsonBackupPayload(
   users: AdminUserRow[],
-  actorEmail: string
+  actorEmail: string,
+  mode: SheetPushMode = 'full'
 ): Promise<KotoJsonBackupPayload> {
-  const { valueRanges, counts } = await buildFullSheetPayload(users, actorEmail);
+  const { valueRanges, counts } = await buildFullSheetPayload(users, actorEmail, mode);
   const tables: Record<string, (string | number | boolean)[][]> = {};
   for (const vr of valueRanges) {
     const tabName = vr.range.split('!')[0];
     tables[tabName] = vr.values;
   }
   return {
-    schemaVersion: 2,
+    schemaVersion: 3,
+    mode,
     exportedAt: new Date().toISOString(),
     actorEmail,
     counts,
