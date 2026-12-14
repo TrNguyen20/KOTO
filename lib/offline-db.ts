@@ -264,3 +264,28 @@ export async function getKanjiVgPackFromIdb(
   return rec?.value ?? null;
 }
 
+export async function saveKanjiVocabPackToIdb(
+  packId: string,
+  vocabMap: Record<string, unknown>
+): Promise<void> {
+  if (!packId) return;
+  await runTx(STORE_META, 'readwrite', (store) =>
+    store.put({
+      key: `kanji_vocab_pack_${packId}`,
+      value: vocabMap,
+      savedAt: Date.now(),
+    })
+  );
+}
+
+export async function getKanjiVocabPackFromIdb<T = Record<string, unknown>>(
+  packId: string
+): Promise<T | null> {
+  if (!packId) return null;
+  const rec = await runTx<{ key: string; value?: T }>(
+    STORE_META,
+    'readonly',
+    (store) => store.get(`kanji_vocab_pack_${packId}`)
+  );
+  return rec?.value ?? null;
+}

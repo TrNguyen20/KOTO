@@ -3,6 +3,7 @@ import {
   getKanjiVgPackFromIdb,
   saveKanjiVgPackToIdb,
 } from '@/lib/offline-db';
+import joyoVgIndexRaw from '@/lib/kanjivg-joyo-index.json';
 
 export type KanjiVgPackId =
   | 'kana'
@@ -24,7 +25,15 @@ export type KanjiVgPackId =
   | 'u20'
   | 'u21'
   | 'u22'
-  | 'ext';
+  | 'ext'
+  | 'joyo1'
+  | 'joyo2'
+  | 'joyo3'
+  | 'joyo4'
+  | 'joyo5'
+  | 'joyo6';
+
+const JOYO_PACK_INDEX = joyoVgIndexRaw as Record<string, KanjiVgPackId>;
 
 const ALL_PACK_IDS: KanjiVgPackId[] = [
   'kana',
@@ -47,6 +56,12 @@ const ALL_PACK_IDS: KanjiVgPackId[] = [
   'u21',
   'u22',
   'ext',
+  'joyo1',
+  'joyo2',
+  'joyo3',
+  'joyo4',
+  'joyo5',
+  'joyo6',
 ];
 
 const KANA_DIACRITIC_MAP: Record<
@@ -226,6 +241,30 @@ async function importKanjiVgJson(
       const mod = await import('@/lib/kanjivg-extended.json');
       return mod.default as Record<string, string[]>;
     }
+    case 'joyo1': {
+      const mod = await import('@/lib/kanjivg-joyo-1.json');
+      return mod.default as Record<string, string[]>;
+    }
+    case 'joyo2': {
+      const mod = await import('@/lib/kanjivg-joyo-2.json');
+      return mod.default as Record<string, string[]>;
+    }
+    case 'joyo3': {
+      const mod = await import('@/lib/kanjivg-joyo-3.json');
+      return mod.default as Record<string, string[]>;
+    }
+    case 'joyo4': {
+      const mod = await import('@/lib/kanjivg-joyo-4.json');
+      return mod.default as Record<string, string[]>;
+    }
+    case 'joyo5': {
+      const mod = await import('@/lib/kanjivg-joyo-5.json');
+      return mod.default as Record<string, string[]>;
+    }
+    case 'joyo6': {
+      const mod = await import('@/lib/kanjivg-joyo-6.json');
+      return mod.default as Record<string, string[]>;
+    }
   }
 }
 
@@ -284,13 +323,16 @@ export async function ensureKanjiVgForChar(
     return cached;
   }
 
-  const preferredOrder: KanjiVgPackId[] =
-    typeof lessonNumber === 'number'
-      ? [
-          getKanjiVgPackIdForLesson(lessonNumber),
-          ...ALL_PACK_IDS.filter((id) => id !== getKanjiVgPackIdForLesson(lessonNumber)),
-        ]
-      : ALL_PACK_IDS;
+  const directJoyoPack = JOYO_PACK_INDEX[char];
+  const preferredPack =
+    directJoyoPack ??
+    (typeof lessonNumber === 'number' && lessonNumber >= 1
+      ? getKanjiVgPackIdForLesson(lessonNumber)
+      : undefined);
+
+  const preferredOrder: KanjiVgPackId[] = preferredPack
+    ? [preferredPack, ...ALL_PACK_IDS.filter((id) => id !== preferredPack)]
+    : ALL_PACK_IDS;
 
   for (const packId of preferredOrder) {
     if (loadedPacks.has(packId)) continue;

@@ -29,6 +29,7 @@ import { KanjiVgSandbox } from '@/components/KanjiVgSandbox';
 import { GuidedNextStepBar } from '@/components/GuidedNextStepBar';
 import { KanjiQuickSelfTest, WritingMasterySummary } from '@/components/KanjiQuickSelfTest';
 import { KanjiMindmapPanel } from '@/components/KanjiMindmapPanel';
+import { HenTsukuriDiagram } from '@/components/HenTsukuriDiagram';
 import { RubyText } from '@/components/RubyText';
 import { preloadKanjiVgForLesson } from '@/lib/kanjivg-scorer';
 import { loadMinnaLessonPack } from '@/lib/minna/loader';
@@ -39,16 +40,32 @@ import {
   buildKanjiSrsIndex,
   buildMergedKanjiCatalog,
   getKanjiSrsStatus,
+  HEN_TSUKURI_META,
   isKnownRadicalKey,
+  KANGXI_BY_KEY,
+  PHONETIC_FAMILIES,
   RADICAL_FAMILIES,
   RADICAL_OTHER_KEY,
+  resolveKanjiMeaningSnippet,
   UnifiedKanjiEntry,
 } from '@/lib/kanji-knowledge';
+import {
+  extractKanjiComponents,
+  getAntonymsForChar,
+} from '@/lib/kanji-decomposition-data';
+import {
+  ensureJoyoCompoundsForChar,
+  getJoyoVocabVersion,
+  preloadAllJoyoVocabPacks,
+  subscribeJoyoVocabUpdates,
+} from '@/lib/kanji-vocab-loader';
 
 type KanjiTab = 'minna' | 'dissection' | 'strokes' | 'lexicon' | 'matrix' | 'mindmap';
+type CatalogTierFilter = 'joyo' | 'curriculum';
 type JlptFilter = 'all' | JlptLevel;
 type SrsStatusFilter = 'all' | 'mastered' | 'learning' | 'unqueued' | 'needs-blind';
 type SortMode = 'lesson' | 'weakest' | 'strokes-asc' | 'jlpt';
+type MatrixViewMode = 'grid' | 'phonetic';
 
 const ROSTER_PAGE_SIZE = 36;
 const MATRIX_PAGE_SIZE = 48;
@@ -110,6 +127,7 @@ export function KanjiStudioView() {
   const [tierOverrideForChar, setTierOverrideForChar] = useState<string | null>(null);
 
   // Unified N5-N1 Catalog Filters, Sort & Hydration
+  const [catalogTier, setCatalogTier] = useState<CatalogTierFilter>('joyo');
   const [searchQuery, setSearchQuery] = useState('');
   const [jlptFilter, setJlptFilter] = useState<JlptFilter>('all');
   const [srsFilter, setSrsFilter] = useState<SrsStatusFilter>('all');
@@ -119,11 +137,14 @@ export function KanjiStudioView() {
   const [hideCompoundFurigana, setHideCompoundFurigana] = useState(false);
   const [rosterLimit, setRosterLimit] = useState(ROSTER_PAGE_SIZE);
   const [matrixLimit, setMatrixLimit] = useState(MATRIX_PAGE_SIZE);
+  const [matrixViewMode, setMatrixViewMode] = useState<MatrixViewMode>('grid');
   const [selfTestOpen, setSelfTestOpen] = useState(false);
 
   const [hydratedPacksMap, setHydratedPacksMap] = useState<Record<number, MinnaLessonPack>>({});
   const [allPacksHydrated, setAllPacksHydrated] = useState(false);
   const hydrationStartedRef = useRef(false);
+  const joyoVocabPreloadedRef = useRef(false);
+  const [joyoVocabVersion, setJoyoVocabVersion] = useState(() => getJoyoVocabVersion());
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
   useEffect(() => {
@@ -131,8 +152,26 @@ export function KanjiStudioView() {
     return () => clearInterval(id);
   }, []);
 
+  useEffect(() => subscribeJoyoVocabUpdates(() => setJoyoVocabVersion(getJoyoVocabVersion())), []);
+
   const hydratedPacks = useMemo(() => Object.values(hydratedPacksMap), [hydratedPacksMap]);
-  const catalog = useMemo(() => buildMergedKanjiCatalog(hydratedPacks), [hydratedPacks]);
+  const catalog = useMemo(
+    () => buildMergedKanjiCatalog(hydratedPacks, joyoVocabVersion),
+    [hydratedPacks, joyoVocabVersion]
+  );
+  const curriculumCatalog = useMemo(
+    () => catalog.filter((c) => c.sourceTier !== 'joyo_extended'),
+    [catalog]
+  );
+  const tieredCatalog = useMemo(
+    () => (catalogTier === 'curriculum' ? curriculumCatalog : catalog),
+    [catalogTier, curriculumCatalog, catalog]
+  );
+  const catalogByChar = useMemo(() => {
+    const map = new Map<string, UnifiedKanjiEntry>();
+    for (const item of catalog) map.set(item.char, item);
+    return map;
+  }, [catalog]);
 
   const kanjiSrsIndex = useMemo(() => buildKanjiSrsIndex(srsCards), [srsCards]);
   const vocabSrsFrontSet = useMemo(() => {
@@ -222,7 +261,7 @@ export function KanjiStudioView() {
   // Pre-filter by Search, standard JLPT (`officialJlpt`), and SRS/Writing Status
   const preRadicalCatalog = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return catalog.filter((entry) => {
+    return tieredCatalog.filter((entry) => {
       if (jlptFilter !== 'all' && entry.officialJlpt !== jlptFilter) return false;
       if (srsFilter !== 'all') {
         if (srsFilter === 'needs-blind') {
@@ -252,7 +291,7 @@ export function KanjiStudioView() {
         matchesLesson
       );
     });
-  }, [catalog, searchQuery, jlptFilter, srsFilter, kanjiSrsIndex, writingMasteryMap, nowMs]);
+  }, [tieredCatalog, searchQuery, jlptFilter, srsFilter, kanjiSrsIndex, writingMasteryMap, nowMs]);
 
   const { radicalCounts, otherRadicalCount } = useMemo(() => {
     const counts = new Map<string, number>();
@@ -358,6 +397,22 @@ export function KanjiStudioView() {
     };
   }, [activeTab, activeEntry?.lesson, hydratedPacksMap, allPacksHydrated]);
 
+  // Lazy-hydrate Jōyō N5-N1 bilingual compound chunks when inspecting extended Kanji or Mindmap
+  useEffect(() => {
+    if (activeTab === 'minna') return;
+    if (
+      activeEntry?.sourceTier === 'joyo_extended' &&
+      activeEntry.vocabPackId &&
+      activeEntry.compounds.length === 0
+    ) {
+      void ensureJoyoCompoundsForChar(activeEntry.char, activeEntry.vocabPackId);
+    }
+    if (activeTab === 'mindmap' && !joyoVocabPreloadedRef.current) {
+      joyoVocabPreloadedRef.current = true;
+      void preloadAllJoyoVocabPacks();
+    }
+  }, [activeTab, activeEntry]);
+
   const activeSrsMeta = useMemo(
     () => getKanjiSrsStatus(activeEntry.char, kanjiSrsIndex, nowMs),
     [activeEntry.char, kanjiSrsIndex, nowMs]
@@ -385,6 +440,39 @@ export function KanjiStudioView() {
     const blindPct = total > 0 ? Math.round((blindPassed / total) * 100) : 0;
     return { total, mastered, inReview, unqueued, masteredPct, blindPassed, traced, blindPct };
   }, [filteredCatalog, kanjiSrsIndex, writingMasteryMap, nowMs]);
+
+  const jlptTrackStats = useMemo(() => {
+    const levels: JlptLevel[] = ['N5', 'N4', 'N3', 'N2', 'N1'];
+    return levels.map((lvl) => {
+      let total = 0;
+      let mastered = 0;
+      let inReview = 0;
+      let blindPassed = 0;
+      for (const item of tieredCatalog) {
+        if (item.officialJlpt !== lvl) continue;
+        total++;
+        const st = getKanjiSrsStatus(item.char, kanjiSrsIndex, nowMs).status;
+        if (st === 'mastered') mastered++;
+        else if (st !== 'unqueued') inReview++;
+        if (writingMasteryMap.get(item.char)?.blindPassed) blindPassed++;
+      }
+      const pct = total > 0 ? Math.round((mastered / total) * 100) : 0;
+      return { level: lvl, total, mastered, inReview, blindPassed, pct };
+    });
+  }, [tieredCatalog, kanjiSrsIndex, writingMasteryMap, nowMs]);
+
+  const matrixPhoneticGroups = useMemo(() => {
+    const filteredChars = new Set(filteredCatalog.map((c) => c.char));
+    return PHONETIC_FAMILIES.map((fam) => {
+      const members = fam.chars
+        .map((ch) => catalogByChar.get(ch))
+        .filter((e): e is UnifiedKanjiEntry => Boolean(e));
+      const matchedCount = members.filter((m) => filteredChars.has(m.char)).length;
+      return { fam, members, matchedCount };
+    })
+      .filter((g) => g.members.length >= 2 && g.matchedCount > 0)
+      .sort((a, b) => b.matchedCount - a.matchedCount || b.members.length - a.members.length);
+  }, [filteredCatalog, catalogByChar]);
 
   const isBookmarked = bookmarkedKanji.includes(activeEntry.char);
   const activeFilterCount =
@@ -489,8 +577,8 @@ export function KanjiStudioView() {
         pitchType: v.pitchType,
         pos: v.pos,
         lesson: v.lesson,
-        isJukujikun: v.isJukujikun,
-        hasRendaku: v.hasRendaku,
+        isJukujikun: Boolean(v.isJukujikun),
+        hasRendaku: Boolean(v.hasRendaku),
         okuriganaSplit: v.okuriganaSplit,
         source: 'vocab',
       });
@@ -566,7 +654,9 @@ export function KanjiStudioView() {
   };
 
   const activeRadicals = useMemo(() => {
-    const list = RADICAL_FAMILIES.filter((fam) => (radicalCounts.get(fam.key) ?? 0) > 0);
+    const list = RADICAL_FAMILIES.filter((fam) => (radicalCounts.get(fam.key) ?? 0) > 0).sort(
+      (a, b) => (radicalCounts.get(b.key) ?? 0) - (radicalCounts.get(a.key) ?? 0) || a.number - b.number
+    );
     if (showAllRadicalsRibbon) return list;
     const base = list.slice(0, 14);
     if (
@@ -592,8 +682,8 @@ export function KanjiStudioView() {
         <div className="flex items-center justify-between gap-2 px-1">
           <div className="text-[11px] font-mono uppercase tracking-wider text-outline tabular-nums">
             {t(
-              `Danh sách Kanji (${filteredCatalog.length}/${catalog.length})`,
-              `Kanji Roster (${filteredCatalog.length}/${catalog.length})`
+              `Danh sách Kanji (${filteredCatalog.length}/${tieredCatalog.length})`,
+              `Kanji Roster (${filteredCatalog.length}/${tieredCatalog.length})`
             )}
           </div>
           {hasActiveFilters && (
@@ -738,7 +828,7 @@ export function KanjiStudioView() {
         {isQueued ? (
           <button
             type="button"
-            onClick={() => setRoute('srs-console')}
+            onClick={() => setRoute('review-center')}
             className="w-full py-2 rounded-md bg-surface-container-low hover:bg-surface-container border border-on-surface/10 text-xs font-semibold text-secondary flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
           >
             <Layers className="w-3.5 h-3.5" />
@@ -849,15 +939,54 @@ export function KanjiStudioView() {
               setMatrixLimit(MATRIX_PAGE_SIZE);
             }}
             placeholder={t(
-              `Tìm trong ${catalog.length} Kanji (chữ, Hán Việt, nghĩa, On/Kun, Lxx)...`,
-              `Search ${catalog.length} Kanji (char, meaning, On/Kun, Lxx)...`
+              `Tìm trong ${tieredCatalog.length} Kanji (chữ, Hán Việt, nghĩa, On/Kun, Lxx)...`,
+              `Search ${tieredCatalog.length} Kanji (char, meaning, On/Kun, Lxx)...`
             )}
             className="w-full pl-9 pr-3 py-2 rounded-md bg-surface-container-low border border-on-surface/10 text-xs text-on-surface placeholder:text-outline focus:outline-none focus:border-primary"
           />
         </div>
 
-        {/* Standard JLPT + SRS/Writing Status + Sort */}
+        {/* Tier Scope + Standard JLPT + SRS/Writing Status + Sort */}
         <div className="flex flex-wrap items-center gap-2">
+          {!compactPopover && (
+            <div
+              role="group"
+              aria-label={t('Phạm vi kho Kanji', 'Kanji catalog tier')}
+              className="flex items-center gap-1 p-1 rounded-md bg-surface-container border border-on-surface/10"
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  setCatalogTier('joyo');
+                  setRosterLimit(ROSTER_PAGE_SIZE);
+                  setMatrixLimit(MATRIX_PAGE_SIZE);
+                }}
+                className={`px-2.5 py-1 rounded-sm text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
+                  catalogTier === 'joyo'
+                    ? 'bg-surface-container-lowest text-primary border border-on-surface/15'
+                    : 'text-on-surface-variant hover:text-on-surface border border-transparent'
+                }`}
+              >
+                {t(`Toàn Jōyō (${catalog.length})`, `Full Jōyō (${catalog.length})`)}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setCatalogTier('curriculum');
+                  setRosterLimit(ROSTER_PAGE_SIZE);
+                  setMatrixLimit(MATRIX_PAGE_SIZE);
+                }}
+                className={`px-2.5 py-1 rounded-sm text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
+                  catalogTier === 'curriculum'
+                    ? 'bg-surface-container-lowest text-primary border border-on-surface/15'
+                    : 'text-on-surface-variant hover:text-on-surface border border-transparent'
+                }`}
+              >
+                {t(`Giáo trình (${curriculumCatalog.length})`, `Curriculum (${curriculumCatalog.length})`)}
+              </button>
+            </div>
+          )}
+
           <div
             title={t('Lọc theo cấp độ JLPT tiêu chuẩn', 'Filter by standard JLPT level')}
             className="flex flex-wrap items-center gap-1 p-1 rounded-md bg-surface-container border border-on-surface/10"
@@ -1138,6 +1267,46 @@ export function KanjiStudioView() {
                         `Lesson ${String(meta.lessonNumber).padStart(2, '0')} Kanji (${tierScopedKanjiList.length})`
                       )}
                     </div>
+                    {(() => {
+                      const unqueuedLesson = tierScopedKanjiList.filter(
+                        (k) => getKanjiSrsStatus(k.char, kanjiSrsIndex, nowMs).status === 'unqueued'
+                      );
+                      if (unqueuedLesson.length === 0) return null;
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const added = addSrsCardsBatch(
+                              unqueuedLesson.slice(0, SRS_BATCH_MAX).map((k) => ({
+                                sourceId: `kanji_l${meta.lessonNumber}_${k.char}`,
+                                front: k.char,
+                                reading: `${k.onyomi} / ${k.kunyomi}`,
+                                meaning: isVi ? k.meaningVi : k.meaning,
+                                jlpt: catalogByChar.get(k.char)?.officialJlpt ?? k.jlpt,
+                                context: isVi ? k.mnemonicVi || k.mnemonic : k.mnemonic,
+                                lesson: meta.lessonNumber,
+                                kind: 'kanji' as const,
+                              }))
+                            );
+                            showToast(
+                              added > 0
+                                ? t(
+                                    `Đã nạp ${added} Kanji Bài ${meta.lessonNumber} vào SRS.`,
+                                    `Queued ${added} Lesson ${meta.lessonNumber} Kanji into SRS.`
+                                  )
+                                : t(
+                                    `Các Kanji Bài ${meta.lessonNumber} đã có trong SRS.`,
+                                    `All Lesson ${meta.lessonNumber} Kanji are already in SRS.`
+                                  )
+                            );
+                          }}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-xs bg-surface-container-low border border-on-surface/12 text-[11px] font-semibold text-primary hover:border-primary/45 cursor-pointer whitespace-nowrap tabular-nums"
+                        >
+                          <Layers className="w-3 h-3" />
+                          <span>{t(`Nạp cả bài (+${unqueuedLesson.length})`, `Queue All (+${unqueuedLesson.length})`)}</span>
+                        </button>
+                      );
+                    })()}
                   </div>
                   {hasDeepKanji && (
                     <div
@@ -1174,8 +1343,10 @@ export function KanjiStudioView() {
                     {tierScopedKanjiList.map((k) => {
                       const selected = k.char === activeMinnaKanji.char;
                       const isPracticed = practicedLessonKanji.includes(k.char);
-                      const matchedCat = catalog.find((c) => c.char === k.char);
+                      const matchedCat = catalogByChar.get(k.char);
                       const stdJlpt = matchedCat?.officialJlpt ?? k.jlpt;
+                      const st = getKanjiSrsStatus(k.char, kanjiSrsIndex, nowMs).status;
+                      const wm = writingMasteryMap.get(k.char);
                       return (
                         <button
                           key={k.char}
@@ -1184,7 +1355,7 @@ export function KanjiStudioView() {
                           className={`w-full p-3 rounded-md border flex items-center gap-3 text-left transition-all cursor-pointer ${
                             selected
                               ? 'bg-primary-fixed/30 border-primary text-on-surface'
-                              : isPracticed
+                              : isPracticed || st === 'mastered'
                                 ? 'bg-tertiary-fixed/15 border-tertiary/30 hover:border-primary/40'
                                 : 'bg-surface-container-low border-outline-variant/20 hover:border-primary/40'
                           }`}
@@ -1197,13 +1368,33 @@ export function KanjiStudioView() {
                               <span className="text-xs font-bold text-on-surface truncate">
                                 {isVi ? k.meaningVi : k.meaning}
                               </span>
-                              {isPracticed && (
+                              {(isPracticed || st === 'mastered') && (
                                 <CheckCircle2 className="w-3.5 h-3.5 text-tertiary shrink-0" />
                               )}
                             </div>
-                            <div className="text-[11px] font-mono text-outline mt-0.5 tabular-nums">
-                              {k.strokes} {t('nét', 'strokes')} · {stdJlpt}
-                              {k.tier === 'deep' ? ` · ${t('Sâu', 'Deep')}` : ''}
+                            <div className="text-[11px] font-mono text-outline mt-0.5 tabular-nums flex items-center justify-between gap-1">
+                              <span>
+                                {k.strokes} {t('nét', 'strokes')} · {stdJlpt}
+                                {k.tier === 'deep' ? ` · ${t('Sâu', 'Deep')}` : ''}
+                              </span>
+                              <span
+                                className={
+                                  st === 'mastered'
+                                    ? 'text-tertiary font-semibold'
+                                    : st !== 'unqueued'
+                                      ? 'text-secondary'
+                                      : 'text-outline'
+                                }
+                              >
+                                {wm?.blindPassed ? '筆✓ · ' : ''}
+                                {st === 'mastered'
+                                  ? t('Thuộc', 'Mastered')
+                                  : st === 'due'
+                                    ? t('Cần ôn', 'Due')
+                                    : st === 'learning'
+                                      ? 'SRS'
+                                      : ''}
+                              </span>
                             </div>
                           </div>
                         </button>
@@ -1326,34 +1517,62 @@ export function KanjiStudioView() {
                             : t('Đánh dấu đã ôn', 'Mark Practiced')}
                         </span>
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const stdJlpt =
-                            catalog.find((c) => c.char === activeMinnaKanji.char)?.officialJlpt ??
-                            activeMinnaKanji.jlpt;
-                          addSrsCard({
-                            sourceId: `kanji_l${meta.lessonNumber}_${activeMinnaKanji.char}`,
-                            front: activeMinnaKanji.char,
-                            reading: `${activeMinnaKanji.onyomi} / ${activeMinnaKanji.kunyomi}`,
-                            meaning: isVi ? activeMinnaKanji.meaningVi : activeMinnaKanji.meaning,
-                            jlpt: stdJlpt,
-                            context: isVi
-                              ? activeMinnaKanji.mnemonicVi || activeMinnaKanji.mnemonic
-                              : activeMinnaKanji.mnemonic,
-                            lesson: meta.lessonNumber,
-                            kind: 'kanji',
-                          });
-                          recordLessonSkillProgress(activeLessonNumber, {
-                            kanjiPracticedChar: activeMinnaKanji.char,
-                            kanjiTotal: coreKanjiList.length || minnaKanjiList.length || undefined,
-                          });
-                        }}
-                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md bg-primary text-on-primary text-xs font-semibold cursor-pointer whitespace-nowrap"
-                      >
-                        <Layers className="w-3.5 h-3.5" />
-                        <span>{t('Thêm vào SRS', 'Add to SRS')}</span>
-                      </button>
+                      {(() => {
+                        const minnaSrs = getKanjiSrsStatus(activeMinnaKanji.char, kanjiSrsIndex, nowMs);
+                        const inSrs = minnaSrs.status !== 'unqueued';
+                        if (inSrs) {
+                          return (
+                            <button
+                              type="button"
+                              onClick={() => setRoute('review-center')}
+                              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md bg-tertiary-fixed/35 border border-tertiary/40 text-tertiary text-xs font-semibold cursor-pointer whitespace-nowrap tabular-nums"
+                            >
+                              <Layers className="w-3.5 h-3.5" />
+                              <span>
+                                {minnaSrs.status === 'mastered'
+                                  ? t(`✓ Thuộc SRS (${minnaSrs.intervalDays}n)`, `✓ SRS Mastered`)
+                                  : t(`● Trong SRS (${minnaSrs.reps} lượt)`, `● In SRS (${minnaSrs.reps})`)}
+                              </span>
+                            </button>
+                          );
+                        }
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const stdJlpt =
+                                catalogByChar.get(activeMinnaKanji.char)?.officialJlpt ??
+                                activeMinnaKanji.jlpt;
+                              addSrsCard({
+                                sourceId: `kanji_l${meta.lessonNumber}_${activeMinnaKanji.char}`,
+                                front: activeMinnaKanji.char,
+                                reading: `${activeMinnaKanji.onyomi} / ${activeMinnaKanji.kunyomi}`,
+                                meaning: isVi ? activeMinnaKanji.meaningVi : activeMinnaKanji.meaning,
+                                jlpt: stdJlpt,
+                                context: isVi
+                                  ? activeMinnaKanji.mnemonicVi || activeMinnaKanji.mnemonic
+                                  : activeMinnaKanji.mnemonic,
+                                lesson: meta.lessonNumber,
+                                kind: 'kanji',
+                              });
+                              recordLessonSkillProgress(activeLessonNumber, {
+                                kanjiPracticedChar: activeMinnaKanji.char,
+                                kanjiTotal: coreKanjiList.length || minnaKanjiList.length || undefined,
+                              });
+                              showToast(
+                                t(
+                                  `Đã thêm 「${activeMinnaKanji.char}」 vào thẻ SRS.`,
+                                  `Added 「${activeMinnaKanji.char}」 to SRS deck.`
+                                )
+                              );
+                            }}
+                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md bg-primary text-on-primary text-xs font-semibold cursor-pointer whitespace-nowrap"
+                          >
+                            <Layers className="w-3.5 h-3.5" />
+                            <span>{t('Thêm vào SRS', 'Add to SRS')}</span>
+                          </button>
+                        );
+                      })()}
                     </div>
                   </div>
 
@@ -1555,6 +1774,90 @@ export function KanjiStudioView() {
                 </div>
               </div>
 
+              {/* JLPT Track (N5 -> N1) Mastery Breakdown + View Mode Toggle */}
+              {!selfTestOpen && (
+                <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <span className="text-xs font-semibold text-on-surface">
+                        {t('Lộ trình chuẩn JLPT (N5 → N1)', 'JLPT Mastery Track (N5 → N1)')}
+                      </span>
+                      <span className="text-[11px] text-outline ml-2">
+                        {t('Bấm từng mốc để lọc nhanh kho Kanji', 'Click a milestone to filter deck')}
+                      </span>
+                    </div>
+
+                    <div
+                      role="group"
+                      aria-label={t('Kiểu hiển thị bảng', 'Matrix display mode')}
+                      className="flex items-center gap-1 p-0.5 rounded-md bg-surface-container border border-on-surface/10"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setMatrixViewMode('grid')}
+                        className={`px-2.5 py-1 rounded-xs text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                          matrixViewMode === 'grid'
+                            ? 'bg-surface-container-lowest text-primary border border-on-surface/15'
+                            : 'text-on-surface-variant hover:text-on-surface border border-transparent'
+                        }`}
+                      >
+                        {t(`Lưới chữ (${filteredCatalog.length})`, `Grid (${filteredCatalog.length})`)}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setMatrixViewMode('phonetic')}
+                        className={`px-2.5 py-1 rounded-xs text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                          matrixViewMode === 'phonetic'
+                            ? 'bg-surface-container-lowest text-primary border border-on-surface/15'
+                            : 'text-on-surface-variant hover:text-on-surface border border-transparent'
+                        }`}
+                      >
+                        {t(`Họ âm On (${matrixPhoneticGroups.length})`, `Phonetic Series (${matrixPhoneticGroups.length})`)}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                    {jlptTrackStats.map((lvl) => {
+                      const active = jlptFilter === lvl.level;
+                      return (
+                        <button
+                          key={lvl.level}
+                          type="button"
+                          onClick={() => {
+                            setJlptFilter(active ? 'all' : lvl.level);
+                            setMatrixLimit(MATRIX_PAGE_SIZE);
+                          }}
+                          className={`p-2.5 rounded-md border text-left transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-primary-fixed/25 border-primary'
+                              : 'bg-surface-container-low border-outline-variant/20 hover:border-primary/40'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between text-xs font-mono tabular-nums">
+                            <span className={`font-bold ${active ? 'text-primary' : 'text-on-surface'}`}>
+                              {lvl.level}
+                            </span>
+                            <span className="text-outline">
+                              {lvl.mastered}/{lvl.total}
+                            </span>
+                          </div>
+                          <div className="h-1 rounded-full bg-surface-container mt-1.5 overflow-hidden">
+                            <div
+                              className="h-full bg-tertiary transition-all duration-300"
+                              style={{ width: `${lvl.pct}%` }}
+                            />
+                          </div>
+                          <div className="text-[10px] font-mono text-outline mt-1 tabular-nums">
+                            {t(`Ôn ${lvl.inReview} · Mù ${lvl.blindPassed}`, `Rev ${lvl.inReview} · Blind ${lvl.blindPassed}`)}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               {selfTestOpen ? (
                 <KanjiQuickSelfTest
                   deck={filteredCatalog}
@@ -1583,6 +1886,117 @@ export function KanjiStudioView() {
                     {t('Đặt lại bộ lọc', 'Reset Filters')}
                   </button>
                 </div>
+              ) : matrixViewMode === 'phonetic' ? (
+                matrixPhoneticGroups.length === 0 ? (
+                  <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-8 text-center text-xs text-outline">
+                    {t(
+                      'Không có nhóm Thanh phù (Họ âm On) nào khớp bộ lọc hiện tại.',
+                      'No Phonetic Series match the active filters.'
+                    )}
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {matrixPhoneticGroups.map(({ fam, members }) => {
+                      const unqueuedMembers = members.filter(
+                        (m) => getKanjiSrsStatus(m.char, kanjiSrsIndex, nowMs).status === 'unqueued'
+                      );
+                      const masteredMembers = members.filter(
+                        (m) => getKanjiSrsStatus(m.char, kanjiSrsIndex, nowMs).status === 'mastered'
+                      ).length;
+                      return (
+                        <div
+                          key={fam.primitive}
+                          className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-4 space-y-3"
+                        >
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="flex items-center gap-3 min-w-0">
+                              <div className="w-11 h-11 rounded-md bg-secondary-fixed/35 border border-secondary/30 flex items-center justify-center font-serif text-2xl font-bold text-secondary shrink-0">
+                                {fam.primitive.charAt(0)}
+                              </div>
+                              <div className="min-w-0">
+                                <div className="text-xs font-mono text-secondary font-bold truncate">
+                                  {fam.onyomi} · {masteredMembers}/{members.length} {t('thuộc', 'mastered')}
+                                </div>
+                                <div className="text-sm font-bold text-on-surface truncate">
+                                  {isVi ? fam.meaningVi : fam.meaningEn}
+                                </div>
+                              </div>
+                            </div>
+
+                            {unqueuedMembers.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const added = addSrsCardsBatch(
+                                    unqueuedMembers.map((entry) => ({
+                                      sourceId: `kanji_l${entry.lesson}_${entry.char}`,
+                                      front: entry.char,
+                                      reading: `${entry.onyomi} / ${entry.kunyomi}`,
+                                      meaning: isVi ? entry.meaningVi : entry.meaningEn,
+                                      jlpt: entry.officialJlpt,
+                                      context: isVi ? entry.mnemonicVi : entry.mnemonicEn,
+                                      lesson: entry.lesson,
+                                      kind: 'kanji' as const,
+                                    }))
+                                  );
+                                  showToast(
+                                    added > 0
+                                      ? t(
+                                          `Đã nạp ${added} chữ họ 「${fam.primitive}」 vào SRS.`,
+                                          `Queued ${added} 「${fam.primitive}」 phonetic siblings into SRS.`
+                                        )
+                                      : t('Nhóm này đã có sẵn trong SRS.', 'Already in SRS.')
+                                  );
+                                }}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-surface-container-low border border-on-surface/15 text-[11px] font-semibold text-primary hover:border-primary/45 cursor-pointer whitespace-nowrap shrink-0 tabular-nums"
+                              >
+                                <Layers className="w-3 h-3" />
+                                <span>{t(`Nạp nhóm (+${unqueuedMembers.length})`, `Queue (+${unqueuedMembers.length})`)}</span>
+                              </button>
+                            )}
+                          </div>
+
+                          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                            {members.map((m) => {
+                              const st = getKanjiSrsStatus(m.char, kanjiSrsIndex, nowMs).status;
+                              const wm = writingMasteryMap.get(m.char);
+                              return (
+                                <button
+                                  key={`${fam.primitive}:${m.char}`}
+                                  type="button"
+                                  onClick={() => {
+                                    selectCatalogKanji(m.char);
+                                    setActiveTab('dissection');
+                                  }}
+                                  className={`p-2 rounded-md border text-left transition-colors cursor-pointer flex items-center gap-2.5 ${
+                                    m.char === activeEntry.char
+                                      ? 'bg-primary-fixed/30 border-primary'
+                                      : st === 'mastered'
+                                        ? 'bg-tertiary-fixed/20 border-tertiary/30 hover:border-primary/40'
+                                        : 'bg-surface-container-low border-outline-variant/20 hover:border-primary/40'
+                                  }`}
+                                >
+                                  <span className="font-serif text-xl font-bold text-primary shrink-0">
+                                    {m.char}
+                                  </span>
+                                  <div className="min-w-0 flex-1">
+                                    <div className="text-[11px] font-semibold text-on-surface truncate">
+                                      {isVi ? m.shortMeaningVi : m.shortMeaningEn}
+                                    </div>
+                                    <div className="text-[10px] font-mono text-outline truncate tabular-nums">
+                                      {m.officialJlpt} · {m.onyomi.split(/[・/]/)[0]}
+                                      {wm?.blindPassed ? ' · 筆✓' : ''}
+                                    </div>
+                                  </div>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )
               ) : (
                 <div className="space-y-4">
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -1646,7 +2060,9 @@ export function KanjiStudioView() {
                                 {k.officialJlpt}
                                 {k.lesson >= 1
                                   ? ` · L${String(k.lesson).padStart(2, '0')}`
-                                  : ` · ${t('Đối chiếu', 'Ref')}`}
+                                  : k.sourceTier === 'joyo_extended'
+                                    ? ` · ${k.grade ? (k.grade === 8 ? t('THCS', 'Gr S') : t(`Lớp ${k.grade}`, `Gr ${k.grade}`)) : 'Jōyō'}`
+                                    : ` · ${t('Đối chiếu', 'Ref')}`}
                                 {` · ${k.strokes}${t('n', 's')} · ${k.radicalNormalized}`}
                               </span>
                               <span
@@ -1818,8 +2234,18 @@ export function KanjiStudioView() {
 
                 {activeTab === 'lexicon' && (
                   <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-4 space-y-2.5">
-                    <div className="text-[11px] font-mono uppercase tracking-wider text-outline">
-                      {t('Tra nhanh âm đọc', 'Quick Reading Reference')}
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="text-[11px] font-mono uppercase tracking-wider text-outline">
+                        {t('Tra nhanh âm đọc', 'Quick Reading Reference')}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => speakJapanese(activeEntry.compounds[0]?.word ?? activeEntry.char)}
+                        className="p-1.5 rounded-xs bg-surface-container-low hover:bg-surface-container text-secondary cursor-pointer"
+                        title={t('Nghe phát âm', 'Play audio')}
+                      >
+                        <Volume2 className="w-3.5 h-3.5" />
+                      </button>
                     </div>
                     <div className="text-sm font-serif font-bold text-on-surface">
                       {activeEntry.char} — {isVi ? activeEntry.meaningVi : activeEntry.meaningEn}
@@ -1862,6 +2288,10 @@ export function KanjiStudioView() {
                                 <span className="text-amber-800 font-semibold">
                                   {t('Mở rộng đối chiếu (ngoài L01–102)', 'Extended Confusable Reference')}
                                 </span>
+                              ) : activeEntry.sourceTier === 'joyo_extended' ? (
+                                <span className="text-secondary font-semibold">
+                                  {t('Jōyō mở rộng (N5–N1)', 'Jōyō Extended')}
+                                </span>
                               ) : activeEntry.appearances.length > 0 ? (
                                 activeEntry.appearances.map((app, idx) => (
                                   <React.Fragment key={`${app.lesson}:${idx}`}>
@@ -1885,6 +2315,24 @@ export function KanjiStudioView() {
                               <span>
                                 {activeEntry.strokes} {t('Nét', 'Strokes')}
                               </span>
+                              {activeEntry.grade && (
+                                <>
+                                  <span aria-hidden="true">·</span>
+                                  <span>
+                                    {activeEntry.grade === 8
+                                      ? t('Bậc THCS', 'Grade S')
+                                      : t(`Lớp ${activeEntry.grade}`, `Grade ${activeEntry.grade}`)}
+                                  </span>
+                                </>
+                              )}
+                              {activeEntry.frequency && (
+                                <>
+                                  <span aria-hidden="true">·</span>
+                                  <span>
+                                    {t(`Tần suất #${activeEntry.frequency}`, `Freq #${activeEntry.frequency}`)}
+                                  </span>
+                                </>
+                              )}
                               {activeEntry.kyujitai && (
                                 <>
                                   <span aria-hidden="true">·</span>
@@ -1981,103 +2429,201 @@ export function KanjiStudioView() {
                           </div>
                         )}
 
-                        {activeEntry.coreItem ? (
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                            {activeEntry.coreItem.components.map((comp, idx) => (
-                              <div
-                                key={`${comp.glyph}:${idx}`}
-                                className="p-3 rounded-md bg-surface-container-lowest border border-outline-variant/20 flex items-center gap-3"
-                              >
-                                <span
-                                  className={`font-serif text-2xl font-bold w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${
-                                    comp.accent === 'primary'
-                                      ? 'bg-primary-fixed/40 text-primary'
-                                      : 'bg-secondary-fixed/40 text-secondary'
-                                  }`}
-                                >
-                                  {comp.glyph}
-                                </span>
-                                <div>
-                                  <div className="text-[10px] font-mono text-outline uppercase">
-                                    {isVi ? comp.badgeVi ?? comp.badge : comp.badge}
-                                  </div>
-                                  <div className="text-xs font-semibold text-on-surface">
-                                    {isVi ? comp.readingVi ?? comp.reading : comp.reading}
-                                  </div>
-                                  <div className="text-[11px] text-outline">
-                                    {isVi ? comp.noteVi ?? comp.note : comp.note}
-                                  </div>
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        ) : (
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                            <div className="p-3 rounded-md bg-surface-container-lowest border border-outline-variant/20 flex items-center gap-3">
-                              <span className="font-serif text-2xl font-bold w-10 h-10 rounded-lg flex items-center justify-center shrink-0 bg-primary-fixed/40 text-primary">
-                                {activeEntry.radicalNormalized}
-                              </span>
-                              <div>
-                                <div className="text-[10px] font-mono text-outline uppercase">
-                                  {activeEntry.radicalNumber
-                                    ? t(`Bộ thủ #${activeEntry.radicalNumber}`, `Radical #${activeEntry.radicalNumber}`)
-                                    : t('Bộ thủ biểu nghĩa', 'Semantic Radical')}
-                                </div>
-                                <div className="text-xs font-semibold text-on-surface">
-                                  {isVi ? activeEntry.radicalLabelVi : activeEntry.radicalLabelEn}
-                                </div>
-                                <div className="text-[11px] text-outline">
-                                  {t('Xác định trường nghĩa cốt lõi của chữ', 'Anchors the core semantic domain')}
-                                </div>
-                              </div>
-                            </div>
-
-                            {activeEntry.phoneticFamily ? (
-                              <div className="p-3 rounded-md bg-surface-container-lowest border border-outline-variant/20 flex items-center gap-3">
-                                <span className="font-serif text-2xl font-bold w-10 h-10 rounded-lg flex items-center justify-center shrink-0 bg-secondary-fixed/40 text-secondary">
-                                  {activeEntry.phoneticFamily.primitive}
-                                </span>
-                                <div>
-                                  <div className="text-[10px] font-mono text-outline uppercase">
-                                    {t('Thành phần biểu âm', 'Phonetic Component')}
-                                  </div>
-                                  <div className="text-xs font-semibold text-on-surface">
-                                    {activeEntry.phoneticFamily.onyomi} ·{' '}
-                                    {isVi
-                                      ? activeEntry.phoneticFamily.meaningVi
-                                      : activeEntry.phoneticFamily.meaningEn}
-                                  </div>
-                                  <div className="text-[11px] text-outline">
+                        {(() => {
+                          const radMeta = KANGXI_BY_KEY.get(activeEntry.radicalNormalized);
+                          if (!radMeta) return null;
+                          const posMeta = HEN_TSUKURI_META.find(
+                            (m) => m.id === radMeta.primaryPosition
+                          );
+                          return (
+                            <div className="p-3 rounded-md bg-surface-container-lowest border border-outline-variant/20 flex flex-wrap items-center justify-between gap-3">
+                              <div className="flex items-center gap-3 min-w-0">
+                                <HenTsukuriDiagram position={radMeta.primaryPosition} size="md" active />
+                                <div className="min-w-0">
+                                  <div className="text-[11px] font-mono text-outline tabular-nums">
                                     {t(
-                                      `Nhóm đồng âm: ${activeEntry.phoneticFamily.chars.join(' · ')}`,
-                                      `Phonetic series: ${activeEntry.phoneticFamily.chars.join(' · ')}`
+                                      `Kangxi #${radMeta.number} · ${radMeta.strokes} nét · Vị trí: ${posMeta ? posMeta.labelVi : radMeta.primaryPosition}`,
+                                      `Kangxi #${radMeta.number} · ${radMeta.strokes} strokes · Position: ${posMeta ? posMeta.labelEn : radMeta.primaryPosition}`
+                                    )}
+                                  </div>
+                                  <div className="text-xs text-on-surface-variant mt-0.5">
+                                    <span className="font-semibold text-on-surface">
+                                      {t('Biến thể bộ thủ:', 'Radical variants:')}
+                                    </span>{' '}
+                                    <span className="font-serif font-bold text-primary">
+                                      {radMeta.variants.join(' / ')}
+                                    </span>
+                                    {radMeta.variantPlacements && radMeta.variantPlacements.length > 0 && (
+                                      <span className="text-outline">
+                                        {' · '}
+                                        {radMeta.variantPlacements
+                                          .map((vp) => `${vp.form} (${isVi ? vp.noteVi : vp.noteEn})`)
+                                          .join(', ')}
+                                      </span>
                                     )}
                                   </div>
                                 </div>
                               </div>
-                            ) : (
-                              <div className="p-3 rounded-md bg-surface-container-lowest border border-outline-variant/20 flex items-center gap-3">
-                                <span className="font-serif text-xl font-bold w-10 h-10 rounded-lg flex items-center justify-center shrink-0 bg-secondary-fixed/40 text-secondary">
-                                  {activeEntry.kyujitai ?? `${activeEntry.strokes}画`}
-                                </span>
-                                <div>
-                                  <div className="text-[10px] font-mono text-outline uppercase">
-                                    {activeEntry.kyujitai
-                                      ? t('Cựu tự thể đối chiếu', 'Historical Kyūjitai')
-                                      : t('Chuẩn nét KanjiVG', 'KanjiVG Vector Structure')}
+
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setRadicalFilter(radMeta.key);
+                                  setMatrixLimit(MATRIX_PAGE_SIZE);
+                                  setActiveTab('matrix');
+                                }}
+                                className="px-2.5 py-1.5 rounded-xs bg-surface-container-low border border-on-surface/12 text-[11px] font-semibold text-primary hover:border-primary/45 cursor-pointer whitespace-nowrap shrink-0"
+                              >
+                                {t(`Lọc cùng bộ ${radMeta.key}`, `Filter ${radMeta.key}`)}
+                              </button>
+                            </div>
+                          );
+                        })()}
+
+                        {activeEntry.coreItem ? (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                            {activeEntry.coreItem.components.map((comp, idx) => {
+                              const linkedEntry =
+                                comp.glyph !== activeEntry.char ? catalogByChar.get(comp.glyph) : undefined;
+                              return (
+                                <div
+                                  key={`${comp.glyph}:${idx}`}
+                                  onClick={() => {
+                                    if (linkedEntry) selectCatalogKanji(linkedEntry.char);
+                                  }}
+                                  className={`p-3 rounded-md bg-surface-container-lowest border border-outline-variant/20 flex items-center gap-3 ${
+                                    linkedEntry ? 'hover:border-primary/45 cursor-pointer transition-colors' : ''
+                                  }`}
+                                >
+                                  <span
+                                    className={`font-serif text-2xl font-bold w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${
+                                      comp.accent === 'primary'
+                                        ? 'bg-primary-fixed/40 text-primary'
+                                        : 'bg-secondary-fixed/40 text-secondary'
+                                    }`}
+                                  >
+                                    {comp.glyph}
+                                  </span>
+                                  <div className="min-w-0 flex-1">
+                                    <div className="text-[10px] font-mono text-outline uppercase">
+                                      {isVi ? comp.badgeVi ?? comp.badge : comp.badge}
+                                    </div>
+                                    <div className="text-xs font-semibold text-on-surface">
+                                      {isVi ? comp.readingVi ?? comp.reading : comp.reading}
+                                    </div>
+                                    <div className="text-[11px] text-outline">
+                                      {isVi ? comp.noteVi ?? comp.note : comp.note}
+                                    </div>
                                   </div>
-                                  <div className="text-xs font-semibold text-on-surface tabular-nums">
-                                    {activeEntry.strokes} {t('nét viết tiêu chuẩn', 'standard strokes')}
-                                  </div>
-                                  <div className="text-[11px] text-outline">
-                                    {activeEntry.lesson >= 1
-                                      ? t(`JLPT ${activeEntry.officialJlpt} · Bài ${activeEntry.lesson}`, `JLPT ${activeEntry.officialJlpt} · Lesson ${activeEntry.lesson}`)
-                                      : t(`JLPT ${activeEntry.officialJlpt} · Tự đối chiếu`, `JLPT ${activeEntry.officialJlpt} · Reference`)}
-                                  </div>
+                                  {linkedEntry && (
+                                    <ArrowRight className="w-3.5 h-3.5 text-outline shrink-0" />
+                                  )}
                                 </div>
-                              </div>
-                            )}
+                              );
+                            })}
                           </div>
+                        ) : (
+                          (() => {
+                            const extracted = extractKanjiComponents(
+                              activeEntry,
+                              {
+                                vi: activeEntry.structuralNoteVi ?? activeEntry.mnemonicVi,
+                                en: activeEntry.structuralNoteEn ?? activeEntry.mnemonicEn,
+                              },
+                              resolveKanjiMeaningSnippet
+                            );
+                            const roleLabel = (role: string) => {
+                              if (role === 'radical') {
+                                return activeEntry.radicalNumber
+                                  ? t(`Bộ thủ #${activeEntry.radicalNumber}`, `Radical #${activeEntry.radicalNumber}`)
+                                  : t('Bộ thủ biểu nghĩa', 'Semantic Radical');
+                              }
+                              if (role === 'phonetic') return t('Thanh phù biểu âm', 'Phonetic Component');
+                              if (role === 'frame') return t('Khung bao cấu trúc', 'Structural Frame');
+                              return t('Thành phần biểu ý', 'Semantic Component');
+                            };
+                            return (
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                                {extracted.map((comp, idx) => {
+                                  const targetGlyph =
+                                    comp.glyph !== activeEntry.char && catalogByChar.has(comp.glyph)
+                                      ? comp.glyph
+                                      : comp.normalizedKey !== activeEntry.char && catalogByChar.has(comp.normalizedKey)
+                                        ? comp.normalizedKey
+                                        : null;
+                                  const isRad = comp.role === 'radical';
+                                  return (
+                                    <div
+                                      key={`${comp.glyph}:${comp.role}:${idx}`}
+                                      onClick={() => {
+                                        if (targetGlyph) selectCatalogKanji(targetGlyph);
+                                      }}
+                                      className={`p-3 rounded-md bg-surface-container-lowest border border-outline-variant/20 flex items-center gap-3 ${
+                                        targetGlyph ? 'hover:border-primary/45 cursor-pointer transition-colors' : ''
+                                      }`}
+                                    >
+                                      <span
+                                        className={`font-serif text-2xl font-bold w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${
+                                          isRad
+                                            ? 'bg-primary-fixed/40 text-primary'
+                                            : comp.role === 'phonetic'
+                                              ? 'bg-secondary-fixed/40 text-secondary'
+                                              : 'bg-surface-container text-on-surface'
+                                        }`}
+                                      >
+                                        {comp.glyph}
+                                      </span>
+                                      <div className="min-w-0 flex-1">
+                                        <div className="text-[10px] font-mono text-outline uppercase">
+                                          {roleLabel(comp.role)}
+                                        </div>
+                                        <div className="text-xs font-semibold text-on-surface truncate">
+                                          {isVi ? comp.meaningVi : comp.meaningEn}
+                                        </div>
+                                        <div className="text-[11px] text-outline">
+                                          {targetGlyph
+                                            ? t(`Bấm để xem chữ 「${targetGlyph}」`, `Inspect 「${targetGlyph}」`)
+                                            : comp.role === 'radical'
+                                              ? t('Định hướng trường nghĩa gốc', 'Anchors core semantic field')
+                                              : comp.role === 'phonetic'
+                                                ? t('Gợi ý âm On chia sẻ theo họ', 'Signals shared On-yomi series')
+                                                : t('Bổ sung ngữ cảnh hội ý', 'Adds ideographic context')}
+                                        </div>
+                                      </div>
+                                      {targetGlyph && (
+                                        <ArrowRight className="w-3.5 h-3.5 text-outline shrink-0" />
+                                      )}
+                                    </div>
+                                  );
+                                })}
+
+                                {extracted.length < 2 && (
+                                  <div className="p-3 rounded-md bg-surface-container-lowest border border-outline-variant/20 flex items-center gap-3">
+                                    <span className="font-serif text-xl font-bold w-10 h-10 rounded-lg flex items-center justify-center shrink-0 bg-secondary-fixed/40 text-secondary">
+                                      {activeEntry.kyujitai ?? `${activeEntry.strokes}画`}
+                                    </span>
+                                    <div>
+                                      <div className="text-[10px] font-mono text-outline uppercase">
+                                        {activeEntry.kyujitai
+                                          ? t('Cựu tự thể đối chiếu', 'Historical Kyūjitai')
+                                          : t('Chữ đơn nguyên / Tượng hình', 'Pictograph / Core Glyph')}
+                                      </div>
+                                      <div className="text-xs font-semibold text-on-surface tabular-nums">
+                                        {activeEntry.strokes} {t('nét viết chuẩn KanjiVG', 'standard KanjiVG strokes')}
+                                      </div>
+                                      <div className="text-[11px] text-outline">
+                                        {activeEntry.lesson >= 1
+                                          ? t(`JLPT ${activeEntry.officialJlpt} · Bài ${activeEntry.lesson}`, `JLPT ${activeEntry.officialJlpt} · Lesson ${activeEntry.lesson}`)
+                                          : activeEntry.sourceTier === 'joyo_extended'
+                                            ? t(`JLPT ${activeEntry.officialJlpt} · Jōyō mở rộng`, `JLPT ${activeEntry.officialJlpt} · Jōyō`)
+                                            : t(`JLPT ${activeEntry.officialJlpt} · Đối chiếu`, `JLPT ${activeEntry.officialJlpt} · Reference`)}
+                                      </div>
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })()
                         )}
                       </div>
 
@@ -2165,13 +2711,133 @@ export function KanjiStudioView() {
                       </div>
                     </div>
 
-                    {/* Confusable Kanji Comparison Strip (類似漢字) */}
+                    {/* Interactive Phonetic Series Explorer (音符系列 — Learn 1, Remember 5-6) */}
+                    {activeEntry.phoneticFamily && (
+                      <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-5 space-y-3">
+                        {(() => {
+                          const pf = activeEntry.phoneticFamily;
+                          const inDeckSiblings = pf.chars
+                            .map((ch) => catalogByChar.get(ch))
+                            .filter((e): e is UnifiedKanjiEntry => Boolean(e));
+                          const unqueuedSiblings = inDeckSiblings.filter(
+                            (e) => getKanjiSrsStatus(e.char, kanjiSrsIndex, nowMs).status === 'unqueued'
+                          );
+                          return (
+                            <>
+                              <div className="flex flex-wrap items-center justify-between gap-3">
+                                <div>
+                                  <div className="text-[11px] font-mono uppercase tracking-wider text-secondary font-bold">
+                                    {t(
+                                      `Họ âm On (Thanh phù 「${pf.primitive}」 · ${pf.onyomi})`,
+                                      `Phonetic Series (「${pf.primitive}」 · ${pf.onyomi})`
+                                    )}
+                                  </div>
+                                  <p className="text-xs text-on-surface-variant mt-0.5">
+                                    {isVi ? pf.meaningVi : pf.meaningEn} —{' '}
+                                    {t(
+                                      'Học theo chùm thanh phù giúp nhớ đồng loạt âm On của nhiều chữ N5–N1.',
+                                      'Study phonetic siblings together to lock shared On-yomi across N5–N1.'
+                                    )}
+                                  </p>
+                                </div>
+
+                                {unqueuedSiblings.length > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const added = addSrsCardsBatch(
+                                        unqueuedSiblings.map((entry) => ({
+                                          sourceId: `kanji_l${entry.lesson}_${entry.char}`,
+                                          front: entry.char,
+                                          reading: `${entry.onyomi} / ${entry.kunyomi}`,
+                                          meaning: isVi ? entry.meaningVi : entry.meaningEn,
+                                          jlpt: entry.officialJlpt,
+                                          context: isVi ? entry.mnemonicVi : entry.mnemonicEn,
+                                          lesson: entry.lesson,
+                                          kind: 'kanji' as const,
+                                        }))
+                                      );
+                                      showToast(
+                                        added > 0
+                                          ? t(
+                                              `Đã nạp ${added} chữ họ 「${pf.primitive}」 vào SRS.`,
+                                              `Queued ${added} 「${pf.primitive}」 siblings in SRS.`
+                                            )
+                                          : t('Nhóm này đã có trong SRS.', 'Already queued.')
+                                      );
+                                    }}
+                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-primary text-on-primary text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 tabular-nums"
+                                  >
+                                    <Layers className="w-3.5 h-3.5" />
+                                    <span>
+                                      {t(`Nạp cả họ (+${unqueuedSiblings.length})`, `Queue Series (+${unqueuedSiblings.length})`)}
+                                    </span>
+                                  </button>
+                                )}
+                              </div>
+
+                              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
+                                {pf.chars.map((sibChar) => {
+                                  const sib = catalogByChar.get(sibChar);
+                                  const isCurr = sibChar === activeEntry.char;
+                                  const sibSrs = sib
+                                    ? getKanjiSrsStatus(sib.char, kanjiSrsIndex, nowMs).status
+                                    : null;
+                                  return (
+                                    <button
+                                      key={`pf-${pf.primitive}-${sibChar}`}
+                                      type="button"
+                                      disabled={!sib || isCurr}
+                                      onClick={() => {
+                                        if (sib && !isCurr) selectCatalogKanji(sib.char);
+                                      }}
+                                      className={`p-2.5 rounded-md border text-left transition-colors flex items-center gap-2.5 ${
+                                        isCurr
+                                          ? 'bg-primary-fixed/35 border-primary text-primary'
+                                          : sib
+                                            ? 'bg-surface-container-low border-outline-variant/25 hover:border-primary/45 cursor-pointer text-on-surface'
+                                            : 'bg-surface-container-low/50 border-outline-variant/15 text-outline opacity-65 cursor-default'
+                                      }`}
+                                      title={
+                                        sib
+                                          ? `${sib.char} — ${isVi ? sib.meaningVi : sib.meaningEn}`
+                                          : t('Chữ mở rộng lộ trình 2.136 Jōyō', 'Extended 2,136 Jōyō reference')
+                                      }
+                                    >
+                                      <span className="font-serif text-xl font-bold shrink-0">
+                                        {sibChar}
+                                      </span>
+                                      <div className="min-w-0 flex-1">
+                                        <div className="text-[11px] font-semibold truncate">
+                                          {sib
+                                            ? isVi
+                                              ? sib.shortMeaningVi
+                                              : sib.shortMeaningEn
+                                            : t('Mở rộng Jōyō', 'Jōyō Ref')}
+                                        </div>
+                                        <div className="text-[10px] font-mono text-outline truncate tabular-nums">
+                                          {sib
+                                            ? `${sib.officialJlpt} · ${sib.onyomi.split(/[・/]/)[0]}${sibSrs === 'mastered' ? ' ✓' : ''}`
+                                            : pf.onyomi.split('/')[0]}
+                                        </div>
+                                      </div>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </>
+                          );
+                        })()}
+                      </div>
+                    )}
+
+                    {/* Confusable Kanji & Antonyms Comparison Strip (類似漢字・対義語) */}
                     <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-5 space-y-3">
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
                           <AlertTriangle className="w-4 h-4 text-amber-700" />
                           <h3 className="font-serif text-base font-bold text-on-surface">
-                            {t('So sánh cặp Kanji dễ nhầm lẫn (類似漢字)', 'Confusable Kanji Comparison (類似漢字)')}
+                            {t('Đối chiếu Kanji dễ nhầm & Trái nghĩa (類似・対義)', 'Confusable & Antonym Comparison')}
                           </h3>
                         </div>
                         <button
@@ -2184,61 +2850,101 @@ export function KanjiStudioView() {
                         </button>
                       </div>
 
-                      {activeEntry.confusables.length === 0 ? (
-                        <p className="text-xs text-outline">
-                          {t(
-                            `Chữ 「${activeEntry.char}」 có hình khối khá đặc trưng; xem thêm các chữ cùng bộ thủ ${activeEntry.radicalNormalized} trong Sơ đồ kết nối.`,
-                            `「${activeEntry.char}」 has a distinct silhouette; explore same-radical peers (${activeEntry.radicalNormalized}) in the Mindmap.`
-                          )}
-                        </p>
-                      ) : (
-                        <div className="space-y-3">
-                          {activeEntry.confusables.map((grp, gIdx) => (
-                            <div
-                              key={gIdx}
-                              className="p-3.5 rounded-md bg-surface-container-low border border-amber-600/25 space-y-2.5"
-                            >
-                              <div className="flex flex-wrap gap-2">
-                                {grp.chars.map((twinChar) => {
-                                  const twin = catalog.find((c) => c.char === twinChar);
-                                  const isCurr = twinChar === activeEntry.char;
+                      {(() => {
+                        const antonyms = getAntonymsForChar(activeEntry.char);
+                        return (
+                          <>
+                            {antonyms.length > 0 && (
+                              <div className="p-3 rounded-md bg-surface-container-low border border-secondary/20 flex flex-wrap items-center gap-2">
+                                <span className="text-[11px] font-mono uppercase text-secondary font-bold mr-1">
+                                  {t('Trái nghĩa (対義語):', 'Antonyms:')}
+                                </span>
+                                {antonyms.map((ant) => {
+                                  const twin = catalogByChar.get(ant.char);
                                   return (
                                     <button
-                                      key={twinChar}
+                                      key={`ant-${ant.char}`}
                                       type="button"
+                                      disabled={!twin}
                                       onClick={() => {
-                                        if (!isCurr && twin) {
-                                          selectCatalogKanji(twin.char);
-                                        }
+                                        if (twin) selectCatalogKanji(twin.char);
                                       }}
-                                      className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-md border text-xs transition-colors ${
-                                        isCurr
-                                          ? 'bg-primary-fixed/40 border-primary text-primary font-semibold'
-                                          : twin
-                                            ? 'bg-surface-container-lowest border-on-surface/15 hover:border-primary text-on-surface cursor-pointer'
-                                            : 'bg-surface-container-lowest border-on-surface/10 text-outline'
+                                      className={`inline-flex items-center gap-2 px-2.5 py-1 rounded-xs border text-xs ${
+                                        twin
+                                          ? 'bg-surface-container-lowest border-on-surface/15 hover:border-secondary text-on-surface cursor-pointer'
+                                          : 'bg-surface-container-lowest border-on-surface/10 text-outline'
                                       }`}
                                     >
-                                      <span className="font-serif text-lg font-bold">
-                                        {twinChar}
+                                      <span className="font-serif font-bold text-base text-secondary">
+                                        {ant.char}
                                       </span>
-                                      {twin && (
-                                        <span className="text-on-surface-variant">
-                                          {isVi ? twin.shortMeaningVi : twin.shortMeaningEn}
-                                          {twin.hanViet ? ` (${twin.hanViet})` : ''}
-                                        </span>
-                                      )}
+                                      <span className="text-[11px] text-on-surface-variant">
+                                        {isVi ? ant.noteVi : ant.noteEn}
+                                      </span>
                                     </button>
                                   );
                                 })}
                               </div>
-                              <p className="text-xs text-on-surface-variant leading-relaxed">
-                                {isVi ? grp.tipVi : grp.tipEn}
+                            )}
+
+                            {activeEntry.confusables.length === 0 ? (
+                              <p className="text-xs text-outline">
+                                {t(
+                                  `Chữ 「${activeEntry.char}」 có hình khối khá đặc trưng; xem thêm các chữ cùng bộ thủ ${activeEntry.radicalNormalized} trong Sơ đồ kết nối.`,
+                                  `「${activeEntry.char}」 has a distinct silhouette; explore same-radical peers (${activeEntry.radicalNormalized}) in the Mindmap.`
+                                )}
                               </p>
-                            </div>
-                          ))}
-                        </div>
-                      )}
+                            ) : (
+                              <div className="space-y-3">
+                                {activeEntry.confusables.map((grp, gIdx) => (
+                                  <div
+                                    key={gIdx}
+                                    className="p-3.5 rounded-md bg-surface-container-low border border-amber-600/25 space-y-2.5"
+                                  >
+                                    <div className="flex flex-wrap gap-2">
+                                      {grp.chars.map((twinChar) => {
+                                        const twin = catalogByChar.get(twinChar);
+                                        const isCurr = twinChar === activeEntry.char;
+                                        return (
+                                          <button
+                                            key={twinChar}
+                                            type="button"
+                                            onClick={() => {
+                                              if (!isCurr && twin) {
+                                                selectCatalogKanji(twin.char);
+                                              }
+                                            }}
+                                            className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-md border text-xs transition-colors ${
+                                              isCurr
+                                                ? 'bg-primary-fixed/40 border-primary text-primary font-semibold'
+                                                : twin
+                                                  ? 'bg-surface-container-lowest border-on-surface/15 hover:border-primary text-on-surface cursor-pointer'
+                                                  : 'bg-surface-container-lowest border-on-surface/10 text-outline'
+                                            }`}
+                                          >
+                                            <span className="font-serif text-lg font-bold">
+                                              {twinChar}
+                                            </span>
+                                            {twin && (
+                                              <span className="text-on-surface-variant">
+                                                {isVi ? twin.shortMeaningVi : twin.shortMeaningEn}
+                                                {twin.hanViet ? ` (${twin.hanViet})` : ''}
+                                              </span>
+                                            )}
+                                          </button>
+                                        );
+                                      })}
+                                    </div>
+                                    <p className="text-xs text-on-surface-variant leading-relaxed">
+                                      {isVi ? grp.tipVi : grp.tipEn}
+                                    </p>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </>
+                        );
+                      })()}
                     </div>
                   </>
                 )}
@@ -2371,7 +3077,9 @@ export function KanjiStudioView() {
                             {activeEntry.officialJlpt}
                             {activeEntry.lesson >= 1
                               ? ` · ${t(`Bài ${activeEntry.lesson}`, `Lesson ${activeEntry.lesson}`)}`
-                              : ` · ${t('Đối chiếu', 'Ref')}`}
+                              : activeEntry.sourceTier === 'joyo_extended'
+                                ? ` · Jōyō${activeEntry.frequency ? ` #${activeEntry.frequency}` : ''}`
+                                : ` · ${t('Đối chiếu', 'Ref')}`}
                             {` · ${combinedLexiconItems.length} ${t('từ ghép & từ vựng', 'compounds & vocab')}`}
                           </div>
                           <h2 className="font-serif text-xl font-bold text-on-surface">

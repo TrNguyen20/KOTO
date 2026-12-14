@@ -12,6 +12,7 @@
     "csv:export:u1": "tsx scripts/curriculum-csv.ts --export-unit=1",
     "csv:import:u1": "tsx scripts/curriculum-csv.ts --import-unit=1",
     "build:search-index": "tsx scripts/curriculum-csv.ts --build-search-index",
+    "build:joyo": "python3 scripts/build-joyo-master.py",
     "test:rules": "firebase emulators:exec --only firestore \"tsx --test tests/firestore.rules.test.ts\"",
     "test:rules:policy": "tsx scripts/verify-firestore-policy.ts",
     "clean": "next clean"

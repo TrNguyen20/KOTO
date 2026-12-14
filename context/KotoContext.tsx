@@ -158,6 +158,9 @@ export interface LessonSkillPatch {
   vocabQueuedCount?: number;
   vocabTotal?: number;
   kanjiPracticedChar?: string;
+  kanjiTracedChar?: string;
+  kanjiBlindPassedChar?: string;
+  kanjiStrokeScore?: { char: string; score: number };
   kanjiTotal?: number;
   speakingCompletedId?: string;
   speakingTotal?: number;
@@ -2159,14 +2162,17 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
       if (prevRoute && prevRoute !== 'kanji-studio') {
         const routeLabels: Partial<Record<KotoRoute, { vi: string; en: string }>> = {
           dashboard: { vi: 'Tổng quan', en: 'Dashboard' },
+          'learning-path': { vi: 'Lộ trình học', en: 'Learning Path' },
           'vocabulary-lab': { vi: 'Từ vựng', en: 'Vocabulary' },
           'grammar-studio': { vi: 'Ngữ pháp', en: 'Grammar' },
-          'reading-lab': { vi: 'Đọc hiểu', en: 'Reading' },
-          'listening-lab': { vi: 'Luyện nghe', en: 'Listening' },
-          'srs-console': { vi: 'Ôn tập SRS', en: 'SRS Console' },
-          'exam-prep': { vi: 'Luyện thi', en: 'Exam Prep' },
-          'writing-lab': { vi: 'Luyện viết câu', en: 'Writing Lab' },
-          'ai-sensei': { vi: 'Hội thoại AI', en: 'AI Tutor' },
+          'reading-and-library': { vi: 'Đọc hiểu', en: 'Reading' },
+          'listening-and-shadowing': { vi: 'Luyện nghe', en: 'Listening' },
+          'speaking-and-dialogue': { vi: 'Luyện nói', en: 'Speaking' },
+          'review-center': { vi: 'Ôn tập SRS', en: 'SRS Console' },
+          'jlpt-exam-center': { vi: 'Luyện thi', en: 'Exam Prep' },
+          'writing-and-composition': { vi: 'Luyện viết câu', en: 'Writing Lab' },
+          'ai-sensei-tutor': { vi: 'Hội thoại AI', en: 'AI Tutor' },
+          'culture-and-keigo': { vi: 'Văn hóa & Kính ngữ', en: 'Culture & Keigo' },
         };
         const lbl = routeLabels[prevRoute] ?? { vi: 'Màn hình trước', en: 'Previous View' };
         setReturnRouteContext({ route: prevRoute, labelVi: lbl.vi, labelEn: lbl.en });

@@ -9,8 +9,34 @@ import {
   getAntonymsForChar,
   KanjiComponentNode,
 } from '@/lib/kanji-decomposition-data';
+import {
+  HEN_TSUKURI_META,
+  HenTsukuriPosition,
+  KANGXI_BY_KEY,
+  KANGXI_RADICALS,
+  KangxiRadicalMeta,
+  resolveKangxiRadicalKey,
+} from '@/lib/kangxi-radicals';
+import joyoMasterRaw from '@/lib/kanji-joyo-master.json';
+import {
+  getCachedJoyoCompounds,
+  getJoyoVocabVersion,
+  JoyoVocabPackId,
+} from '@/lib/kanji-vocab-loader';
 
 export type { ComponentRole, KanjiComponentNode } from '@/lib/kanji-decomposition-data';
+export type {
+  HenTsukuriCategoryMeta,
+  HenTsukuriPosition,
+  KangxiRadicalMeta,
+  VariantPlacement,
+} from '@/lib/kangxi-radicals';
+export {
+  HEN_TSUKURI_META,
+  KANGXI_BY_KEY,
+  KANGXI_RADICALS,
+  resolveKangxiRadicalKey,
+} from '@/lib/kangxi-radicals';
 
 export interface AncientScriptSvgData {
   oraclePaths: string[];
@@ -330,78 +356,66 @@ export const KYUJITAI_MAP: Record<string, string> = {
   歯: '齒',
   歳: '歲',
   齢: '齡',
+  渉: '涉',
+  絶: '絕',
+  渇: '渴',
+  雑: '雜',
+  蔵: '藏',
+  縦: '縱',
+  廃: '廢',
+  縄: '繩',
+  塁: '壘',
+  恵: '惠',
+  掲: '揭',
+  稲: '稻',
+  駆: '驅',
+  瀬: '瀨',
+  蛍: '螢',
+  竜: '龍',
+  涙: '淚',
+  駄: '馱',
+  釈: '釋',
+  陥: '陷',
+  寛: '寬',
+  舗: '舖',
+  粛: '肅',
+  髄: '髓',
+  摂: '攝',
+  醸: '釀',
+  閲: '閱',
+  鶏: '鷄',
+  鋳: '鑄',
+  渓: '溪',
+  桟: '棧',
+  壱: '壹',
+  薫: '薰',
+  曽: '曾',
+  痩: '瘦',
+  弐: '貳',
+  徳: '德',
+  徴: '徵',
+  懲: '懲',
+  虚: '虛',
+  禅: '禪',
+  繁: '繁',
+  郷: '鄕',
+  響: '響',
 };
 
-export interface RadicalFamilyMeta {
-  key: string;
-  glyph: string;
-  number: number;
-  labelVi: string;
-  labelEn: string;
-  variants: string[];
-}
+export type RadicalFamilyMeta = KangxiRadicalMeta;
 
 export const RADICAL_OTHER_KEY = '__other__';
 
-export const RADICAL_FAMILIES: RadicalFamilyMeta[] = [
-  { key: '言', glyph: '言', number: 149, labelVi: 'Ngôn (Lời nói)', labelEn: 'Speech / Word', variants: ['言', '訁'] },
-  { key: '水', glyph: '水・氵', number: 85, labelVi: 'Thủy (Nước)', labelEn: 'Water', variants: ['水', '氵'] },
-  { key: '木', glyph: '木', number: 75, labelVi: 'Mộc (Cây)', labelEn: 'Tree / Wood', variants: ['木'] },
-  { key: '口', glyph: '口', number: 30, labelVi: 'Khẩu (Miệng)', labelEn: 'Mouth', variants: ['口'] },
-  { key: '人', glyph: '人・亻', number: 9, labelVi: 'Nhân (Người)', labelEn: 'Person', variants: ['人', '亻'] },
-  { key: '手', glyph: '手・扌', number: 64, labelVi: 'Thủ (Tay)', labelEn: 'Hand', variants: ['手', '扌'] },
-  { key: '心', glyph: '心・忄', number: 61, labelVi: 'Tâm (Tim / Cảm xúc)', labelEn: 'Heart / Mind', variants: ['心', '忄'] },
-  { key: '辶', glyph: '辶', number: 162, labelVi: 'Sước (Bước đi)', labelEn: 'Walk / Path', variants: ['辶'] },
-  { key: '糸', glyph: '糸', number: 120, labelVi: 'Mịch (Sợi tơ)', labelEn: 'Silk / Thread', variants: ['糸'] },
-  { key: '刀', glyph: '刀・刂', number: 18, labelVi: 'Đao (Dao / Cắt)', labelEn: 'Knife / Blade', variants: ['刀', '刂'] },
-  { key: '日', glyph: '日', number: 72, labelVi: 'Nhật (Mặt trời / Ngày)', labelEn: 'Sun / Day', variants: ['日'] },
-  { key: '貝', glyph: '貝', number: 154, labelVi: 'Bối (Tiền / Giá trị)', labelEn: 'Shell / Value', variants: ['貝'] },
-  { key: '艹', glyph: '艹', number: 140, labelVi: 'Thảo (Cỏ cây)', labelEn: 'Grass / Plant', variants: ['艹', '艸'] },
-  { key: '宀', glyph: '宀', number: 40, labelVi: 'Miên (Mái nhà)', labelEn: 'Roof', variants: ['宀'] },
-  { key: '月', glyph: '月・肉', number: 130, labelVi: 'Nhục / Nguyệt (Cơ thể / Trăng)', labelEn: 'Flesh / Moon', variants: ['月', '肉'] },
-  { key: '阝', glyph: '阝', number: 170, labelVi: 'Phụ / Ấp (Gò đất / Vùng)', labelEn: 'Mound / City', variants: ['阝'] },
-  { key: '土', glyph: '土', number: 32, labelVi: 'Thổ (Đất)', labelEn: 'Earth / Ground', variants: ['土'] },
-  { key: '馬', glyph: '馬', number: 187, labelVi: 'Mã (Ngựa)', labelEn: 'Horse', variants: ['馬'] },
-  { key: '大', glyph: '大', number: 37, labelVi: 'Đại (To lớn)', labelEn: 'Big / Great', variants: ['大'] },
-  { key: '頁', glyph: '頁', number: 181, labelVi: 'Hiệt (Đầu / Trang)', labelEn: 'Head / Leaf', variants: ['頁'] },
-  { key: '田', glyph: '田', number: 102, labelVi: 'Điền (Ruộng đồng)', labelEn: 'Rice Field', variants: ['田'] },
-  { key: '攵', glyph: '攵', number: 66, labelVi: 'Phộc (Đánh nhẹ / Tác động)', labelEn: 'Strike / Action', variants: ['攵', '攴'] },
-  { key: '止', glyph: '止', number: 77, labelVi: 'Chỉ (Dừng / Bàn chân)', labelEn: 'Stop / Foot', variants: ['止'] },
-  { key: '广', glyph: '广', number: 53, labelVi: 'Nghiễm (Mái nhà)', labelEn: 'Building Shelter', variants: ['广'] },
-  { key: '竹', glyph: '竹', number: 118, labelVi: 'Trúc (Tre nứa)', labelEn: 'Bamboo', variants: ['竹', '⺮'] },
-  { key: '力', glyph: '力', number: 19, labelVi: 'Lực (Sức mạnh)', labelEn: 'Power / Force', variants: ['力'] },
-  { key: '禾', glyph: '禾', number: 115, labelVi: 'Hòa (Lúa thóc)', labelEn: 'Grain / Rice', variants: ['禾'] },
-  { key: '子', glyph: '子', number: 39, labelVi: 'Tử (Con cái)', labelEn: 'Child', variants: ['子'] },
-  { key: '車', glyph: '車', number: 159, labelVi: 'Xa (Xe cộ)', labelEn: 'Vehicle / Cart', variants: ['車'] },
-  { key: '十', glyph: '十', number: 24, labelVi: 'Thập (Mười / Giao cắt)', labelEn: 'Ten / Cross', variants: ['十'] },
-  { key: '目', glyph: '目', number: 109, labelVi: 'Mục (Mắt nhìn)', labelEn: 'Eye', variants: ['目'] },
-  { key: '火', glyph: '火・灬', number: 86, labelVi: 'Hỏa (Lửa)', labelEn: 'Fire', variants: ['火', '灬'] },
-  { key: '金', glyph: '金', number: 167, labelVi: 'Kim (Kim loại / Tiền)', labelEn: 'Metal / Gold', variants: ['金', '釒'] },
-  { key: '食', glyph: '食・飠', number: 184, labelVi: 'Thực (Ăn uống)', labelEn: 'Food / Eat', variants: ['食', '飠'] },
-  { key: '彳', glyph: '彳', number: 60, labelVi: 'Xích (Bước chân)', labelEn: 'Step', variants: ['彳'] },
-  { key: '行', glyph: '行', number: 144, labelVi: 'Hành (Ngã tư đi lại)', labelEn: 'Go / Crossroads', variants: ['行'] },
-  { key: '女', glyph: '女', number: 38, labelVi: 'Nữ (Phụ nữ)', labelEn: 'Woman / Female', variants: ['女'] },
-  { key: '門', glyph: '門', number: 169, labelVi: 'Môn (Cánh cổng)', labelEn: 'Gate', variants: ['門'] },
-  { key: '石', glyph: '石', number: 112, labelVi: 'Thạch (Đá)', labelEn: 'Stone', variants: ['石'] },
-  { key: '囗', glyph: '囗', number: 31, labelVi: 'Vi (Vây quanh)', labelEn: 'Enclosure', variants: ['囗'] },
-  { key: '礻', glyph: '示・礻', number: 113, labelVi: 'Thị (Thần linh / Lễ)', labelEn: 'Spirit / Altar', variants: ['示', '礻'] },
-  { key: '疒', glyph: '疒', number: 104, labelVi: 'Nạch (Bệnh tật)', labelEn: 'Sickness', variants: ['疒'] },
-];
-
-const KNOWN_RADICAL_KEY_SET = new Set(RADICAL_FAMILIES.map((r) => r.key));
+export const RADICAL_FAMILIES: RadicalFamilyMeta[] = KANGXI_RADICALS;
 
 export function isKnownRadicalKey(key: string): boolean {
-  return KNOWN_RADICAL_KEY_SET.has(key);
+  return KANGXI_BY_KEY.has(key);
 }
 
 export function normalizeRadicalKey(rawRadical: string): string {
   const firstGlyph = (rawRadical || '').trim().split(/[\s(（・/]/)[0] || '';
-  for (const fam of RADICAL_FAMILIES) {
-    if (fam.variants.includes(firstGlyph)) {
-      return fam.key;
-    }
-  }
-  return firstGlyph || '他';
+  if (!firstGlyph) return '他';
+  return resolveKangxiRadicalKey(firstGlyph) ?? firstGlyph;
 }
 
 export interface PhoneticFamily {
@@ -413,8 +427,8 @@ export interface PhoneticFamily {
 }
 
 export const PHONETIC_FAMILIES: PhoneticFamily[] = [
-  { primitive: '寺', onyomi: 'ジ / タイ', meaningVi: 'Tự (Chùa / Đo)', meaningEn: 'Temple / Measure', chars: ['時', '持', '待', '特'] },
-  { primitive: '青', onyomi: 'セイ / ショウ', meaningVi: 'Thanh (Xanh trong)', meaningEn: 'Blue / Pure', chars: ['青', '清', '晴', '静', '精', '請'] },
+  { primitive: '寺', onyomi: 'ジ / タイ / シ', meaningVi: 'Tự (Chùa / Đo)', meaningEn: 'Temple / Measure', chars: ['寺', '時', '持', '待', '特', '詩', '侍'] },
+  { primitive: '青', onyomi: 'セイ / ショウ / ジョウ', meaningVi: 'Thanh (Xanh trong)', meaningEn: 'Blue / Pure', chars: ['青', '清', '晴', '情', '静', '精', '請'] },
   { primitive: '可', onyomi: 'カ', meaningVi: 'Khả (Có thể)', meaningEn: 'Possible', chars: ['可', '何', '河', '荷', '歌'] },
   { primitive: '反', onyomi: 'ハン / バン', meaningVi: 'Phản (Ngược lại)', meaningEn: 'Reverse / Flip', chars: ['反', '坂', '板', '販', '飯'] },
   { primitive: '分', onyomi: 'フン / ブン / ヒン', meaningVi: 'Phân (Chia)', meaningEn: 'Divide / Share', chars: ['分', '粉', '紛', '貧'] },
@@ -438,12 +452,12 @@ export const PHONETIC_FAMILIES: PhoneticFamily[] = [
   { primitive: '化', onyomi: 'カ', meaningVi: 'Hóa (Biến đổi)', meaningEn: 'Change', chars: ['化', '花', '貨', '靴'] },
   { primitive: '直', onyomi: 'チョク / ショク', meaningVi: 'Trực (Thẳng)', meaningEn: 'Straight / Direct', chars: ['直', '植', '値', '置'] },
   { primitive: '義', onyomi: 'ギ', meaningVi: 'Nghĩa (Chính nghĩa)', meaningEn: 'Righteousness', chars: ['義', '議', '儀'] },
-  { primitive: '者', onyomi: 'シャ / ショ / ト', meaningVi: 'Giả (Người)', meaningEn: 'Person / Agent', chars: ['者', '暑', '都', '著', '諸'] },
-  { primitive: '占', onyomi: 'セン / テン', meaningVi: 'Chiếm (Đứng / Bày)', meaningEn: 'Occupy / Point', chars: ['占', '店', '点'] },
+  { primitive: '者', onyomi: 'シャ / ショ / ト', meaningVi: 'Giả (Người)', meaningEn: 'Person / Agent', chars: ['者', '暑', '都', '著', '諸', '緒', '煮'] },
+  { primitive: '占', onyomi: 'セン / テン', meaningVi: 'Chiếm (Đứng / Bày)', meaningEn: 'Occupy / Point', chars: ['占', '店', '点', '貼'] },
   { primitive: '睪→尺', onyomi: 'エキ / ヤク / タク', meaningVi: 'Tỉnh lược 睪 → 尺 (Tân tự thể)', meaningEn: 'Shinjitai phonetic proxy 睪 → 尺', chars: ['駅', '訳', '沢', '択'] },
   { primitive: '門', onyomi: 'モン / ブン', meaningVi: 'Môn (Cổng — chuỗi âm モン)', meaningEn: 'Gate (mon series)', chars: ['門', '問', '聞'] },
   { primitive: '間', onyomi: 'カン', meaningVi: 'Gian (Khoảng — chuỗi âm カン)', meaningEn: 'Interval (kan series)', chars: ['間', '簡'] },
-  { primitive: '包', onyomi: 'ホウ', meaningVi: 'Bao (Bọc)', meaningEn: 'Wrap', chars: ['包', '抱', '泡', '砲'] },
+  { primitive: '包', onyomi: 'ホウ', meaningVi: 'Bao (Bọc / Tế bào)', meaningEn: 'Wrap / Cell', chars: ['包', '抱', '泡', '砲', '胞'] },
   { primitive: '良', onyomi: 'リョウ / ロウ', meaningVi: 'Lương (Tốt đẹp)', meaningEn: 'Good / Clear', chars: ['良', '娘', '浪', '朗', '廊'] },
   { primitive: '亡', onyomi: 'ボウ / モウ', meaningVi: 'Vong (Mất / Vội)', meaningEn: 'Lost / Busy', chars: ['亡', '忘', '忙', '望', '盲'] },
   { primitive: '兆', onyomi: 'チョウ / トウ', meaningVi: 'Triệu (Dấu hiệu)', meaningEn: 'Omen / Trillion', chars: ['兆', '挑', '逃', '桃', '跳'] },
@@ -459,7 +473,7 @@ export const PHONETIC_FAMILIES: PhoneticFamily[] = [
   { primitive: '安', onyomi: 'アン', meaningVi: 'An (Yên ổn)', meaningEn: 'Peace / Plan', chars: ['安', '案', '按'] },
   { primitive: '各', onyomi: 'カク / キャク / ラク', meaningVi: 'Các (Mỗi / Khác)', meaningEn: 'Each / Guest', chars: ['各', '格', '客', '略', '額'] },
   { primitive: '兼', onyomi: 'ケン', meaningVi: 'Kiêm (Gộp / Khiêm)', meaningEn: 'Concurrent', chars: ['兼', '謙', '嫌'] },
-  { primitive: '周', onyomi: 'シュウ / チョウ', meaningVi: 'Chu (Vòng quanh)', meaningEn: 'Circumference', chars: ['週', '調', '彫'] },
+  { primitive: '周', onyomi: 'シュウ / チョウ', meaningVi: 'Chu (Vòng quanh)', meaningEn: 'Circumference', chars: ['周', '週', '調', '彫'] },
   { primitive: '司', onyomi: 'シ', meaningVi: 'Tư (Cai quản)', meaningEn: 'Administer / Word', chars: ['司', '伺', '詞'] },
   { primitive: '谷', onyomi: 'ヨク', meaningVi: 'Cốc (Thung lũng)', meaningEn: 'Valley / Bathe', chars: ['谷', '浴', '欲'] },
   { primitive: '台', onyomi: 'ダイ / ジ / シ', meaningVi: 'Đài (Bệ / Bắt đầu)', meaningEn: 'Pedestal / Begin', chars: ['台', '始', '治', '怠'] },
@@ -467,9 +481,9 @@ export const PHONETIC_FAMILIES: PhoneticFamily[] = [
   { primitive: '及', onyomi: 'キュウ', meaningVi: 'Cập (Đạt tới)', meaningEn: 'Reach / Absorb', chars: ['及', '吸', '級'] },
   { primitive: '羊', onyomi: 'ヨウ', meaningVi: 'Dương (Cừu / Rộng)', meaningEn: 'Sheep / Ocean', chars: ['羊', '洋', '様', '養'] },
   { primitive: '付', onyomi: 'フ', meaningVi: 'Phó (Gắn vào)', meaningEn: 'Attach / Office', chars: ['付', '府', '符', '附'] },
-  { primitive: '吾', onyomi: 'ゴ', meaningVi: 'Ngô (Ta / Nói)', meaningEn: 'Self / Word', chars: ['語', '悟', '誤'] },
+  { primitive: '吾', onyomi: 'ゴ', meaningVi: 'Ngô (Ta / Nói)', meaningEn: 'Self / Word', chars: ['吾', '語', '悟', '誤'] },
   { primitive: '欠', onyomi: 'ケツ / ジ / シ', meaningVi: 'Khiếm (Thiếu / Hút)', meaningEn: 'Lack / Next', chars: ['欠', '次', '資', '姿'] },
-  { primitive: '干', onyomi: 'カン', meaningVi: 'Can (Khô / Thân)', meaningEn: 'Dry / Stem', chars: ['干', '刊', '汗', '幹'] },
+  { primitive: '干', onyomi: 'カン / ガン', meaningVi: 'Can (Khô / Thân / Bờ)', meaningEn: 'Dry / Stem / Shore', chars: ['干', '刊', '汗', '幹', '岸'] },
   { primitive: '氏', onyomi: 'シ / テイ', meaningVi: 'Thị (Họ / Thấp)', meaningEn: 'Clan / Low', chars: ['氏', '紙', '低', '底'] },
   { primitive: '京', onyomi: 'キョウ / ケイ', meaningVi: 'Kinh (Kinh đô)', meaningEn: 'Capital / Scene', chars: ['京', '景', '影', '涼'] },
   { primitive: '弟', onyomi: 'テイ / ダイ', meaningVi: 'Đệ (Thứ tự)', meaningEn: 'Junior / Order', chars: ['弟', '第'] },
@@ -496,11 +510,40 @@ export const PHONETIC_FAMILIES: PhoneticFamily[] = [
   { primitive: '韋', onyomi: 'イ / エイ', meaningVi: 'Vi (Vây quanh / Khác)', meaningEn: 'Surround / Differ', chars: ['違', '偉', '衛'] },
   { primitive: '貴', onyomi: 'キ / イ', meaningVi: 'Quý (Để lại / Quý)', meaningEn: 'Valuable / Leave', chars: ['貴', '遺'] },
   { primitive: '高', onyomi: 'コウ', meaningVi: 'Cao (Bản thảo)', meaningEn: 'High / Draft', chars: ['高', '稿'] },
-  { primitive: '共', onyomi: 'キョウ / ク', meaningVi: 'Cộng (Cùng nhau)', meaningEn: 'Together / Offer', chars: ['共', '供'] },
-  { primitive: '朱', onyomi: 'シュ', meaningVi: 'Chu (Đỏ son / Cổ phần)', meaningEn: 'Vermilion / Stock', chars: ['殊', '株'] },
-  { primitive: '中', onyomi: 'チュウ', meaningVi: 'Trung (Bên trong)', meaningEn: 'Middle / Inside', chars: ['中', '仲', '忠', '抽'] },
+  { primitive: '共', onyomi: 'キョウ / コウ / ク', meaningVi: 'Cộng (Cùng nhau / Cảng)', meaningEn: 'Together / Harbor', chars: ['共', '供', '洪', '港'] },
+  { primitive: '朱', onyomi: 'シュ', meaningVi: 'Chu (Đỏ son / Cổ phần)', meaningEn: 'Vermilion / Stock', chars: ['朱', '殊', '株', '珠'] },
+  { primitive: '中', onyomi: 'チュウ', meaningVi: 'Trung (Bên trong)', meaningEn: 'Middle / Inside', chars: ['中', '仲', '忠', '虫'] },
   { primitive: '元', onyomi: 'ゲン / ガン', meaningVi: 'Nguyên (Gốc / Sân)', meaningEn: 'Origin / Yard', chars: ['元', '完', '院', '玩'] },
-  { primitive: '包', onyomi: 'ホウ', meaningVi: 'Bao (Bọc / Tế bào)', meaningEn: 'Wrap / Cell', chars: ['包', '胞', '抱', '砲'] },
+  { primitive: '才', onyomi: 'サイ / ザイ', meaningVi: 'Tài (Chất liệu / Tồn tại)', meaningEn: 'Talent / Material', chars: ['才', '材', '財', '在', '存'] },
+  { primitive: '代', onyomi: 'ダイ / タイ', meaningVi: 'Đại (Thay thế / Túi)', meaningEn: 'Substitute / Bag', chars: ['代', '貸', '袋'] },
+  { primitive: '艮', onyomi: 'コン / ギン / ガン / タイ', meaningVi: 'Cấn (Gốc / Bền)', meaningEn: 'Root / Firm', chars: ['根', '銀', '限', '眼', '退', '恨'] },
+  { primitive: '幵', onyomi: 'ケイ / ケン', meaningVi: 'Kiên (Hình dạng / Nghiên)', meaningEn: 'Shape / Polish', chars: ['形', '研', '刑', '型'] },
+  { primitive: '圣', onyomi: 'ケイ / カイ', meaningVi: 'Kinh (Trục / Nhẹ)', meaningEn: 'Pass / Light', chars: ['経', '軽', '径', '怪'] },
+  { primitive: '敬', onyomi: 'ケイ / キョウ', meaningVi: 'Kính (Kính trọng / Cảnh)', meaningEn: 'Respect / Alert', chars: ['敬', '警', '驚'] },
+  { primitive: '咅', onyomi: 'バイ / ブ', meaningVi: 'Phẫu (Nhân đôi / Bộ)', meaningEn: 'Double / Section', chars: ['倍', '培', '部', '陪'] },
+  { primitive: '叚', onyomi: 'カ', meaningVi: 'Giả (Tạm / Rảnh)', meaningEn: 'Borrow / Leisure', chars: ['仮', '暇'] },
+  { primitive: '士', onyomi: 'シ', meaningVi: 'Sĩ (Chí hướng / Ghi)', meaningEn: 'Scholar / Intent', chars: ['士', '仕', '志', '誌'] },
+  { primitive: '永', onyomi: 'エイ', meaningVi: 'Vĩnh (Dài / Bơi)', meaningEn: 'Eternity / Swim', chars: ['永', '泳', '詠'] },
+  { primitive: '昆', onyomi: 'コン', meaningVi: 'Côn (Hòa trộn / Hôn)', meaningEn: 'Blend / Marry', chars: ['混', '婚'] },
+  { primitive: '今', onyomi: 'コン / キン / ネン / ガン', meaningVi: 'Kim (Hiện tại / Nghĩ)', meaningEn: 'Now / Thought', chars: ['今', '念', '陰', '含'] },
+  { primitive: '先', onyomi: 'セン', meaningVi: 'Tiên (Trước / Rửa)', meaningEn: 'Ahead / Wash', chars: ['先', '洗', '選'] },
+  { primitive: '取', onyomi: 'シュ', meaningVi: 'Thủ (Lấy / Thú vị)', meaningEn: 'Take / Interest', chars: ['取', '趣'] },
+  { primitive: '由', onyomi: 'ユ / ユウ / チュウ', meaningVi: 'Do (Nguyên do / Dầu)', meaningEn: 'Reason / Fluid', chars: ['由', '油', '抽', '宙'] },
+  { primitive: '折', onyomi: 'セツ / テツ', meaningVi: 'Chiết (Bẻ / Triết)', meaningEn: 'Fold / Philosophy', chars: ['折', '哲'] },
+  { primitive: '建', onyomi: 'ケン', meaningVi: 'Kiến (Dựng / Khỏe)', meaningEn: 'Build / Robust', chars: ['建', '健', '鍵'] },
+  { primitive: '己', onyomi: 'キ', meaningVi: 'Kỷ (Tự thân / Ghi)', meaningEn: 'Self / Record', chars: ['己', '記', '起', '紀'] },
+  { primitive: '辰', onyomi: 'シン', meaningVi: 'Thần (Rung động / Chấn)', meaningEn: 'Shake / Quake', chars: ['辰', '振', '震', '唇'] },
+  { primitive: '申', onyomi: 'シン', meaningVi: 'Thân (Duỗi / Thần)', meaningEn: 'Extend / Spirit', chars: ['申', '神', '伸', '紳'] },
+  { primitive: '求', onyomi: 'キュウ', meaningVi: 'Cầu (Tìm / Bóng)', meaningEn: 'Seek / Sphere', chars: ['求', '球', '救'] },
+  { primitive: '戔', onyomi: 'セン / ザン', meaningVi: 'Tiên (Nông / Tiền / Sót)', meaningEn: 'Shallow / Coin', chars: ['浅', '銭', '残', '践'] },
+  { primitive: '倉', onyomi: 'ソウ', meaningVi: 'Thương (Kho / Sáng tạo)', meaningEn: 'Storehouse / Create', chars: ['倉', '創'] },
+  { primitive: '央', onyomi: 'オウ / エイ', meaningVi: 'Ương (Trung tâm / Chiếu)', meaningEn: 'Center / Reflect', chars: ['央', '映', '英'] },
+  { primitive: '加', onyomi: 'カ', meaningVi: 'Gia (Thêm vào / Chúc)', meaningEn: 'Add / Congratulate', chars: ['加', '架', '賀'] },
+  { primitive: '至', onyomi: 'シ / チ / トウ', meaningVi: 'Chí (Đến nơi / Phòng)', meaningEn: 'Arrive / Room', chars: ['至', '室', '致', '到'] },
+  { primitive: '支', onyomi: 'シ / ギ', meaningVi: 'Chi (Nhánh / Kỹ thuật)', meaningEn: 'Branch / Skill', chars: ['支', '枝', '技'] },
+  { primitive: '長', onyomi: 'チョウ', meaningVi: 'Trường (Dài / Giăng)', meaningEn: 'Long / Stretch', chars: ['長', '張', '帳'] },
+  { primitive: '朝', onyomi: 'チョウ', meaningVi: 'Triều (Sáng / Thủy triều)', meaningEn: 'Morning / Tide', chars: ['朝', '潮'] },
+  { primitive: '皇', onyomi: 'コウ / オウ', meaningVi: 'Hoàng (Vua / Vàng / Ngang)', meaningEn: 'Imperial / Yellow', chars: ['皇', '黄', '横'] },
 ];
 
 export const STRUCTURAL_NOTES: Record<string, { vi: string; en: string }> = {
@@ -558,6 +601,68 @@ export const STRUCTURAL_NOTES: Record<string, { vi: string; en: string }> = {
   昨: { vi: 'Hình thanh: Ngày (日) + thanh phù 乍 (sạ) → ngày hôm qua.', en: 'Phono-semantic: Sun/Day (日) + 乍 → yesterday.' },
   借: { vi: 'Hình thanh: Người (亻) + thanh phù 昔 (tích) → vay mượn.', en: 'Phono-semantic: Person (亻) + 昔 → borrow.' },
   貸: { vi: 'Hình thanh: Thanh phù 代 (đại) + tiền vỏ sò (貝) → cho vay.', en: 'Phono-semantic: Phonetic 代 + shell money (貝) → lend.' },
+  晴: { vi: 'Hình thanh: Mặt trời (日) + thanh phù 青 (thanh) → trời nắng đẹp.', en: 'Phono-semantic: Sun (日) + phonetic 青 → clear weather.' },
+  情: { vi: 'Hình thanh: Trái tim (忄) + thanh phù 青 (thanh) → tình cảm.', en: 'Phono-semantic: Heart (忄) + phonetic 青 → emotion / feelings.' },
+  静: { vi: 'Hình thanh: Thanh phù 青 (thanh) + bộ 争 → yên tĩnh.', en: 'Phono-semantic: Phonetic 青 + 争 → quiet / still.' },
+  思: { vi: 'Hội ý: Đầu não (田) kết nối với trái tim (心) → suy nghĩ.', en: 'Ideograph: Mind/head (田) over heart (心) → think.' },
+  意: { vi: 'Hội ý: Âm thanh lời nói (音) xuất phát từ tâm (心) → ý nghĩa.', en: 'Ideograph: Sound (音) rising from heart (心) → meaning / intent.' },
+  忘: { vi: 'Hình thanh: Thanh phù 亡 (mất) nằm trên tim (心) → quên mất.', en: 'Phono-semantic: Lost (亡) above heart (心) → forget.' },
+  忙: { vi: 'Hình thanh: Trái tim (忄) + thanh phù 亡 (vội) → bận rộn.', en: 'Phono-semantic: Heart (忄) + phonetic 亡 → busy.' },
+  銀: { vi: 'Hình thanh: Kim loại (金) + thanh phù 艮 (cứng sáng) → bạc / ngân hàng.', en: 'Phono-semantic: Metal (金) + phonetic 艮 → silver / bank.' },
+  駅: { vi: 'Hình thanh: Con ngựa (馬) + thanh phù giản lược 尺 (từ 睪) → trạm ga.', en: 'Phono-semantic: Horse (馬) + phonetic proxy 尺 → station.' },
+  店: { vi: 'Hình thanh: Mái hiên (广) + thanh phù 占 (chiếm chỗ bày hàng) → cửa hàng.', en: 'Phono-semantic: Shelter (广) + phonetic 占 → shop.' },
+  病: { vi: 'Hình thanh: Bộ bệnh tật (疒) + thanh phù 丙 (bính) → ốm đau.', en: 'Phono-semantic: Illness (疒) + phonetic 丙 → sick.' },
+  院: { vi: 'Hình thanh: Bậc thềm gò đất (阝) + thanh phù 完 (hoàn chỉnh) → viện.', en: 'Phono-semantic: Mound (阝) + phonetic 完 → institution / hospital.' },
+  道: { vi: 'Hội ý: Cái đầu dẫn hướng (首) đi trên bước đường (辶) → con đường.', en: 'Ideograph: Head/guide (首) moving along path (辶) → road / way.' },
+  通: { vi: 'Hình thanh: Thanh phù 甬 (thông suốt) + bộ bước đi (辶) → đi qua.', en: 'Phono-semantic: Phonetic 甬 + walk (辶) → commute / pass.' },
+  週: { vi: 'Hình thanh: Thanh phù 周 (vòng chu kỳ) + bộ (辶) → tuần lễ.', en: 'Phono-semantic: Cycle 周 + walk (辶) → week.' },
+  近: { vi: 'Hình thanh: Thanh phù 斤 (cân) + bộ bước đi (辶) → ở gần.', en: 'Phono-semantic: Phonetic 斤 + walk (辶) → near.' },
+  遠: { vi: 'Hình thanh: Thanh phù 袁 (viên) + bộ bước đi (辶) → ở xa.', en: 'Phono-semantic: Phonetic 袁 + walk (辶) → far.' },
+  進: { vi: 'Hội ý: Chim bay thẳng (隹) cùng bước chân (辶) → tiến lên.', en: 'Ideograph: Bird flying ahead (隹) + walk (辶) → advance.' },
+  帰: { vi: 'Hội ý: Quét dọn (ヨ) trở về nơi trú ngụ dưới mái (巾) → trở về.', en: 'Ideograph: Returning home to sweep and rest → return.' },
+  校: { vi: 'Hình thanh: Gỗ xây dựng (木) + thanh phù 交 (giao lưu) → trường học.', en: 'Phono-semantic: Wood (木) + phonetic 交 → school.' },
+  会: { vi: 'Hội ý: Mái tụ họp (人) kết nối hơi thở/lời nói (云) → gặp gỡ.', en: 'Ideograph: Roof uniting people (人) + 雲 → meet.' },
+  社: { vi: 'Hội ý: Thần linh (礻) phù hộ cho mảnh đất (土) → xã hội / công ty.', en: 'Ideograph: Altar/spirit (礻) + earth (土) → shrine / company.' },
+  名: { vi: 'Hội ý: Buổi tối (夕) gọi to bằng miệng (口) để xưng tên.', en: 'Ideograph: Calling out with mouth (口) in the dark (夕) → name.' },
+  半: { vi: 'Chỉ sự: Con bò (牛) bị tách đôi (八) thành một nửa.', en: 'Ideograph: Splitting an ox/item into two halves.' },
+  分: { vi: 'Hội ý: Dùng dao (刀) chia tách làm hai (八) → chia phần / phút.', en: 'Ideograph: Blade (刀) dividing into parts (八) → divide / minute.' },
+  切: { vi: 'Hình thanh: Thanh phù 七 (thất) + con dao (刀) → cắt đứt.', en: 'Phono-semantic: Phonetic 七 + blade (刀) → cut.' },
+  財: { vi: 'Hình thanh: Tiền vỏ sò (貝) + thanh phù 才 (tài) → tài sản.', en: 'Phono-semantic: Shell money (貝) + phonetic 才 → wealth.' },
+  建: { vi: 'Hội ý: Bút/khuôn (聿) dựng nền trên bước đi (廴) → xây dựng.', en: 'Ideograph: Drafting/upright brush (聿) + stride (廴) → build.' },
+  健: { vi: 'Hình thanh: Người (亻) + thanh phù 建 (kiến) → khỏe mạnh.', en: 'Phono-semantic: Person (亻) + phonetic 建 → healthy.' },
+  研: { vi: 'Hình thanh: Hòn đá (石) + thanh phù 幵 (kiên) → mài giũa nghiên cứu.', en: 'Phono-semantic: Stone (石) + phonetic 幵 → grind / research.' },
+  軽: { vi: 'Hình thanh: Xe cộ (車) + thanh phù 圣 (kinh) → nhẹ nhàng.', en: 'Phono-semantic: Vehicle (車) + phonetic 圣 → light weight.' },
+  経: { vi: 'Hình thanh: Sợi chỉ dệt (糸) + thanh phù 圣 (kinh) → trải qua / kinh tế.', en: 'Phono-semantic: Thread (糸) + phonetic 圣 → pass through / economy.' },
+  警: { vi: 'Hình thanh: Thanh phù 敬 (cảnh giác) + lời nói (言) → cảnh báo.', en: 'Phono-semantic: Phonetic 敬 + speech (言) → warn / police.' },
+  驚: { vi: 'Hình thanh: Thanh phù 敬 (kính) + con ngựa (馬) → giật mình kinh ngạc.', en: 'Phono-semantic: Phonetic 敬 + horse (馬) → startled.' },
+  泳: { vi: 'Hình thanh: Dòng nước (氵) + thanh phù 永 (vĩnh) → bơi lội.', en: 'Phono-semantic: Water (氵) + phonetic 永 → swim.' },
+  洗: { vi: 'Hình thanh: Dòng nước (氵) + thanh phù 先 (tiên) → rửa sạch.', en: 'Phono-semantic: Water (氵) + phonetic 先 → wash.' },
+  選: { vi: 'Hình thanh: Thanh phù 巽/先 + bộ bước đi (辶) → tuyển chọn.', en: 'Phono-semantic: Phonetic + walk (辶) → choose / select.' },
+  婚: { vi: 'Hình thanh: Phụ nữ (女) + thanh phù 昏 (hoàng hôn) → kết hôn.', en: 'Phono-semantic: Woman (女) + dusk/phonetic 昏 → marry.' },
+  混: { vi: 'Hình thanh: Dòng nước (氵) + thanh phù 昆 (côn) → pha trộn.', en: 'Phono-semantic: Water (氵) + phonetic 昆 → mix.' },
+  仮: { vi: 'Hình thanh: Người (亻) + thanh phù 反 (tỉnh lược từ 假) → tạm thời.', en: 'Phono-semantic: Person (亻) + proxy 反 → temporary.' },
+  暇: { vi: 'Hình thanh: Thời gian (日) + thanh phù 叚 (giả) → rảnh rỗi.', en: 'Phono-semantic: Sun/time (日) + phonetic 叚 → free time.' },
+  春: { vi: 'Hội ý: Mầm cây (艸) vươn lên dưới ánh mặt trời (日) mùa xuân.', en: 'Ideograph: Sprouts emerging under the spring sun (日).' },
+  秋: { vi: 'Hội ý: Lúa chín (禾) gặp nắng lửa (火) vào mùa thu.', en: 'Ideograph: Grain (禾) ripened by fire/sun (火) in autumn.' },
+  冬: { vi: 'Tượng hình: Dây thừng buộc cuối mùa kết hợp hai chấm băng lạnh (冫).', en: 'Ideograph: End of cycle knotted over ice (冫) → winter.' },
+  朝: { vi: 'Hội ý: Mặt trời mọc qua cỏ (十日十) khi mặt trăng (月) chưa lặn → buổi sáng.', en: 'Ideograph: Sun rising through mist while moon (月) fades → morning.' },
+  昼: { vi: 'Hội ý: Bút/khuôn (尺) đo bóng mặt trời (日) trên đường chân trời (一) → ban ngày.', en: 'Ideograph: Sun (日) above horizon line (一) → daytime.' },
+  夜: { vi: 'Hình thanh: Mái nhà (亠) + người (亻) + buổi tối (夕) → ban đêm.', en: 'Phono-semantic: Roof/person + dusk (夕) → night.' },
+  雪: { vi: 'Hội ý: Mưa lạnh trên trời (雨) gom lại được bằng tay (ヨ) → tuyết.', en: 'Ideograph: Rain (雨) you can sweep/hold with hand (ヨ) → snow.' },
+  花: { vi: 'Hình thanh: Thảo mộc (艹) + thanh phù 化 (biến hóa nở rộ) → hoa.', en: 'Phono-semantic: Grass (艹) + phonetic 化 → flower.' },
+  茶: { vi: 'Hình thanh: Lá cây (艹) + người (人) + cây (木) → cây trà.', en: 'Phono-semantic: Leaf (艹) + person + tree (木) → tea.' },
+  薬: { vi: 'Hình thanh: Thảo dược (艹) + thanh phù 楽 (dễ chịu) → thuốc.', en: 'Phono-semantic: Herb (艹) + phonetic 楽 → medicine.' },
+  紙: { vi: 'Hình thanh: Sợi tơ (糸) + thanh phù 氏 (thị) → tờ giấy.', en: 'Phono-semantic: Thread (糸) + phonetic 氏 → paper.' },
+  記: { vi: 'Hình thanh: Lời nói (言) + thanh phù 己 (kỷ) → ghi chép.', en: 'Phono-semantic: Speech (言) + phonetic 己 → record.' },
+  答: { vi: 'Hình thanh: Thẻ tre (竹) + thanh phù 合 (hợp khớp) → trả lời.', en: 'Phono-semantic: Bamboo (竹) + phonetic 合 → answer.' },
+  喜: { vi: 'Hội ý: Tiếng trống lễ (壴) cùng tiếng cười miệng (口) → vui mừng.', en: 'Ideograph: Drum + smiling mouth (口) → joy / rejoice.' },
+  悲: { vi: 'Hình thanh: Trái ngược (非) đè lên trái tim (心) → buồn bã.', en: 'Phono-semantic: Negation (非) over heart (心) → sad.' },
+  笑: { vi: 'Hội ý: Cành tre (竹) lay động uốn cong (夭) như người cười.', en: 'Ideograph: Bamboo (竹) swaying like a laughing face → laugh.' },
+  泣: { vi: 'Hình thanh: Giọt nước mắt (氵) + người đứng (立) → khóc.', en: 'Phono-semantic: Water/tears (氵) + stand (立) → cry.' },
+  増: { vi: 'Hình thanh: Đất đắp thêm (土) + thanh phù 曽 (tầng lớp) → tăng thêm.', en: 'Phono-semantic: Earth (土) + phonetic 曽 → increase.' },
+  減: { vi: 'Hình thanh: Nước rút đi (氵) + thanh phù 咸 (cùng) → giảm đi.', en: 'Phono-semantic: Water (氵) + phonetic 咸 → decrease.' },
+  残: { vi: 'Hình thanh: Xương gãy (歹) + thanh phù 戔 (nhỏ) → còn sót lại.', en: 'Phono-semantic: Remains (歹) + phonetic 戔 → remain.' },
+  続: { vi: 'Hình thanh: Sợi dây nối (糸) + thanh phù 売 (giản lược) → tiếp tục.', en: 'Phono-semantic: Thread (糸) + 売 → continue.' },
 };
 
 export interface ConfusableGroup {
@@ -737,7 +842,7 @@ const OFFICIAL_JLPT_OVERRIDES: Record<string, JlptLevel> = {
   輸: 'N3', 増: 'N3', 減: 'N3', 養: 'N3', 戦: 'N3', 領: 'N3', 育: 'N3', 驚: 'N3',
   怒: 'N3', 恐: 'N3', 測: 'N3', 確: 'N3', 査: 'N3', 検: 'N3', 疑: 'N3', 祝: 'N3',
   招: 'N3', 袋: 'N3', 包: 'N3', 貴: 'N3', 譲: 'N3', 護: 'N3', 将: 'N3', 貯: 'N3',
-  混: 'N3', 料: 'N3', 資: 'N3', 貿: 'N3', 易: 'N3', 倒: 'N3', 危: 'N3', 険: 'N3',
+  混: 'N3', 資: 'N3', 貿: 'N3', 易: 'N3', 倒: 'N3', 危: 'N3', 険: 'N3',
   量: 'N3', 倍: 'N3', 割: 'N3', 髪: 'N3', 極: 'N3', 苦: 'N3', 悩: 'N3', 警: 'N3',
   察: 'N3', 誤: 'N3', 鳴: 'N3', 災: 'N3', 震: 'N3', 避: 'N3', 焼: 'N3', 宅: 'N3',
   配: 'N3', 交: 'N3', 番: 'N3', 証: 'N3', 推: 'N3', 判: 'N3', 報: 'N3', 臭: 'N3',
@@ -745,7 +850,7 @@ const OFFICIAL_JLPT_OVERRIDES: Record<string, JlptLevel> = {
   担: 'N3', 拝: 'N3', 課: 'N3', 授: 'N3', 申: 'N3', 存: 'N3', 敬: 'N3', 謝: 'N3',
   願: 'N3', 応: 'N3', 期: 'N3', 働: 'N3', 沢: 'N3', 点: 'N3', 石: 'N3', 各: 'N3',
   // True JLPT N2/N1 among earlier Minna units
-  札: 'N2', 歳: 'N2', 誌: 'N2', 暖: 'N2', 寂: 'N2', 芸: 'N2', 僕: 'N2', 暇: 'N2',
+  札: 'N2', 歳: 'N2', 誌: 'N2', 寂: 'N2', 芸: 'N2', 僕: 'N2', 暇: 'N2',
   仲: 'N2', 互: 'N2', 眼: 'N2', 紹: 'N2', 頑: 'N2', 喫: 'N2', 召: 'N2', 券: 'N2',
   尋: 'N2', 鍵: 'N2', 漏: 'N2', 削: 'N2', 壁: 'N2', 貼: 'N2', 掛: 'N2', 蓄: 'N2',
   診: 'N2', 療: 'N2', 戒: 'N2', 罰: 'N2', 律: 'N2', 錬: 'N2', 培: 'N2', 褒: 'N2',
@@ -1267,6 +1372,8 @@ export interface UnifiedKanjiEntry {
   radicalLabelEn: string;
   radicalLabelVi: string;
   radicalNumber?: number;
+  radicalStrokes?: number;
+  radicalPrimaryPosition?: HenTsukuriPosition;
   meaningEn: string;
   meaningVi: string;
   shortMeaningVi: string;
@@ -1297,6 +1404,12 @@ export interface UnifiedKanjiEntry {
   confusables: ConfusableGroup[];
   isHydratedFromLesson: boolean;
   isExtendedConfusable?: boolean;
+  sourceTier?: 'curriculum' | 'joyo_extended';
+  grade?: number;
+  frequency?: number;
+  radicalPosition?: HenTsukuriPosition;
+  kvgComponents?: { g: string; orig?: string; pos?: string; rad?: string }[];
+  vocabPackId?: JoyoVocabPackId;
 }
 
 export interface KanjiSrsStatusMeta {
@@ -1555,6 +1668,7 @@ export function deriveBalanceTip(
 
   switch (radicalNormalized) {
     case '日':
+    case '肉':
     case '人':
     case '言':
     case '水':
@@ -1612,7 +1726,50 @@ for (const entry of SEARCH_KANJI_ENTRIES) {
   APPEARANCES_BY_CHAR.set(ch, list);
 }
 
+interface JoyoMasterMetaPatch {
+  g?: number;
+  f?: number;
+  rp?: HenTsukuriPosition;
+  c?: { g: string; orig?: string; pos?: string; rad?: string }[];
+}
+
+interface JoyoMasterExtendedRow {
+  c: string;
+  jlpt: JlptLevel;
+  s: number;
+  r: string;
+  rn: number;
+  on: string;
+  kun: string;
+  en: string;
+  vi: string;
+  hv: string;
+  vp: JoyoVocabPackId;
+  kyu?: string;
+}
+
+const JOYO_MASTER = joyoMasterRaw as {
+  version: string;
+  totalJoyo: number;
+  extendedCount: number;
+  metaPatches: Record<string, JoyoMasterMetaPatch>;
+  extendedEntries: JoyoMasterExtendedRow[];
+};
+
+const CURRICULUM_HV_FALLBACK: Record<string, string> = {
+  '会': 'HỘI',
+  '店': 'ĐIẾM',
+  '時': 'THỜI',
+  '行': 'HÀNH',
+  '駅': 'DỊCH',
+  '食': 'THỰC',
+  '勝': 'THẮNG',
+  '付': 'PHÓ',
+  '伺': 'TỨ',
+};
+
 let cachedBaseCatalog: UnifiedKanjiEntry[] | null = null;
+let cachedBaseCharMap: Map<string, UnifiedKanjiEntry> | null = null;
 
 function buildBaseKanjiCatalog(): UnifiedKanjiEntry[] {
   if (cachedBaseCatalog) return cachedBaseCatalog;
@@ -1629,7 +1786,7 @@ function buildBaseKanjiCatalog(): UnifiedKanjiEntry[] {
     const radicalNormalized = core
       ? normalizeRadicalKey(core.radical)
       : normalizeRadicalKey(radical);
-    const radFam = RADICAL_FAMILIES.find((r) => r.key === radicalNormalized);
+    const radFam = KANGXI_BY_KEY.get(radicalNormalized);
     const phoneticFamily = PHONETIC_FAMILIES.find((f) => f.chars.includes(ch));
     const confusables = CONFUSABLE_GROUPS.filter((g) => g.chars.includes(ch));
     const balance = deriveBalanceTip(ch, radicalNormalized, core);
@@ -1638,6 +1795,7 @@ function buildBaseKanjiCatalog(): UnifiedKanjiEntry[] {
     const appearances = APPEARANCES_BY_CHAR.get(ch) ?? [{ lesson: entry.lesson, jlpt: entry.jlpt }];
     const officialJlpt = OFFICIAL_JLPT_OVERRIDES[ch] ?? entry.jlpt;
     const structNote = STRUCTURAL_NOTES[ch];
+    const patch = JOYO_MASTER.metaPatches[ch];
 
     byChar.set(ch, {
       char: ch,
@@ -1651,11 +1809,17 @@ function buildBaseKanjiCatalog(): UnifiedKanjiEntry[] {
       radicalLabelEn: radFam?.labelEn ?? (core?.radicalMeaning || radical || 'Radical'),
       radicalLabelVi: radFam?.labelVi ?? (core?.radicalMeaningVi || radical || 'Bộ thủ'),
       radicalNumber: core?.radicalNumber ?? radFam?.number,
+      radicalStrokes: radFam?.strokes,
+      radicalPrimaryPosition: patch?.rp ?? radFam?.primaryPosition,
+      radicalPosition: patch?.rp ?? radFam?.primaryPosition,
+      grade: patch?.g,
+      frequency: patch?.f,
+      kvgComponents: patch?.c,
       meaningEn: core?.meaning ?? entry.meaningEn,
       meaningVi: parsedVi.normalizedVi,
       shortMeaningVi: parsedVi.shortMeaningVi,
       shortMeaningEn: shortEn,
-      hanViet: parsedVi.hanViet,
+      hanViet: parsedVi.hanViet || CURRICULUM_HV_FALLBACK[ch] || '',
       onyomi: core?.onyomi.kana ?? onyomi,
       kunyomi: core?.kunyomi.kana ?? kunyomi,
       mnemonicEn: core?.mnemonicBody ?? `${entry.meaningEn} — taught in Lesson ${entry.lesson}.`,
@@ -1682,6 +1846,7 @@ function buildBaseKanjiCatalog(): UnifiedKanjiEntry[] {
       balanceTipEn: balance.en,
       confusables,
       isHydratedFromLesson: Boolean(core),
+      sourceTier: 'curriculum',
     });
   }
 
@@ -1689,11 +1854,12 @@ function buildBaseKanjiCatalog(): UnifiedKanjiEntry[] {
   for (const core of KANJI_ITEMS) {
     if (!byChar.has(core.char)) {
       const radicalNormalized = normalizeRadicalKey(core.radical);
-      const radFam = RADICAL_FAMILIES.find((r) => r.key === radicalNormalized);
+      const radFam = KANGXI_BY_KEY.get(radicalNormalized);
       const balance = deriveBalanceTip(core.char, radicalNormalized, core);
       const parsedVi = parseVietnameseKanjiMeaning(core.meaningVi ?? core.meaning);
       const shortEn = core.meaning.split(/[\/,;]/)[0]?.trim() || core.meaning;
       const structNote = STRUCTURAL_NOTES[core.char];
+      const patch = JOYO_MASTER.metaPatches[core.char];
       byChar.set(core.char, {
         char: core.char,
         lesson: 4,
@@ -1706,6 +1872,12 @@ function buildBaseKanjiCatalog(): UnifiedKanjiEntry[] {
         radicalLabelEn: radFam?.labelEn ?? core.radicalMeaning,
         radicalLabelVi: radFam?.labelVi ?? (core.radicalMeaningVi ?? core.radicalMeaning),
         radicalNumber: core.radicalNumber,
+        radicalStrokes: radFam?.strokes,
+        radicalPrimaryPosition: patch?.rp ?? radFam?.primaryPosition,
+        radicalPosition: patch?.rp ?? radFam?.primaryPosition,
+        grade: patch?.g,
+        frequency: patch?.f,
+        kvgComponents: patch?.c,
         meaningEn: core.meaning,
         meaningVi: parsedVi.normalizedVi,
         shortMeaningVi: parsedVi.shortMeaningVi,
@@ -1735,6 +1907,7 @@ function buildBaseKanjiCatalog(): UnifiedKanjiEntry[] {
         balanceTipEn: balance.en,
         confusables: CONFUSABLE_GROUPS.filter((g) => g.chars.includes(core.char)),
         isHydratedFromLesson: true,
+        sourceTier: 'curriculum',
       });
     }
   }
@@ -1743,11 +1916,12 @@ function buildBaseKanjiCatalog(): UnifiedKanjiEntry[] {
   for (const ext of EXTENDED_CONFUSABLE_ENTRIES) {
     if (byChar.has(ext.char)) continue;
     const radicalNormalized = normalizeRadicalKey(ext.radical);
-    const radFam = RADICAL_FAMILIES.find((r) => r.key === radicalNormalized);
+    const radFam = KANGXI_BY_KEY.get(radicalNormalized);
     const balance = deriveBalanceTip(ext.char, radicalNormalized);
     const parsedVi = parseVietnameseKanjiMeaning(ext.meaningVi);
     const shortEn = ext.meaningEn.split(/[\/,;]/)[0]?.trim() || ext.meaningEn;
     const structNote = STRUCTURAL_NOTES[ext.char];
+    const patch = JOYO_MASTER.metaPatches[ext.char];
     byChar.set(ext.char, {
       char: ext.char,
       lesson: 0,
@@ -1760,11 +1934,17 @@ function buildBaseKanjiCatalog(): UnifiedKanjiEntry[] {
       radicalLabelEn: radFam?.labelEn ?? ext.radical,
       radicalLabelVi: radFam?.labelVi ?? ext.radical,
       radicalNumber: radFam?.number,
+      radicalStrokes: radFam?.strokes,
+      radicalPrimaryPosition: patch?.rp ?? radFam?.primaryPosition,
+      radicalPosition: patch?.rp ?? radFam?.primaryPosition,
+      grade: patch?.g,
+      frequency: patch?.f,
+      kvgComponents: patch?.c,
       meaningEn: ext.meaningEn,
       meaningVi: parsedVi.normalizedVi,
       shortMeaningVi: parsedVi.shortMeaningVi,
       shortMeaningEn: shortEn,
-      hanViet: parsedVi.hanViet,
+      hanViet: parsedVi.hanViet || CURRICULUM_HV_FALLBACK[ext.char] || '',
       onyomi: ext.onyomi,
       kunyomi: ext.kunyomi,
       mnemonicEn: ext.mnemonicEn,
@@ -1780,19 +1960,82 @@ function buildBaseKanjiCatalog(): UnifiedKanjiEntry[] {
       confusables: CONFUSABLE_GROUPS.filter((g) => g.chars.includes(ext.char)),
       isHydratedFromLesson: true,
       isExtendedConfusable: true,
+      sourceTier: 'curriculum',
     });
   }
 
+  // Merge remaining ~1,525 Master Jōyō Kanji to complete full 2,136 Jōyō coverage
+  for (const ext of JOYO_MASTER.extendedEntries) {
+    if (byChar.has(ext.c)) continue;
+    const radicalNormalized = normalizeRadicalKey(ext.r) || ext.r;
+    const radFam = KANGXI_BY_KEY.get(radicalNormalized);
+    const balance = deriveBalanceTip(ext.c, radicalNormalized);
+    const parsedVi = parseVietnameseKanjiMeaning(ext.vi);
+    const shortEn = ext.en.split(/[\/,;]/)[0]?.trim() || ext.en;
+    const structNote = STRUCTURAL_NOTES[ext.c];
+    const patch = JOYO_MASTER.metaPatches[ext.c];
+    const gradeLabelVi = patch?.g
+      ? ` · Lớp ${patch.g === 8 ? 'THCS' : patch.g}`
+      : '';
+    const gradeLabelEn =
+      patch?.g ? ` · Grade ${patch.g === 8 ? 'S' : patch.g}` : '';
+    const freqLabel = patch?.f ? ` · #${patch.f}` : '';
+
+    byChar.set(ext.c, {
+      char: ext.c,
+      lesson: 0,
+      appearances: [],
+      jlpt: ext.jlpt,
+      officialJlpt: ext.jlpt,
+      strokes: ext.s,
+      radical: radFam ? `${radFam.key} (${radFam.hanViet})` : ext.r,
+      radicalNormalized,
+      radicalLabelEn: radFam?.labelEn ?? ext.r,
+      radicalLabelVi: radFam?.labelVi ?? ext.r,
+      radicalNumber: ext.rn ?? radFam?.number,
+      radicalStrokes: radFam?.strokes,
+      radicalPrimaryPosition: patch?.rp ?? radFam?.primaryPosition,
+      radicalPosition: patch?.rp ?? radFam?.primaryPosition,
+      grade: patch?.g,
+      frequency: patch?.f,
+      kvgComponents: patch?.c,
+      meaningEn: ext.en,
+      meaningVi: parsedVi.normalizedVi || ext.vi,
+      shortMeaningVi: parsedVi.shortMeaningVi || ext.vi,
+      shortMeaningEn: shortEn,
+      hanViet: ext.hv || parsedVi.hanViet,
+      onyomi: ext.on,
+      kunyomi: ext.kun,
+      mnemonicEn: `Jōyō ${ext.jlpt}${gradeLabelEn}${freqLabel} (${radFam?.labelEn ?? ext.r}): ${ext.en}.`,
+      mnemonicVi: `Jōyō ${ext.jlpt}${gradeLabelVi}${freqLabel} (Bộ ${radFam?.labelVi ?? ext.r}): ${parsedVi.normalizedVi || ext.vi}.`,
+      structuralNoteVi: structNote?.vi,
+      structuralNoteEn: structNote?.en,
+      compounds: [],
+      vocabLinks: [],
+      kyujitai: ext.kyu ?? KYUJITAI_MAP[ext.c],
+      phoneticFamily: PHONETIC_FAMILIES.find((f) => f.chars.includes(ext.c)),
+      balanceTipVi: balance.vi,
+      balanceTipEn: balance.en,
+      confusables: CONFUSABLE_GROUPS.filter((g) => g.chars.includes(ext.c)),
+      isHydratedFromLesson: true,
+      sourceTier: 'joyo_extended',
+      vocabPackId: ext.vp,
+    });
+  }
+
+  cachedBaseCharMap = byChar;
   cachedBaseCatalog = Array.from(byChar.values());
   return cachedBaseCatalog;
 }
 
 export function buildMergedKanjiCatalog(
-  hydratedPacks: MinnaLessonPack[] = []
+  hydratedPacks: MinnaLessonPack[] = [],
+  joyoVocabVersion: number = 0
 ): UnifiedKanjiEntry[] {
   const base = buildBaseKanjiCatalog();
-  if (hydratedPacks.length === 0) return base;
-
+  if (hydratedPacks.length === 0 && joyoVocabVersion === 0 && getJoyoVocabVersion() === 0) {
+    return base;
+  }
   const minnaMap = new Map<string, MinnaKanjiEntry>();
   const vocabByKanjiChar = new Map<string, MinnaVocabEntry[]>();
 
@@ -1821,8 +2064,9 @@ export function buildMergedKanjiCatalog(
   return base.map((item) => {
     const mk = minnaMap.get(item.char);
     const matchingVocab = vocabByKanjiChar.get(item.char) ?? [];
+    const lazyJoyoCompounds = getCachedJoyoCompounds(item.char);
 
-    const mergedCompounds = mk
+    const baseCompounds = mk
       ? item.coreItem && item.coreItem.compounds.length > 0
         ? [
             ...item.compounds,
@@ -1845,6 +2089,17 @@ export function buildMergedKanjiCatalog(
           }))
       : item.compounds;
 
+    const mergedCompounds =
+      baseCompounds.length > 0
+        ? baseCompounds
+        : lazyJoyoCompounds.map((jc) => ({
+            word: jc.word,
+            reading: jc.reading,
+            romaji: jc.romaji,
+            meaningEn: jc.meaningEn,
+            meaningVi: jc.meaningVi,
+          }));
+
     const existingCompoundWords = new Set(mergedCompounds.map((c) => c.word));
     const vocabLinks: KanjiVocabLink[] = matchingVocab
       .filter((v) => !existingCompoundWords.has(v.word) || Boolean(v.pitchType))
@@ -1866,7 +2121,9 @@ export function buildMergedKanjiCatalog(
         };
       });
 
-    if (!mk && vocabLinks.length === 0) return item;
+    if (!mk && vocabLinks.length === 0 && mergedCompounds === item.compounds) {
+      return item;
+    }
 
     return {
       ...item,
@@ -1972,10 +2229,28 @@ const RELATION_PRIORITY: MindmapRelationKind[] = [
 ];
 const COMPONENT_CACHE = new WeakMap<UnifiedKanjiEntry, KanjiComponentNode[]>();
 
+export function resolveKanjiMeaningSnippet(
+  ch: string
+): { vi: string; en: string } | undefined {
+  if (!cachedBaseCharMap) {
+    buildBaseKanjiCatalog();
+  }
+  const hit = cachedBaseCharMap?.get(ch);
+  if (!hit) return undefined;
+  return {
+    vi: hit.shortMeaningVi || hit.meaningVi,
+    en: hit.shortMeaningEn || hit.meaningEn,
+  };
+}
+
 function getCachedComponents(entry: UnifiedKanjiEntry): KanjiComponentNode[] {
   const cached = COMPONENT_CACHE.get(entry);
   if (cached) return cached;
-  const comps = extractKanjiComponents(entry, STRUCTURAL_NOTES[entry.char]);
+  const comps = extractKanjiComponents(
+    entry,
+    STRUCTURAL_NOTES[entry.char],
+    resolveKanjiMeaningSnippet
+  );
   COMPONENT_CACHE.set(entry, comps);
   return comps;
 }

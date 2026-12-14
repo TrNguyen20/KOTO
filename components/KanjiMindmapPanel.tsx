@@ -12,11 +12,9 @@ import {
   GitFork,
   Grid,
   Volume2,
-  Layers,
   ArrowRight,
   ArrowLeft,
   RotateCcw,
-  CheckCircle2,
   BookOpen,
   PenTool,
   AlertTriangle,
@@ -43,10 +41,12 @@ import {
   ComponentRole,
   formatShortKanjiMeaning,
   getKanjiSrsStatus,
-  KanjiMindmapNodeDetail,
+  HEN_TSUKURI_META,
+  HenTsukuriPosition,
+  KANGXI_RADICALS,
   KanjiSrsStatusMeta,
+  KangxiRadicalMeta,
   MindmapRelationKind,
-  RADICAL_FAMILIES,
   UnifiedKanjiEntry,
 } from '@/lib/kanji-knowledge';
 import {
@@ -59,15 +59,18 @@ import {
   PolarNodeInput,
 } from '@/lib/kanji-mindmap-layout';
 import { WritingMasterySummary } from '@/components/KanjiQuickSelfTest';
+import { HenTsukuriDiagram } from '@/components/HenTsukuriDiagram';
 import { RubyText } from '@/components/RubyText';
 import { JlptLevel, RubySegment } from '@/lib/koto-data';
+import { ensureJoyoCompoundsForChar } from '@/lib/kanji-vocab-loader';
 import { useKoto } from '@/context/KotoContext';
 
-export type MindmapMode = 'polar' | 'bilateral' | 'decomposition' | 'constellation';
+export type MindmapMode = 'polar' | 'bilateral' | 'decomposition' | 'radicals';
 export type EdgeFilter = 'all' | MindmapRelationKind;
-export type MindmapScope = 'all' | 'filtered';
+export type MindmapScope = 'filtered' | 'curriculum' | 'joyo';
 export type MindmapColorLens = 'relation' | 'jlpt' | 'memory';
 type BlindNodeStatus = 'revealed' | 'known' | 'forgot';
+type RadicalStrokeBand = 'all' | '1-3' | '4-6' | '7-9' | '10+';
 
 interface KanjiMindmapPanelProps {
   centerChar: string;
@@ -164,6 +167,8 @@ const JLPT_LENS_STYLES: Record<
   },
 };
 
+
+
 export function KanjiMindmapPanel({
   centerChar,
   catalog,
@@ -188,11 +193,19 @@ export function KanjiMindmapPanel({
   const isVi = uiLocale === 'vi';
 
   const [mode, setMode] = useState<MindmapMode>('polar');
-  const [scope, setScope] = useState<MindmapScope>('all');
+  const [scope, setScope] = useState<MindmapScope>('curriculum');
   const [edgeFilter, setEdgeFilter] = useState<EdgeFilter>('all');
   const [colorLens, setColorLens] = useState<MindmapColorLens>('relation');
   const [trail, setTrail] = useState<string[]>([centerChar]);
-  const [expandedHubKey, setExpandedHubKey] = useState<string | null>(null);
+  const [radicalSearchQuery, setRadicalSearchQuery] = useState('');
+  const [radicalPosFilter, setRadicalPosFilter] = useState<'all' | HenTsukuriPosition>('all');
+  const [radicalStrokeFilter, setRadicalStrokeFilter] = useState<RadicalStrokeBand>('all');
+  const [showFullKangxi, setShowFullKangxi] = useState(false);
+  const [selectedRadicalKey, setSelectedRadicalKey] = useState<string | null>(null);
+  const [radicalBatchFeedback, setRadicalBatchFeedback] = useState<{
+    key: string;
+    added: number;
+  } | null>(null);
   const [pinnedState, setPinnedState] = useState<{ center: string; char: string } | null>(null);
   const [hoveredState, setHoveredState] = useState<{ center: string; char: string } | null>(null);
 
@@ -290,12 +303,18 @@ export function KanjiMindmapPanel({
     return [...trail.slice(-6), centerChar];
   }, [trail, centerChar]);
 
+  const curriculumCatalog = useMemo(
+    () => catalog.filter((c) => c.sourceTier !== 'joyo_extended'),
+    [catalog]
+  );
+
   const activeNetworkPool = useMemo(() => {
-    if (scope === 'all') return catalog;
-    if (filteredCatalog.some((c) => c.char === centerChar)) return filteredCatalog;
+    if (scope === 'joyo') return catalog;
+    const pool = scope === 'filtered' ? filteredCatalog : curriculumCatalog;
+    if (pool.some((c) => c.char === centerChar)) return pool;
     const centerEntry = catalog.find((c) => c.char === centerChar);
-    return centerEntry ? [centerEntry, ...filteredCatalog] : filteredCatalog;
-  }, [scope, catalog, filteredCatalog, centerChar]);
+    return centerEntry ? [centerEntry, ...pool] : pool;
+  }, [scope, catalog, filteredCatalog, curriculumCatalog, centerChar]);
 
   const mindmap = useMemo(
     () => buildKanjiMindmapForChar(centerChar, activeNetworkPool),
@@ -381,6 +400,20 @@ export function KanjiMindmapPanel({
     if (!mindmap || !validPinnedChar) return null;
     return mindmap.relationsByChar[validPinnedChar] ?? null;
   }, [mindmap, validPinnedChar]);
+
+  // Lazy-hydrate bilingual compound chunks for extended Jōyō center or pinned nodes
+  useEffect(() => {
+    const targets = [mindmap?.center, pinnedDetail?.entry];
+    for (const entry of targets) {
+      if (
+        entry?.sourceTier === 'joyo_extended' &&
+        entry.vocabPackId &&
+        entry.compounds.length === 0
+      ) {
+        void ensureJoyoCompoundsForChar(entry.char, entry.vocabPackId);
+      }
+    }
+  }, [mindmap?.center, pinnedDetail?.entry]);
 
   // Quick-jump matches across full catalog
   const quickJumpResults = useMemo(() => {
@@ -505,7 +538,7 @@ export function KanjiMindmapPanel({
   // Batch Branch-to-SRS candidates capped at max 25 unqueued cards in active branch/view
   const batchBranchKey = `${centerChar}:${scope}:${edgeFilter}:${mode}`;
   const batchCandidates = useMemo(() => {
-    if (!mindmap || mode === 'constellation') return [] as UnifiedKanjiEntry[];
+    if (!mindmap || mode === 'radicals') return [] as UnifiedKanjiEntry[];
     const seen = new Set<string>();
     const list: UnifiedKanjiEntry[] = [];
     const pushIfUnqueued = (entry?: UnifiedKanjiEntry) => {
@@ -854,71 +887,152 @@ export function KanjiMindmapPanel({
     return () => ro.disconnect();
   }, [mode, recomputeBezierCurves]);
 
-  // Constellation radical hubs
-  const constellationPool = scope === 'filtered' ? filteredCatalog : catalog;
-  const constellationHubs = useMemo(() => {
+  // 214 Kangxi Radicals + Hen-tsukuri Dictionary Pool & Indexes
+  const radicalsPool =
+    scope === 'filtered'
+      ? filteredCatalog
+      : scope === 'curriculum'
+        ? curriculumCatalog
+        : catalog;
+
+  const radicalCatalogRows = useMemo(() => {
     const groups = new Map<string, UnifiedKanjiEntry[]>();
-    for (const item of constellationPool) {
+    for (const item of radicalsPool) {
       const key = item.radicalNormalized || '他';
       const arr = groups.get(key) ?? [];
       arr.push(item);
       groups.set(key, arr);
     }
 
-    const orderedHubs: {
-      key: string;
-      glyph: string;
-      label: string;
-      items: UnifiedKanjiEntry[];
-      masteredCount: number;
-      inSrsCount: number;
-    }[] = [];
+    const jlptOrder: Record<JlptLevel, number> = { N5: 1, N4: 2, N3: 3, N2: 4, N1: 5 };
 
-    for (const fam of RADICAL_FAMILIES) {
-      const items = groups.get(fam.key);
-      if (!items || items.length === 0) continue;
-      groups.delete(fam.key);
+    return KANGXI_RADICALS.map((meta: KangxiRadicalMeta) => {
+      const rawItems = groups.get(meta.key) ?? [];
+      const items = [...rawItems].sort(
+        (a, b) =>
+          jlptOrder[a.officialJlpt] - jlptOrder[b.officialJlpt] ||
+          a.strokes - b.strokes ||
+          a.lesson - b.lesson
+      );
       let masteredCount = 0;
       let inSrsCount = 0;
+      let blindPassedCount = 0;
       for (const it of items) {
         const st = getKanjiSrsStatus(it.char, kanjiSrsIndex).status;
         if (st === 'mastered') masteredCount++;
         if (st !== 'unqueued') inSrsCount++;
+        if (writingMasteryMap.get(it.char)?.blindPassed) blindPassedCount++;
       }
-      orderedHubs.push({
-        key: fam.key,
-        glyph: fam.glyph,
-        label: isVi ? fam.labelVi : fam.labelEn,
+      return {
+        meta,
         items,
         masteredCount,
         inSrsCount,
-      });
-    }
+        blindPassedCount,
+      };
+    });
+  }, [radicalsPool, kanjiSrsIndex, writingMasteryMap]);
 
-    const restItems: UnifiedKanjiEntry[] = [];
-    for (const arr of groups.values()) {
-      restItems.push(...arr);
-    }
-    if (restItems.length > 0) {
-      let masteredCount = 0;
-      let inSrsCount = 0;
-      for (const it of restItems) {
-        const st = getKanjiSrsStatus(it.char, kanjiSrsIndex).status;
-        if (st === 'mastered') masteredCount++;
-        if (st !== 'unqueued') inSrsCount++;
+  const activeRadicalTotalCount = useMemo(
+    () => radicalCatalogRows.filter((r) => r.items.length > 0).length,
+    [radicalCatalogRows]
+  );
+
+  const radicalPositionCounts = useMemo(() => {
+    const counts: Record<'all' | HenTsukuriPosition, number> = {
+      all: 0,
+      hen: 0,
+      tsukuri: 0,
+      kanmuri: 0,
+      ashi: 0,
+      tare: 0,
+      nyou: 0,
+      kamae: 0,
+      independent: 0,
+    };
+    const q = radicalSearchQuery.trim().toLowerCase();
+    for (const row of radicalCatalogRows) {
+      if (!showFullKangxi && row.items.length === 0) continue;
+      if (radicalStrokeFilter !== 'all') {
+        const s = row.meta.strokes;
+        if (radicalStrokeFilter === '1-3' && (s < 1 || s > 3)) continue;
+        if (radicalStrokeFilter === '4-6' && (s < 4 || s > 6)) continue;
+        if (radicalStrokeFilter === '7-9' && (s < 7 || s > 9)) continue;
+        if (radicalStrokeFilter === '10+' && s < 10) continue;
       }
-      orderedHubs.push({
-        key: '__other__',
-        glyph: '他',
-        label: t('Các bộ thủ khác', 'Other Radicals'),
-        items: restItems,
-        masteredCount,
-        inSrsCount,
-      });
+      if (q) {
+        const hit =
+          row.meta.key.includes(q) ||
+          row.meta.glyph.includes(q) ||
+          row.meta.variants.some((v) => v.includes(q)) ||
+          String(row.meta.number) === q ||
+          `#${row.meta.number}` === q ||
+          row.meta.hanViet.toLowerCase().includes(q) ||
+          row.meta.meaningVi.toLowerCase().includes(q) ||
+          row.meta.meaningEn.toLowerCase().includes(q);
+        if (!hit) continue;
+      }
+      counts.all++;
+      for (const pos of row.meta.positions) {
+        counts[pos] = (counts[pos] ?? 0) + 1;
+      }
     }
+    return counts;
+  }, [radicalCatalogRows, showFullKangxi, radicalStrokeFilter, radicalSearchQuery]);
 
-    return orderedHubs;
-  }, [constellationPool, kanjiSrsIndex, isVi, t]);
+  const filteredRadicalCards = useMemo(() => {
+    const q = radicalSearchQuery.trim().toLowerCase();
+    return radicalCatalogRows
+      .filter((row) => {
+        if (!showFullKangxi && row.items.length === 0) return false;
+        if (radicalPosFilter !== 'all' && !row.meta.positions.includes(radicalPosFilter)) {
+          return false;
+        }
+        if (radicalStrokeFilter !== 'all') {
+          const s = row.meta.strokes;
+          if (radicalStrokeFilter === '1-3' && (s < 1 || s > 3)) return false;
+          if (radicalStrokeFilter === '4-6' && (s < 4 || s > 6)) return false;
+          if (radicalStrokeFilter === '7-9' && (s < 7 || s > 9)) return false;
+          if (radicalStrokeFilter === '10+' && s < 10) return false;
+        }
+        if (q) {
+          const hit =
+            row.meta.key.includes(q) ||
+            row.meta.glyph.includes(q) ||
+            row.meta.variants.some((v) => v.includes(q)) ||
+            String(row.meta.number) === q ||
+            `#${row.meta.number}` === q ||
+            row.meta.hanViet.toLowerCase().includes(q) ||
+            row.meta.meaningVi.toLowerCase().includes(q) ||
+            row.meta.meaningEn.toLowerCase().includes(q);
+          if (!hit) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        if (!showFullKangxi) {
+          return b.items.length - a.items.length || a.meta.number - b.meta.number;
+        }
+        return a.meta.number - b.meta.number;
+      });
+  }, [
+    radicalCatalogRows,
+    showFullKangxi,
+    radicalPosFilter,
+    radicalStrokeFilter,
+    radicalSearchQuery,
+  ]);
+
+  const activeRadicalRow = useMemo(() => {
+    if (selectedRadicalKey) {
+      const exact = filteredRadicalCards.find((r) => r.meta.key === selectedRadicalKey);
+      if (exact) return exact;
+    }
+    const fromCenter = filteredRadicalCards.find(
+      (r) => r.meta.key === mindmap?.center.radicalNormalized
+    );
+    return fromCenter ?? filteredRadicalCards[0] ?? null;
+  }, [selectedRadicalKey, filteredRadicalCards, mindmap]);
 
   if (!mindmap) return null;
 
@@ -1387,17 +1501,25 @@ export function KanjiMindmapPanel({
     );
   };
 
+  const polarAnimKey = `${centerChar}:${edgeFilter}:${scope}`;
+  const isSecondaryBranchActive =
+    edgeFilter === 'confusable' || edgeFilter === 'antonym' || edgeFilter === 'component';
+  const secondaryBranchTotalCount =
+    mindmap.confusablePeers.length +
+    mindmap.antonymPeers.length +
+    mindmap.componentPeers.length;
+
   return (
     <div className="space-y-4">
-      {/* Slim Top Command Bar */}
+      {/* Compact 2-Row Command Bar */}
       <div
         ref={popoverWrapRef}
-        className="relative bg-surface-container-lowest rounded-lg border border-on-surface/10 px-4 py-3 space-y-2.5"
+        className="relative bg-surface-container-lowest rounded-lg border border-on-surface/10 px-3.5 py-2.5 space-y-2"
       >
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
-          {/* Left cluster: Mode + Scope + Filter Popover Trigger + Quick Jump */}
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex flex-wrap items-center gap-1 p-1 rounded-md bg-surface-container border border-on-surface/10">
+        {/* Row 1: Mode Tabs + Scope + Filter + Jump + Recall/Batch/Tabs */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-0.5 p-0.5 rounded-md bg-surface-container border border-on-surface/10">
               <button
                 type="button"
                 onClick={() => setMode('polar')}
@@ -1432,49 +1554,62 @@ export function KanjiMindmapPanel({
                 }`}
               >
                 <Boxes className="w-3.5 h-3.5" />
-                <span>{t(`Cây chiết tự (${mindmap.centerComponents.length})`, `Tree (${mindmap.centerComponents.length})`)}</span>
+                <span>
+                  {t(
+                    `Chiết tự (${mindmap.centerComponents.length})`,
+                    `Tree (${mindmap.centerComponents.length})`
+                  )}
+                </span>
               </button>
               <button
                 type="button"
-                onClick={() => setMode('constellation')}
+                onClick={() => setMode('radicals')}
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-sm text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
-                  mode === 'constellation'
+                  mode === 'radicals'
                     ? 'bg-surface-container-lowest text-primary border border-on-surface/15'
                     : 'text-on-surface-variant hover:text-on-surface border border-transparent'
                 }`}
               >
                 <Grid className="w-3.5 h-3.5" />
                 <span>
-                  {t(
-                    `Chòm sao (${constellationPool.length})`,
-                    `Constellation (${constellationPool.length})`
-                  )}
+                  {t('Từ điển Bộ thủ (214)', 'Radicals (214)')}
                 </span>
               </button>
             </div>
 
-            <div className="flex items-center gap-1 p-1 rounded-md bg-surface-container border border-on-surface/10">
+            <div className="flex items-center gap-0.5 p-0.5 rounded-md bg-surface-container border border-on-surface/10">
               <button
                 type="button"
                 onClick={() => setScope('filtered')}
-                className={`px-2.5 py-1.5 rounded-sm text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
+                className={`px-2 py-1.5 rounded-sm text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
                   scope === 'filtered'
                     ? 'bg-surface-container-lowest text-primary border border-on-surface/15'
                     : 'text-on-surface-variant hover:text-on-surface border border-transparent'
                 }`}
               >
-                {t(`Trong bộ lọc (${filteredCatalog.length})`, `Filtered (${filteredCatalog.length})`)}
+                {t(`Khớp lọc (${filteredCatalog.length})`, `Filtered (${filteredCatalog.length})`)}
               </button>
               <button
                 type="button"
-                onClick={() => setScope('all')}
-                className={`px-2.5 py-1.5 rounded-sm text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
-                  scope === 'all'
+                onClick={() => setScope('curriculum')}
+                className={`px-2 py-1.5 rounded-sm text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
+                  scope === 'curriculum'
                     ? 'bg-surface-container-lowest text-primary border border-on-surface/15'
                     : 'text-on-surface-variant hover:text-on-surface border border-transparent'
                 }`}
               >
-                {t(`Toàn mạng (${catalog.length})`, `Full Graph (${catalog.length})`)}
+                {t(`Giáo trình (${curriculumCatalog.length})`, `Curriculum (${curriculumCatalog.length})`)}
+              </button>
+              <button
+                type="button"
+                onClick={() => setScope('joyo')}
+                className={`px-2 py-1.5 rounded-sm text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
+                  scope === 'joyo'
+                    ? 'bg-surface-container-lowest text-primary border border-on-surface/15'
+                    : 'text-on-surface-variant hover:text-on-surface border border-transparent'
+                }`}
+              >
+                {t(`Toàn Jōyō (${catalog.length})`, `Jōyō (${catalog.length})`)}
               </button>
             </div>
 
@@ -1483,7 +1618,7 @@ export function KanjiMindmapPanel({
                 type="button"
                 aria-expanded={filterPopoverOpen}
                 onClick={() => setFilterPopoverOpen((v) => !v)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
                   filterPopoverOpen || activeFilterCount > 0
                     ? 'bg-primary-fixed/35 border-primary/40 text-primary'
                     : 'bg-surface-container-low border-on-surface/10 text-on-surface hover:border-primary/40'
@@ -1514,8 +1649,8 @@ export function KanjiMindmapPanel({
                   setQuickJumpQuery(e.target.value);
                   setQuickJumpFocused(true);
                 }}
-                placeholder={t('Nhảy nhanh chữ...', 'Jump to Kanji...')}
-                className="w-40 sm:w-48 pl-8 pr-7 py-1.5 rounded-md bg-surface-container-low border border-on-surface/10 text-xs text-on-surface placeholder:text-outline focus:outline-none focus:border-primary"
+                placeholder={t('Nhảy nhanh chữ...', 'Jump Kanji...')}
+                className="w-36 xl:w-44 pl-8 pr-7 py-1.5 rounded-md bg-surface-container-low border border-on-surface/10 text-xs text-on-surface placeholder:text-outline focus:outline-none focus:border-primary"
               />
               {quickJumpQuery && (
                 <button
@@ -1536,7 +1671,7 @@ export function KanjiMindmapPanel({
                       type="button"
                       onClick={() => {
                         navigateCenter(item.char);
-                        if (mode === 'constellation') setMode('polar');
+                        if (mode === 'radicals') setMode('polar');
                         setQuickJumpQuery('');
                         setQuickJumpFocused(false);
                       }}
@@ -1562,8 +1697,8 @@ export function KanjiMindmapPanel({
           </div>
 
           {/* Right cluster: Blind Recall + Batch Branch-to-SRS + Workspace Tab Jumps */}
-          <div className="flex flex-wrap items-center gap-2">
-            {mode !== 'constellation' && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {mode !== 'radicals' && (
               <button
                 type="button"
                 onClick={() => setBlindMode((v) => !v)}
@@ -1581,7 +1716,7 @@ export function KanjiMindmapPanel({
                 <span>{blindMode ? t('Thoát ẩn chữ', 'Exit Blind') : t('Ẩn chữ ôn', 'Blind Recall')}</span>
               </button>
             )}
-            {mode !== 'constellation' && batchCandidates.length > 0 && (
+            {mode !== 'radicals' && batchCandidates.length > 0 && (
               <button
                 type="button"
                 onClick={handleBatchQueueBranch}
@@ -1622,11 +1757,12 @@ export function KanjiMindmapPanel({
           </div>
         </div>
 
-        {/* Trail Row */}
-        {mode !== 'constellation' && (
+        {/* Row 2: Dynamic Context Strip (Graph Modes vs Hen-tsukuri Radicals Dictionary) */}
+        {mode !== 'radicals' ? (
           <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-outline-variant/15 text-xs">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-outline font-mono mr-0.5">
+            {/* Trail breadcrumbs */}
+            <div className="flex flex-wrap items-center gap-1">
+              <span className="text-[11px] text-outline font-mono mr-0.5">
                 {t('Lộ trình:', 'Trail:')}
               </span>
               {displayTrail.map((ch, idx) => (
@@ -1634,7 +1770,7 @@ export function KanjiMindmapPanel({
                   <button
                     type="button"
                     onClick={() => navigateCenter(ch)}
-                    className={`px-2 py-0.5 rounded-xs font-serif font-bold cursor-pointer transition-colors ${
+                    className={`px-1.5 py-0.5 rounded-xs font-serif font-bold cursor-pointer transition-colors ${
                       ch === centerChar
                         ? 'bg-primary-fixed/40 text-primary border border-primary/30'
                         : 'bg-surface-container-low text-on-surface hover:text-primary'
@@ -1652,7 +1788,7 @@ export function KanjiMindmapPanel({
                   <button
                     type="button"
                     onClick={() => navigateCenter(displayTrail[displayTrail.length - 2])}
-                    className="ml-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-xs bg-surface-container-low border border-on-surface/10 text-on-surface-variant hover:text-primary cursor-pointer whitespace-nowrap"
+                    className="ml-0.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-xs bg-surface-container-low border border-on-surface/10 text-on-surface-variant hover:text-primary cursor-pointer whitespace-nowrap"
                     title={t('Quay lại tâm trước (Alt + ←)', 'Step back (Alt + ←)')}
                   >
                     <ArrowLeft className="w-3 h-3" />
@@ -1670,16 +1806,202 @@ export function KanjiMindmapPanel({
               )}
             </div>
 
-            <div className="text-[11px] font-mono text-outline hidden sm:block">
-              {mode === 'polar'
-                ? t(
-                    'Kéo: trượt · Cuộn: phóng to · Bấm: soi · Bấm đúp: xoay tâm',
-                    'Drag: pan · Wheel: zoom · Click: inspect · Double-click: focus'
-                  )
-                : t(
-                    'Bấm: soi bên phải · Bấm đúp: xoay tâm · Alt+←: lùi',
-                    'Click: inspect · Double-click: re-center · Alt+←: back'
+            {/* Compact Branch Layer Filter (4 primary + grouped secondary select) + Color Lens */}
+            <div className="flex flex-wrap items-center gap-2">
+              {mode !== 'decomposition' ? (
+                <div className="flex flex-wrap items-center gap-1">
+                  {(
+                    [
+                      { id: 'all' as const, label: t('Tất cả', 'All') },
+                      {
+                        id: 'radical' as const,
+                        label: t(
+                          `Bộ thủ (${mindmap.radicalPeers.length})`,
+                          `Radical (${mindmap.radicalPeers.length})`
+                        ),
+                      },
+                      {
+                        id: 'phonetic' as const,
+                        label: t(
+                          `Thanh phù (${mindmap.phoneticPeers.length})`,
+                          `Phonetic (${mindmap.phoneticPeers.length})`
+                        ),
+                      },
+                      {
+                        id: 'compound' as const,
+                        label: t(
+                          `Từ ghép (${mindmap.compoundBridges.length})`,
+                          `Compounds (${mindmap.compoundBridges.length})`
+                        ),
+                      },
+                    ] as const
+                  ).map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setEdgeFilter(item.id)}
+                      className={`px-2 py-1 rounded-sm text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
+                        edgeFilter === item.id
+                          ? 'bg-primary-fixed/35 border-primary/40 text-primary'
+                          : 'bg-surface-container-low border-outline-variant/20 text-on-surface-variant hover:text-on-surface'
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+
+                  <select
+                    aria-label={t('Nhánh phụ đối chiếu và cấu tạo', 'Secondary connection branches')}
+                    value={isSecondaryBranchActive ? edgeFilter : ''}
+                    onChange={(e) => {
+                      const v = e.target.value as EdgeFilter | '';
+                      setEdgeFilter(v === '' ? 'all' : v);
+                    }}
+                    className={`px-2 py-1 rounded-sm text-xs font-semibold border cursor-pointer tabular-nums focus:outline-none ${
+                      isSecondaryBranchActive
+                        ? 'bg-primary-fixed/35 border-primary/40 text-primary'
+                        : 'bg-surface-container-low border-outline-variant/20 text-on-surface-variant hover:text-on-surface'
+                    }`}
+                  >
+                    <option value="">
+                      {t(
+                        `Nhánh phụ (${secondaryBranchTotalCount})`,
+                        `More (${secondaryBranchTotalCount})`
+                      )}
+                    </option>
+                    <option value="confusable">
+                      {t(
+                        `Dễ nhầm (${mindmap.confusablePeers.length})`,
+                        `Lookalikes (${mindmap.confusablePeers.length})`
+                      )}
+                    </option>
+                    <option value="antonym">
+                      {t(
+                        `Trái nghĩa (${mindmap.antonymPeers.length})`,
+                        `Antonyms (${mindmap.antonymPeers.length})`
+                      )}
+                    </option>
+                    <option value="component">
+                      {t(
+                        `Thành phần (${mindmap.componentPeers.length})`,
+                        `Components (${mindmap.componentPeers.length})`
+                      )}
+                    </option>
+                  </select>
+                </div>
+              ) : (
+                <span className="text-xs font-semibold text-on-surface-variant tabular-nums">
+                  {t(
+                    `Cây 2 tầng · ${mindmap.centerComponents.length} thành phần`,
+                    `2-Tier Tree · ${mindmap.centerComponents.length} parts`
                   )}
+                </span>
+              )}
+
+              {/* Color Lens Selector */}
+              <div className="flex items-center gap-0.5 p-0.5 rounded-md bg-surface-container border border-on-surface/10">
+                <span className="text-[11px] font-mono text-outline px-1.5 whitespace-nowrap hidden xl:inline">
+                  {t('Lăng kính:', 'Lens:')}
+                </span>
+                {(
+                  [
+                    { id: 'relation' as const, label: t('Quan hệ', 'Relation') },
+                    { id: 'jlpt' as const, label: 'JLPT' },
+                    { id: 'memory' as const, label: t('Trí nhớ', 'Memory') },
+                  ] as const
+                ).map((lens) => (
+                  <button
+                    key={lens.id}
+                    type="button"
+                    onClick={() => setColorLens(lens.id)}
+                    className={`px-2 py-1 rounded-sm text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                      colorLens === lens.id
+                        ? 'bg-surface-container-lowest text-primary border border-on-surface/15'
+                        : 'text-on-surface-variant hover:text-on-surface border border-transparent'
+                    }`}
+                  >
+                    {lens.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        ) : (
+          /* Row 2 for Từ điển Bộ thủ (Hen-tsukuri) */
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-outline-variant/15 text-xs">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-outline absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={radicalSearchQuery}
+                  onChange={(e) => setRadicalSearchQuery(e.target.value)}
+                  placeholder={t('Tìm bộ (水, 氵, #85, Thủy, nước)...', 'Search radical (#, glyph, meaning)...')}
+                  className="w-56 sm:w-64 pl-8 pr-7 py-1.5 rounded-md bg-surface-container-low border border-on-surface/10 text-xs text-on-surface placeholder:text-outline focus:outline-none focus:border-primary"
+                />
+                {radicalSearchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setRadicalSearchQuery('')}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-outline hover:text-primary cursor-pointer"
+                    aria-label={t('Xóa tìm bộ thủ', 'Clear radical search')}
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+
+              <div className="flex items-center gap-0.5 p-0.5 rounded-md bg-surface-container border border-on-surface/10">
+                {(
+                  [
+                    { id: 'all' as const, label: t('Mọi nét', 'All') },
+                    { id: '1-3' as const, label: t('1–3n', '1–3s') },
+                    { id: '4-6' as const, label: t('4–6n', '4–6s') },
+                    { id: '7-9' as const, label: t('7–9n', '7–9s') },
+                    { id: '10+' as const, label: t('10+n', '10+s') },
+                  ] as const
+                ).map((band) => (
+                  <button
+                    key={band.id}
+                    type="button"
+                    onClick={() => setRadicalStrokeFilter(band.id)}
+                    className={`px-2 py-1 rounded-sm text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
+                      radicalStrokeFilter === band.id
+                        ? 'bg-surface-container-lowest text-primary border border-on-surface/15'
+                        : 'text-on-surface-variant hover:text-on-surface border border-transparent'
+                    }`}
+                  >
+                    {band.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-0.5 p-0.5 rounded-md bg-surface-container border border-on-surface/10">
+                <button
+                  type="button"
+                  onClick={() => setShowFullKangxi(false)}
+                  className={`px-2.5 py-1 rounded-sm text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
+                    !showFullKangxi
+                      ? 'bg-surface-container-lowest text-primary border border-on-surface/15'
+                      : 'text-on-surface-variant hover:text-on-surface border border-transparent'
+                  }`}
+                >
+                  {t(`Có chữ trong kho (${activeRadicalTotalCount})`, `Active (${activeRadicalTotalCount})`)}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowFullKangxi(true)}
+                  className={`px-2.5 py-1 rounded-sm text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
+                    showFullKangxi
+                      ? 'bg-surface-container-lowest text-primary border border-on-surface/15'
+                      : 'text-on-surface-variant hover:text-on-surface border border-transparent'
+                  }`}
+                >
+                  {t('Đủ 214 Kangxi', 'All 214 Kangxi')}
+                </button>
+              </div>
             </div>
           </div>
         )}
@@ -1708,7 +2030,7 @@ export function KanjiMindmapPanel({
         )}
       </div>
 
-      {mode !== 'constellation' ? (
+      {mode !== 'radicals' ? (
         /* Master-Detail Two-Zone Split: 68% Interactive Canvas Stage (lg:col-span-8) + 32% Sticky Inspector (lg:col-span-4) */
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           {/* LEFT STAGE (~68%) */}
@@ -1741,110 +2063,8 @@ export function KanjiMindmapPanel({
               </div>
             )}
 
-            {/* Branch Layer Filter + Color Lens Switcher */}
-            <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-3 flex flex-wrap items-center justify-between gap-2.5">
-              {mode !== 'decomposition' ? (
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {(
-                    [
-                      { id: 'all' as const, label: t('Tất cả nhánh', 'All Branches') },
-                      {
-                        id: 'radical' as const,
-                        label: t(
-                          `Cùng bộ thủ (${mindmap.radicalPeers.length})`,
-                          `Radical (${mindmap.radicalPeers.length})`
-                        ),
-                      },
-                      {
-                        id: 'phonetic' as const,
-                        label: t(
-                          `Thanh phù (${mindmap.phoneticPeers.length})`,
-                          `Phonetic (${mindmap.phoneticPeers.length})`
-                        ),
-                      },
-                      {
-                        id: 'compound' as const,
-                        label: t(
-                          `Từ ghép (${mindmap.compoundBridges.length})`,
-                          `Compounds (${mindmap.compoundBridges.length})`
-                        ),
-                      },
-                      {
-                        id: 'confusable' as const,
-                        label: t(
-                          `Dễ nhầm (${mindmap.confusablePeers.length})`,
-                          `Lookalikes (${mindmap.confusablePeers.length})`
-                        ),
-                      },
-                      {
-                        id: 'antonym' as const,
-                        label: t(
-                          `Trái nghĩa (${mindmap.antonymPeers.length})`,
-                          `Antonyms (${mindmap.antonymPeers.length})`
-                        ),
-                      },
-                      {
-                        id: 'component' as const,
-                        label: t(
-                          `Thành phần chung (${mindmap.componentPeers.length})`,
-                          `Components (${mindmap.componentPeers.length})`
-                        ),
-                      },
-                    ] as const
-                  ).map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => setEdgeFilter(item.id)}
-                      className={`px-2.5 py-1.5 rounded-md text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
-                        edgeFilter === item.id
-                          ? 'bg-primary-fixed/35 border-primary/40 text-primary'
-                          : 'bg-surface-container-low border-outline-variant/20 text-on-surface-variant hover:text-on-surface'
-                      }`}
-                    >
-                      {item.label}
-                    </button>
-                  ))}
-                </div>
-              ) : (
-                <div className="text-xs font-semibold text-on-surface tabular-nums">
-                  {t(
-                    `Cây chiết tự 2 tầng · ${mindmap.centerComponents.length} thành phần cấu tạo`,
-                    `2-Tier Component Tree · ${mindmap.centerComponents.length} structural parts`
-                  )}
-                </div>
-              )}
-
-              {/* Color Lens Selector */}
-              <div className="flex items-center gap-1 p-1 rounded-md bg-surface-container border border-on-surface/10">
-                <span className="text-[11px] font-mono text-outline px-1.5 whitespace-nowrap">
-                  {t('Lăng kính:', 'Lens:')}
-                </span>
-                {(
-                  [
-                    { id: 'relation' as const, label: t('Quan hệ', 'Relation') },
-                    { id: 'jlpt' as const, label: 'JLPT' },
-                    { id: 'memory' as const, label: t('Trí nhớ & Viết', 'Memory') },
-                  ] as const
-                ).map((lens) => (
-                  <button
-                    key={lens.id}
-                    type="button"
-                    onClick={() => setColorLens(lens.id)}
-                    className={`px-2.5 py-1 rounded-sm text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                      colorLens === lens.id
-                        ? 'bg-surface-container-lowest text-primary border border-on-surface/15'
-                        : 'text-on-surface-variant hover:text-on-surface border border-transparent'
-                    }`}
-                  >
-                    {lens.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
             {mode === 'polar' ? (
-              /* MODE A: COLLISION-FREE 360° POLAR CANVAS WITH PAN, ZOOM & ADAPTIVE EDGE LABELS */
+              /* MODE A: COLLISION-FREE 360° POLAR CANVAS WITH PAN, ZOOM, RADIAL STAGGER & ZOOM-COMPENSATED HOVER */
               <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-4 space-y-3">
                 <div
                   ref={polarViewportRef}
@@ -1853,7 +2073,7 @@ export function KanjiMindmapPanel({
                   onPointerUp={endPolarPan}
                   onPointerCancel={endPolarPan}
                   onClickCapture={handlePolarClickCapture}
-                  className={`relative h-[500px] sm:h-[580px] rounded-md border border-on-surface/10 bg-surface-container-low/50 overflow-hidden select-none touch-none ${
+                  className={`relative h-[520px] sm:h-[600px] rounded-md border border-on-surface/10 bg-surface-container-low/50 overflow-hidden select-none touch-none ${
                     isPanning ? 'cursor-grabbing' : 'cursor-grab'
                   }`}
                   style={{
@@ -1894,58 +2114,60 @@ export function KanjiMindmapPanel({
                         />
                       ))}
 
-                      {polarLayout.nodes.map((node) => {
-                        const isPinned = validPinnedChar === node.char;
-                        const isHovered = hoveredChar === node.char;
-                        const active = isPinned || isHovered;
-                        const dimmed = focusChar !== null && !active;
+                      <g key={`edges-${polarAnimKey}`} className="kanji-mindmap-edge-in">
+                        {polarLayout.nodes.map((node) => {
+                          const isPinned = validPinnedChar === node.char;
+                          const isHovered = hoveredChar === node.char;
+                          const active = isPinned || isHovered;
+                          const dimmed = focusChar !== null && !active;
 
-                        const srsMeta = getKanjiSrsStatus(node.char, kanjiSrsIndex);
-                        const writing = writingMasteryMap.get(node.char);
-                        const vis = resolveNodeVisualStyle(
-                          node.char,
-                          node.detail.entry,
-                          node.wingKind,
-                          srsMeta,
-                          writing
-                        );
-                        const strokeColor =
-                          colorLens === 'relation'
-                            ? relationColorHex(node.wingKind)
-                            : vis.edgeHex;
+                          const srsMeta = getKanjiSrsStatus(node.char, kanjiSrsIndex);
+                          const writing = writingMasteryMap.get(node.char);
+                          const vis = resolveNodeVisualStyle(
+                            node.char,
+                            node.detail.entry,
+                            node.wingKind,
+                            srsMeta,
+                            writing
+                          );
+                          const strokeColor =
+                            colorLens === 'relation'
+                              ? relationColorHex(node.wingKind)
+                              : vis.edgeHex;
 
-                        return (
-                          <g key={`edge-${node.char}`}>
-                            <path
-                              d={node.edgePath}
-                              fill="none"
-                              stroke={strokeColor}
-                              strokeOpacity={active ? 0.96 : dimmed ? 0.12 : vis.priorityUrgent ? 0.65 : 0.36}
-                              strokeWidth={active ? 2.6 : vis.priorityUrgent ? 2 : 1.5}
-                              strokeDasharray={
-                                !isPinned && node.wingKind === 'confusable' && colorLens === 'relation'
-                                  ? '4 3'
-                                  : undefined
-                              }
-                            />
-                            <path
-                              d={node.edgePath}
-                              fill="none"
-                              stroke="transparent"
-                              strokeWidth={16}
-                              className="pointer-events-auto cursor-pointer"
-                              onMouseEnter={() => setHoveredChar(node.char)}
-                              onMouseLeave={() =>
-                                setHoveredChar((prev) => (prev === node.char ? null : prev))
-                              }
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setPinnedChar((prev) => (prev === node.char ? null : node.char));
-                              }}
-                            />
-                          </g>
-                        );
-                      })}
+                          return (
+                            <g key={`edge-${node.char}`}>
+                              <path
+                                d={node.edgePath}
+                                fill="none"
+                                stroke={strokeColor}
+                                strokeOpacity={active ? 0.96 : dimmed ? 0.12 : vis.priorityUrgent ? 0.65 : 0.36}
+                                strokeWidth={active ? 2.8 : vis.priorityUrgent ? 2 : 1.5}
+                                strokeDasharray={
+                                  !isPinned && node.wingKind === 'confusable' && colorLens === 'relation'
+                                    ? '4 3'
+                                    : undefined
+                                }
+                              />
+                              <path
+                                d={node.edgePath}
+                                fill="none"
+                                stroke="transparent"
+                                strokeWidth={16}
+                                className="pointer-events-auto cursor-pointer"
+                                onMouseEnter={() => setHoveredChar(node.char)}
+                                onMouseLeave={() =>
+                                  setHoveredChar((prev) => (prev === node.char ? null : prev))
+                                }
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setPinnedChar((prev) => (prev === node.char ? null : node.char));
+                                }}
+                              />
+                            </g>
+                          );
+                        })}
+                      </g>
                     </svg>
 
                     {/* Adaptive Inline Edge Labels Layer */}
@@ -1991,7 +2213,7 @@ export function KanjiMindmapPanel({
                           }}
                           className={`absolute px-1.5 py-0.5 rounded-xs border text-[10px] font-medium leading-none whitespace-nowrap cursor-pointer transition-opacity ${
                             active
-                              ? 'z-30 bg-surface-container-lowest border-primary text-primary font-semibold shadow-xs opacity-100'
+                              ? 'z-45 bg-surface-container-lowest border-primary text-primary font-semibold shadow-xs opacity-100'
                               : dimmed
                                 ? 'z-10 bg-surface-container-lowest/85 border-on-surface/10 text-outline opacity-20'
                                 : vis.priorityUrgent
@@ -2009,6 +2231,7 @@ export function KanjiMindmapPanel({
 
                     {/* Center Focal Hub Card at World (0, 0) */}
                     <button
+                      key={`hub-${polarAnimKey}`}
                       type="button"
                       onClick={() => setPinnedChar(null)}
                       style={{
@@ -2017,7 +2240,7 @@ export function KanjiMindmapPanel({
                         left: `${(-POLAR_CENTER_WIDTH / 2).toFixed(1)}px`,
                         top: `${(-POLAR_CENTER_HEIGHT / 2).toFixed(1)}px`,
                       }}
-                      className={`absolute z-20 rounded-xl bg-surface-container-lowest border-2 p-3 text-center cursor-pointer flex flex-col justify-between transition-colors shadow-xs ${
+                      className={`absolute z-25 rounded-xl bg-surface-container-lowest border-2 p-3 text-center cursor-pointer flex flex-col justify-between transition-colors shadow-xs kanji-mindmap-hub-in ${
                         validPinnedChar === null
                           ? 'border-primary ring-2 ring-primary/15'
                           : 'border-primary/70 hover:border-primary'
@@ -2055,8 +2278,8 @@ export function KanjiMindmapPanel({
                       </div>
                     </button>
 
-                    {/* Satellite Kanji Cards */}
-                    {polarLayout.nodes.map((node) => {
+                    {/* Satellite Kanji Cards (separated position wrapper, staggered entrance, zoom-compensated hover scale) */}
+                    {polarLayout.nodes.map((node, idx) => {
                       const entry = node.detail.entry;
                       const fullMeaning = entry
                         ? isVi
@@ -2083,97 +2306,124 @@ export function KanjiMindmapPanel({
                       const bStatus = blindMap[node.char];
                       const isBlindHidden = blindMode && !bStatus;
 
+                      const compensatedHoverScale = Math.min(
+                        1.38,
+                        Math.max(1.14, 0.85 / Math.max(0.45, activeViewport.scale))
+                      );
+                      const nodeScale = isHovered
+                        ? compensatedHoverScale
+                        : isPinned
+                          ? 1.07
+                          : 1;
+                      const staggerDelayMs = Math.min(280, node.ring * 52 + idx * 8);
+
                       return (
-                        <button
+                        <div
                           key={`polar-node-${node.char}`}
-                          type="button"
-                          title={
-                            isBlindHidden
-                              ? `${shortMeaning}${entry?.onyomi ? ` (${entry.onyomi.split('・')[0]})` : ''}`
-                              : `${node.char} — ${fullMeaning}`
-                          }
                           style={{
+                            position: 'absolute',
                             width: `${POLAR_NODE_WIDTH}px`,
                             height: `${POLAR_NODE_HEIGHT}px`,
                             left: `${(node.x - POLAR_NODE_WIDTH / 2).toFixed(1)}px`,
                             top: `${(node.y - POLAR_NODE_HEIGHT / 2).toFixed(1)}px`,
+                            zIndex: isHovered ? 40 : isPinned ? 35 : 20,
                           }}
-                          onMouseEnter={() => setHoveredChar(node.char)}
-                          onFocus={() => setHoveredChar(node.char)}
-                          onMouseLeave={() =>
-                            setHoveredChar((prev) => (prev === node.char ? null : prev))
-                          }
-                          onClick={() => {
-                            if (isBlindHidden) {
-                              revealBlindNode(node.char);
-                              setPinnedChar(node.char);
-                            } else {
-                              setPinnedChar((prev) => (prev === node.char ? null : node.char));
-                            }
-                          }}
-                          onDoubleClick={() => {
-                            if (entry && !isBlindHidden) navigateCenter(node.char);
-                          }}
-                          className={`absolute z-20 p-2 rounded-lg text-left border flex flex-col justify-between transition-all cursor-pointer ${
-                            isPinned
-                              ? vis.cardPinned
-                              : isHovered
-                                ? vis.cardHovered
-                                : isBlindHidden
-                                  ? 'bg-surface-container border-dashed border-primary/40 hover:border-primary'
-                                  : vis.cardIdle
-                          } ${dimmed ? 'opacity-45' : 'opacity-100'}`}
                         >
-                          <div className="flex items-center justify-between gap-1">
-                            <span
-                              className={`font-serif text-xl font-bold leading-none ${
-                                isBlindHidden ? 'text-primary' : 'text-on-surface'
-                              }`}
+                          <div
+                            key={`enter-${polarAnimKey}-${node.char}`}
+                            className="w-full h-full kanji-mindmap-node-in"
+                            style={{ animationDelay: `${staggerDelayMs}ms` }}
+                          >
+                            <button
+                              type="button"
+                              title={
+                                isBlindHidden
+                                  ? `${shortMeaning}${entry?.onyomi ? ` (${entry.onyomi.split('・')[0]})` : ''}`
+                                  : `${node.char} — ${fullMeaning}`
+                              }
+                              style={{
+                                transform:
+                                  nodeScale === 1 ? 'scale(1)' : `scale(${nodeScale.toFixed(3)})`,
+                                transformOrigin: 'center center',
+                              }}
+                              onMouseEnter={() => setHoveredChar(node.char)}
+                              onFocus={() => setHoveredChar(node.char)}
+                              onMouseLeave={() =>
+                                setHoveredChar((prev) => (prev === node.char ? null : prev))
+                              }
+                              onClick={() => {
+                                if (isBlindHidden) {
+                                  revealBlindNode(node.char);
+                                  setPinnedChar(node.char);
+                                } else {
+                                  setPinnedChar((prev) => (prev === node.char ? null : node.char));
+                                }
+                              }}
+                              onDoubleClick={() => {
+                                if (entry && !isBlindHidden) navigateCenter(node.char);
+                              }}
+                              className={`w-full h-full p-2 rounded-lg text-left border flex flex-col justify-between transition-[transform,opacity,border-color,background-color,box-shadow] duration-150 ease-out cursor-pointer ${
+                                isPinned
+                                  ? `${vis.cardPinned} shadow-md`
+                                  : isHovered
+                                    ? `${vis.cardHovered} shadow-lg`
+                                    : isBlindHidden
+                                      ? 'bg-surface-container border-dashed border-primary/40 hover:border-primary'
+                                      : vis.cardIdle
+                              } ${dimmed ? 'opacity-40' : 'opacity-100'}`}
                             >
-                              {isBlindHidden ? '?' : node.char}
-                            </span>
-                            <span
-                              className={`text-[10px] font-mono tabular-nums truncate max-w-[72px] ${
-                                blindMode && bStatus === 'known'
-                                  ? 'text-tertiary font-semibold'
-                                  : blindMode && bStatus === 'forgot'
-                                    ? 'text-red-700 font-semibold'
-                                    : blindMode && bStatus === 'revealed'
-                                      ? 'text-secondary font-semibold'
-                                      : isBlindHidden
-                                        ? 'text-primary'
-                                        : vis.badgeClass
-                              }`}
-                            >
-                              {blindMode
-                                ? bStatus === 'known'
-                                  ? t('✓ Nhớ', '✓ Known')
-                                  : bStatus === 'forgot'
-                                    ? t('↻ Quên', '↻ Forgot')
-                                    : bStatus === 'revealed'
-                                      ? t('Chấm điểm', 'Grade')
-                                      : t('Lật ?', 'Flip ?')
-                                : vis.badgeText}
-                            </span>
+                              <div className="flex items-center justify-between gap-1">
+                                <span
+                                  className={`font-serif text-xl font-bold leading-none ${
+                                    isBlindHidden ? 'text-primary' : 'text-on-surface'
+                                  }`}
+                                >
+                                  {isBlindHidden ? '?' : node.char}
+                                </span>
+                                <span
+                                  className={`text-[10px] font-mono tabular-nums truncate max-w-[72px] ${
+                                    blindMode && bStatus === 'known'
+                                      ? 'text-tertiary font-semibold'
+                                      : blindMode && bStatus === 'forgot'
+                                        ? 'text-red-700 font-semibold'
+                                        : blindMode && bStatus === 'revealed'
+                                          ? 'text-secondary font-semibold'
+                                          : isBlindHidden
+                                            ? 'text-primary'
+                                            : vis.badgeClass
+                                  }`}
+                                >
+                                  {blindMode
+                                    ? bStatus === 'known'
+                                      ? t('✓ Nhớ', '✓ Known')
+                                      : bStatus === 'forgot'
+                                        ? t('↻ Quên', '↻ Forgot')
+                                        : bStatus === 'revealed'
+                                          ? t('Chấm điểm', 'Grade')
+                                          : t('Lật ?', 'Flip ?')
+                                    : vis.badgeText}
+                                </span>
+                              </div>
+                              <div className="text-[11px] font-medium text-on-surface-variant leading-tight truncate">
+                                {shortMeaning}
+                              </div>
+                              <div className="text-[10px] font-mono text-outline truncate tabular-nums">
+                                {isBlindHidden
+                                  ? entry?.onyomi.split('・')[0] ||
+                                    entry?.kunyomi.split('・')[0] ||
+                                    relationShortLabel(node.wingKind)
+                                  : node.wingKind === 'compound' && node.detail.compounds[0]
+                                    ? node.detail.compounds[0].word
+                                    : isVi && entry?.hanViet
+                                      ? entry.hanViet
+                                      : relationShortLabel(node.wingKind)}
+                                {node.detail.kinds.length > 1
+                                  ? ` · +${node.detail.kinds.length - 1}`
+                                  : ''}
+                              </div>
+                            </button>
                           </div>
-                          <div className="text-[11px] font-medium text-on-surface-variant leading-tight truncate">
-                            {shortMeaning}
-                          </div>
-                          <div className="text-[10px] font-mono text-outline truncate tabular-nums">
-                            {isBlindHidden
-                              ? entry?.onyomi.split('・')[0] ||
-                                entry?.kunyomi.split('・')[0] ||
-                                relationShortLabel(node.wingKind)
-                              : node.wingKind === 'compound' && node.detail.compounds[0]
-                                ? node.detail.compounds[0].word
-                                : isVi && entry?.hanViet
-                                  ? entry.hanViet
-                                  : relationShortLabel(node.wingKind)}
-                            {node.detail.kinds.length > 1
-                              ? ` · +${node.detail.kinds.length - 1}`
-                              : ''}
-                          </div>
-                        </button>
+                        </div>
                       );
                     })}
                   </div>
@@ -2255,7 +2505,10 @@ export function KanjiMindmapPanel({
               </div>
             ) : mode === 'bilateral' ? (
               /* MODE B: BILATERAL 2-WING GRAPH ALSO HONORING COLOR LENS & BLIND RECALL */
-              <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-4 sm:p-5 space-y-4">
+              <div
+                key={`bilateral-${polarAnimKey}`}
+                className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-4 sm:p-5 space-y-4 kanji-panel-fade-slide"
+              >
                 <div ref={canvasRef} className="relative">
                   <svg
                     className="hidden lg:block absolute inset-0 w-full h-full pointer-events-none z-0"
@@ -2699,7 +2952,9 @@ export function KanjiMindmapPanel({
                           {mindmap.center.officialJlpt}
                           {mindmap.center.lesson >= 1
                             ? ` · L${String(mindmap.center.lesson).padStart(2, '0')}`
-                            : ` · ${t('Đối chiếu', 'Ref')}`}
+                            : mindmap.center.sourceTier === 'joyo_extended'
+                              ? ' · Jōyō'
+                              : ` · ${t('Đối chiếu', 'Ref')}`}
                           {` · ${mindmap.center.strokes} ${t('nét', 'str')}`}
                         </div>
                         <div className="font-serif text-6xl font-bold text-primary my-1.5 leading-none">
@@ -3193,7 +3448,8 @@ export function KanjiMindmapPanel({
                     return (
                       <div
                         key={compKey}
-                        className="rounded-lg border border-on-surface/10 bg-surface-container-low/45 p-4 space-y-3"
+                        style={{ animationDelay: `${Math.min(180, idx * 45)}ms` }}
+                        className="rounded-lg border border-on-surface/10 bg-surface-container-low/45 p-4 space-y-3 kanji-panel-fade-slide"
                       >
                         {/* Tier 1 Header */}
                         <div className="flex items-start justify-between gap-3 pb-2.5 border-b border-outline-variant/15">
@@ -3655,7 +3911,7 @@ export function KanjiMindmapPanel({
                                 <div className="min-w-0">
                                   <div className="flex flex-wrap items-baseline gap-2">
                                     <span className="font-serif text-sm font-bold text-on-surface">
-                                      <RubyText segments={rubySegs} showFurigana={showFurigana} />
+                                      <RubyText segments={rubySegs} disableSmart />
                                     </span>
                                     {!showFurigana && (
                                       <span className="text-[11px] text-outline">{comp.reading}</span>
@@ -3715,7 +3971,10 @@ export function KanjiMindmapPanel({
                       {mindmap.center.officialJlpt}
                       {mindmap.center.lesson >= 1
                         ? ` · L${String(mindmap.center.lesson).padStart(2, '0')}`
-                        : ''}
+                        : mindmap.center.sourceTier === 'joyo_extended'
+                          ? ` · ${mindmap.center.grade ? (mindmap.center.grade === 8 ? t('THCS', 'Gr S') : t(`Lớp ${mindmap.center.grade}`, `Gr ${mindmap.center.grade}`)) : 'Jōyō'}`
+                          : ''}
+                      {mindmap.center.frequency ? ` · #${mindmap.center.frequency}` : ''}
                     </span>
                   </div>
 
@@ -3859,7 +4118,7 @@ export function KanjiMindmapPanel({
                               >
                                 <div className="flex flex-wrap items-baseline gap-2">
                                   <span className="font-serif text-sm font-bold text-on-surface group-hover:text-primary">
-                                    <RubyText segments={rubySegs} showFurigana={showFurigana} />
+                                    <RubyText segments={rubySegs} disableSmart />
                                   </span>
                                   {!showFurigana && (
                                     <span className="text-[11px] text-outline">{comp.reading}</span>
@@ -3912,118 +4171,511 @@ export function KanjiMindmapPanel({
           </aside>
         </div>
       ) : (
-        /* Mode 3: Macro Curriculum Constellation N5-N1 */
-        <div className="space-y-4">
-          <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
-            <div className="font-semibold text-on-surface tabular-nums">
-              {t(
-                `Bản đồ chòm sao theo Bộ thủ · ${constellationHubs.length} nhóm (${constellationPool.length} chữ Kanji)`,
-                `Radical Constellation Map · ${constellationHubs.length} hubs (${constellationPool.length} Kanji)`
-              )}
-            </div>
-            <div className="flex flex-wrap items-center gap-4 text-outline">
-              <span className="inline-flex items-center gap-1.5">
-                <CheckCircle2 className="w-3.5 h-3.5 text-tertiary" />
-                {t('Đã thuộc SRS', 'Mastered')}
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <Layers className="w-3.5 h-3.5 text-secondary" />
-                {t('Đang ôn SRS', 'In Review')}
-              </span>
-              <span>
-                {t(
-                  'Bấm vào chữ bất kỳ để mở Tỏa tròn 360°',
-                  'Click any Kanji to open 360° Polar Mindmap'
+        /* MODE 4: 70/30 TỪ ĐIỂN BỘ THỦ & CẤU TRÚC HEN-TSUKURI (偏旁) */
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start kanji-panel-fade-slide">
+          {/* LEFT 70% WORKSPACE (lg:col-span-8): Hen-tsukuri Position Strip + 214 Kangxi Grid */}
+          <div className="lg:col-span-8 min-w-0 space-y-4">
+            <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-bold text-on-surface">
+                    {t(
+                      'Từ điển 214 Bộ thủ Kangxi & Cấu trúc Hen-tsukuri (偏旁)',
+                      '214 Kangxi Radicals & Hen-tsukuri Structure (偏旁)'
+                    )}
+                  </h3>
+                  <p className="text-xs font-mono text-outline tabular-nums mt-0.5">
+                    {t(
+                      `${filteredRadicalCards.length} bộ đang hiển thị · ${radicalsPool.length} chữ Kanji trong phạm vi`,
+                      `${filteredRadicalCards.length} radicals shown · ${radicalsPool.length} Kanji in scope`
+                    )}
+                  </p>
+                </div>
+                {radicalPosFilter !== 'all' && (
+                  <button
+                    type="button"
+                    onClick={() => setRadicalPosFilter('all')}
+                    className="text-xs font-semibold text-primary hover:underline cursor-pointer whitespace-nowrap"
+                  >
+                    {t('Hiện mọi vị trí', 'All positions')}
+                  </button>
                 )}
-              </span>
-            </div>
-          </div>
+              </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-            {constellationHubs.map((hub) => {
-              const isExpanded = expandedHubKey === hub.key;
-              const visibleItems = isExpanded ? hub.items : hub.items.slice(0, 12);
-              const pct =
-                hub.items.length > 0
-                  ? Math.round((hub.masteredCount / hub.items.length) * 100)
-                  : 0;
-
-              return (
-                <div
-                  key={hub.key}
-                  className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-4 space-y-3"
+              {/* 7+1 Hen-tsukuri Structural Position Tabs with SVG Diagrams */}
+              <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setRadicalPosFilter('all')}
+                  className={`min-h-[40px] inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
+                    radicalPosFilter === 'all'
+                      ? 'bg-primary-fixed/35 border-primary/45 text-primary'
+                      : 'bg-surface-container-low border-on-surface/10 text-on-surface-variant hover:text-on-surface'
+                  }`}
                 >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-11 h-11 rounded-md bg-primary-fixed/30 border border-primary/25 flex items-center justify-center font-serif text-xl font-bold text-primary shrink-0">
-                        {hub.glyph.split('・')[0]}
-                      </div>
-                      <div className="min-w-0">
-                        <div className="text-sm font-bold text-on-surface truncate">
-                          {hub.label}
-                        </div>
-                        <div className="text-xs font-mono text-outline tabular-nums">
-                          {hub.items.length} {t('chữ', 'Kanji')} · {hub.masteredCount}{' '}
-                          {t('thuộc', 'mastered')} ({pct}%)
-                        </div>
-                      </div>
+                  <HenTsukuriDiagram position="all" active={radicalPosFilter === 'all'} />
+                  <span>{t('Tất cả', 'All')}</span>
+                  <span className="text-[11px] font-mono text-outline">
+                    ({radicalPositionCounts.all})
+                  </span>
+                </button>
+                {HEN_TSUKURI_META.map((cat) => {
+                  const isActive = radicalPosFilter === cat.id;
+                  const count = radicalPositionCounts[cat.id] ?? 0;
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => setRadicalPosFilter(cat.id)}
+                      title={isVi ? cat.descVi : cat.descEn}
+                      className={`min-h-[40px] inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
+                        isActive
+                          ? 'bg-primary-fixed/35 border-primary/45 text-primary'
+                          : 'bg-surface-container-low border-on-surface/10 text-on-surface-variant hover:text-on-surface'
+                      }`}
+                    >
+                      <HenTsukuriDiagram position={cat.id} active={isActive} />
+                      <span className="font-serif">{cat.kanji}</span>
+                      <span>
+                        {cat.id === 'independent' ? t('Độc thể', 'Solo') : cat.romaji}
+                      </span>
+                      <span className="text-[11px] font-mono text-outline">({count})</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Active Hen-tsukuri Structural Rule Note */}
+              {radicalPosFilter !== 'all' && (() => {
+                const posMeta = HEN_TSUKURI_META.find((m) => m.id === radicalPosFilter);
+                if (!posMeta) return null;
+                return (
+                  <div className="px-3 py-2 rounded-md bg-surface-container-low border border-outline-variant/20 text-xs text-on-surface-variant flex items-center gap-2.5">
+                    <HenTsukuriDiagram position={posMeta.id} size="md" active />
+                    <div className="min-w-0">
+                      <span className="font-semibold text-primary">
+                        {isVi ? posMeta.labelVi : posMeta.labelEn}:{' '}
+                      </span>
+                      <span>{isVi ? posMeta.descVi : posMeta.descEn}</span>
                     </div>
                   </div>
+                );
+              })()}
+            </div>
 
-                  <div className="h-1 rounded-full bg-surface-container overflow-hidden">
-                    <div
-                      className="h-full bg-tertiary transition-all duration-200"
-                      style={{ width: `${pct}%` }}
-                    />
-                  </div>
-
-                  <div className="flex flex-wrap gap-1.5">
-                    {visibleItems.map((item) => {
-                      const st = getKanjiSrsStatus(item.char, kanjiSrsIndex).status;
-                      const isCenter = item.char === centerChar;
-                      return (
-                        <button
-                          key={item.char}
-                          type="button"
-                          onClick={() => {
-                            navigateCenter(item.char);
-                            setMode('polar');
-                          }}
-                          title={`${item.char} — ${isVi ? item.meaningVi : item.meaningEn} (${item.officialJlpt})`}
-                          className={`w-10 h-10 rounded-sm font-serif text-lg font-bold border transition-colors cursor-pointer flex items-center justify-center ${
-                            isCenter
-                              ? 'bg-primary text-on-primary border-primary'
-                              : st === 'mastered'
-                                ? 'bg-tertiary-fixed/35 border-tertiary/45 text-tertiary hover:border-primary'
-                                : st !== 'unqueued'
-                                  ? 'bg-secondary-fixed/30 border-secondary/35 text-secondary hover:border-primary'
-                                  : 'bg-surface-container-low border-on-surface/10 text-on-surface hover:border-primary/45'
-                          }`}
-                        >
-                          {item.char}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {hub.items.length > 12 && (
+            {filteredRadicalCards.length === 0 ? (
+              <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-8 text-center space-y-2">
+                <p className="text-sm font-semibold text-on-surface">
+                  {t(
+                    'Không tìm thấy bộ thủ khớp bộ lọc hiện tại.',
+                    'No radicals match the current filters.'
+                  )}
+                </p>
+                <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRadicalSearchQuery('');
+                      setRadicalPosFilter('all');
+                      setRadicalStrokeFilter('all');
+                    }}
+                    className="px-3 py-1.5 rounded-md bg-primary text-on-primary text-xs font-semibold cursor-pointer"
+                  >
+                    {t('Đặt lại bộ lọc bộ thủ', 'Reset radical filters')}
+                  </button>
+                  {!showFullKangxi && (
                     <button
                       type="button"
-                      onClick={() => setExpandedHubKey(isExpanded ? null : hub.key)}
-                      className="text-xs font-semibold text-primary hover:underline cursor-pointer"
+                      onClick={() => setShowFullKangxi(true)}
+                      className="px-3 py-1.5 rounded-md bg-surface-container-low border border-on-surface/15 text-xs font-semibold text-on-surface hover:border-primary/40 cursor-pointer"
                     >
-                      {isExpanded
-                        ? t('Thu gọn', 'Show fewer')
-                        : t(
-                            `Xem tất cả ${hub.items.length} chữ`,
-                            `View all ${hub.items.length} Kanji`
-                          )}
+                      {t('Mở đủ 214 bộ Kangxi', 'Show all 214 Kangxi')}
                     </button>
                   )}
                 </div>
-              );
-            })}
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+                {filteredRadicalCards.map((row) => {
+                  const { meta, items, masteredCount } = row;
+                  const isSelected = activeRadicalRow?.meta.key === meta.key;
+                  const pct = items.length > 0 ? Math.round((masteredCount / items.length) * 100) : 0;
+                  const primaryPosMeta = HEN_TSUKURI_META.find((m) => m.id === meta.primaryPosition);
+
+                  return (
+                    <button
+                      key={`rad-card-${meta.number}-${meta.key}`}
+                      type="button"
+                      onClick={() => setSelectedRadicalKey(meta.key)}
+                      className={`min-h-[44px] text-left rounded-lg border p-3.5 space-y-2.5 transition-colors cursor-pointer ${
+                        isSelected
+                          ? 'bg-primary-fixed/20 border-primary ring-1 ring-primary/30'
+                          : 'bg-surface-container-lowest border-on-surface/10 hover:border-primary/45'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-baseline gap-2 min-w-0">
+                          <span className="font-serif text-3xl font-bold text-primary leading-none shrink-0">
+                            {meta.key}
+                          </span>
+                          {meta.variants.length > 1 && (
+                            <span className="font-serif text-sm text-on-surface-variant truncate">
+                              {meta.variants.filter((v) => v !== meta.key).join(' · ')}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0 text-on-surface-variant">
+                          <HenTsukuriDiagram position={meta.primaryPosition} active={isSelected} />
+                          <span className="text-[11px] font-mono text-outline tabular-nums">
+                            #{meta.number} · {meta.strokes}
+                            {t('n', 's')}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="min-w-0">
+                        <div className="text-sm font-bold text-on-surface truncate">
+                          {isVi ? `${meta.hanViet} · ${meta.meaningVi}` : meta.meaningEn}
+                        </div>
+                        <div className="text-[11px] font-mono text-outline truncate mt-0.5">
+                          {primaryPosMeta
+                            ? isVi
+                              ? `${primaryPosMeta.kanji} ${primaryPosMeta.romaji}`
+                              : `${primaryPosMeta.kanji} ${primaryPosMeta.romaji}`
+                            : meta.primaryPosition}
+                          {meta.positions.length > 1
+                            ? ` (+${meta.positions.length - 1})`
+                            : ''}
+                        </div>
+                      </div>
+
+                      {items.length > 0 ? (
+                        <div className="space-y-1.5 pt-1">
+                          <div className="flex items-center justify-between text-[11px] font-mono text-outline tabular-nums">
+                            <span>
+                              {items.length} {t('chữ Kanji', 'Kanji')}
+                            </span>
+                            <span>
+                              {masteredCount} {t('thuộc', 'mastered')} ({pct}%)
+                            </span>
+                          </div>
+                          <div className="h-1 rounded-full bg-surface-container overflow-hidden">
+                            <div
+                              className="h-full bg-tertiary transition-all duration-200"
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="text-[11px] font-mono text-outline pt-1">
+                          {t(
+                            'Bộ chuẩn Kangxi · Sẵn sàng cho kho N1+ (2.136)',
+                            'Kangxi ready · Queued for 2,136 Jōyō expansion'
+                          )}
+                        </div>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
+
+          {/* RIGHT 30% STICKY INSPECTOR (lg:col-span-4) */}
+          <aside className="lg:col-span-4 lg:sticky lg:top-4 min-w-0">
+            <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-4 sm:p-5 space-y-4">
+              {activeRadicalRow ? (
+                (() => {
+                  const { meta, items, masteredCount, inSrsCount, blindPassedCount } =
+                    activeRadicalRow;
+                  const primaryPosMeta = HEN_TSUKURI_META.find(
+                    (m) => m.id === meta.primaryPosition
+                  );
+                  const unqueuedInRadical = items
+                    .filter((it) => getKanjiSrsStatus(it.char, kanjiSrsIndex).status === 'unqueued')
+                    .slice(0, 25);
+                  const jlptOrder: readonly JlptLevel[] = ['N5', 'N4', 'N3', 'N2', 'N1'];
+                  const groupedByJlpt = jlptOrder
+                    .map((lvl) => ({
+                      lvl,
+                      chars: items.filter((it) => it.officialJlpt === lvl),
+                    }))
+                    .filter((g) => g.chars.length > 0);
+
+                  return (
+                    <>
+                      {/* Radical Identity Header */}
+                      <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-outline-variant/15">
+                        <div className="text-xs font-mono uppercase tracking-wider text-primary font-semibold">
+                          {t('Chi tiết Bộ thủ · Hen-tsukuri', 'Radical Inspector · Hen-tsukuri')}
+                        </div>
+                        <span className="text-[11px] font-mono text-outline tabular-nums">
+                          Kangxi #{meta.number} · {meta.strokes} {t('nét', 'strokes')}
+                        </span>
+                      </div>
+
+                      <div className="flex items-start gap-3.5">
+                        <div className="w-16 h-16 rounded-lg bg-primary-fixed/30 border border-primary/25 flex flex-col items-center justify-center shrink-0">
+                          <span className="font-serif text-4xl font-bold text-primary leading-none">
+                            {meta.key}
+                          </span>
+                        </div>
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="text-base font-bold text-on-surface leading-snug">
+                            {isVi ? `${meta.hanViet} (${meta.meaningVi})` : meta.meaningEn}
+                          </div>
+                          {meta.variants.length > 1 && (
+                            <div className="text-xs text-on-surface-variant font-serif">
+                              <span className="font-sans text-[11px] font-mono text-outline mr-1.5">
+                                {t('Biến thể:', 'Variants:')}
+                              </span>
+                              {meta.variants.join(' · ')}
+                            </div>
+                          )}
+                          <div className="text-[11px] font-mono text-outline tabular-nums">
+                            {items.length > 0
+                              ? t(
+                                  `${items.length} chữ · ${inSrsCount} trong SRS · ${masteredCount} thuộc · ${blindPassedCount} viết mù`,
+                                  `${items.length} Kanji · ${inSrsCount} SRS · ${masteredCount} mastered · ${blindPassedCount} blind`
+                                )
+                              : t('0 chữ trong phạm vi lọc hiện tại', '0 Kanji in current filter')}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Etymology & Mnemonic */}
+                      <div className="p-3 rounded-md bg-surface-container-low border border-outline-variant/15 space-y-1">
+                        <div className="text-[11px] font-mono uppercase tracking-wider text-outline">
+                          {t('Ý nghĩa gốc & Mẹo nhớ', 'Origin & Mnemonic')}
+                        </div>
+                        <p className="text-xs text-on-surface-variant leading-relaxed">
+                          {isVi ? meta.mnemonicVi : meta.mnemonicEn}
+                        </p>
+                      </div>
+
+                      {/* Hen-tsukuri Position Breakdown */}
+                      <div className="space-y-2 pt-1 border-t border-outline-variant/15">
+                        <div className="text-[11px] font-mono uppercase tracking-wider text-outline">
+                          {t('Vị trí cấu tạo (偏旁 · Hen-tsukuri)', 'Structural Placement (偏旁)')}
+                        </div>
+
+                        {meta.variantPlacements && meta.variantPlacements.length > 0 ? (
+                          <div className="space-y-1.5">
+                            {meta.variantPlacements.map((vp, vpIdx) => {
+                              const posObj = HEN_TSUKURI_META.find((m) => m.id === vp.position);
+                              return (
+                                <div
+                                  key={`${meta.key}-vp-${vp.form}-${vp.position}-${vpIdx}`}
+                                  className="flex items-start gap-2.5 p-2.5 rounded-md bg-surface-container-low border border-outline-variant/15"
+                                >
+                                  <div className="flex items-center gap-1.5 shrink-0 pt-0.5">
+                                    <span className="w-7 h-7 rounded-xs bg-surface-container-lowest border border-primary/25 font-serif text-base font-bold text-primary flex items-center justify-center">
+                                      {vp.form}
+                                    </span>
+                                    <HenTsukuriDiagram position={vp.position} size="md" active />
+                                  </div>
+                                  <div className="min-w-0 flex-1">
+                                    <div className="text-xs font-semibold text-on-surface">
+                                      {posObj
+                                        ? isVi
+                                          ? posObj.labelVi
+                                          : posObj.labelEn
+                                        : vp.position}
+                                    </div>
+                                    <div className="text-[11px] text-on-surface-variant leading-snug">
+                                      {isVi ? vp.noteVi : vp.noteEn}
+                                    </div>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          <div className="flex items-start gap-2.5 p-2.5 rounded-md bg-surface-container-low border border-outline-variant/15">
+                            <HenTsukuriDiagram position={meta.primaryPosition} size="md" active />
+                            <div className="min-w-0 flex-1 space-y-0.5">
+                              <div className="text-xs font-semibold text-on-surface">
+                                {primaryPosMeta
+                                  ? isVi
+                                    ? primaryPosMeta.labelVi
+                                    : primaryPosMeta.labelEn
+                                  : meta.primaryPosition}
+                              </div>
+                              <div className="text-[11px] text-on-surface-variant">
+                                {primaryPosMeta
+                                  ? isVi
+                                    ? primaryPosMeta.descVi
+                                    : primaryPosMeta.descEn
+                                  : ''}
+                              </div>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Batch Queue SRS for Radical */}
+                      {items.length > 0 && (
+                        <div className="space-y-3 pt-2 border-t border-outline-variant/15">
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="text-xs font-semibold text-on-surface tabular-nums">
+                              {t(
+                                `Chữ Kanji thuộc bộ ${meta.key} (${items.length})`,
+                                `Kanji using ${meta.key} (${items.length})`
+                              )}
+                            </div>
+                            {unqueuedInRadical.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const added = addSrsCardsBatch(
+                                    unqueuedInRadical.map((entry) => ({
+                                      sourceId: `kanji_l${entry.lesson}_${entry.char}`,
+                                      front: entry.char,
+                                      reading: `${entry.onyomi} / ${entry.kunyomi}`,
+                                      meaning: isVi ? entry.meaningVi : entry.meaningEn,
+                                      jlpt: entry.officialJlpt,
+                                      context: isVi ? entry.mnemonicVi : entry.mnemonicEn,
+                                      lesson: entry.lesson,
+                                      kind: 'kanji' as const,
+                                    }))
+                                  );
+                                  setRadicalBatchFeedback({ key: meta.key, added });
+                                }}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-primary text-on-primary text-[11px] font-semibold cursor-pointer whitespace-nowrap tabular-nums"
+                              >
+                                <PlusSquare className="w-3.5 h-3.5" />
+                                <span>
+                                  {t(
+                                    `Nạp lô +${unqueuedInRadical.length} SRS`,
+                                    `Queue +${unqueuedInRadical.length} SRS`
+                                  )}
+                                </span>
+                              </button>
+                            )}
+                          </div>
+
+                          {radicalBatchFeedback &&
+                            radicalBatchFeedback.key === meta.key &&
+                            radicalBatchFeedback.added > 0 && (
+                              <div className="text-xs font-mono font-semibold text-tertiary tabular-nums">
+                                {t(
+                                  `✓ Đã nạp +${radicalBatchFeedback.added} chữ thuộc bộ ${meta.key} vào SRS.`,
+                                  `✓ Queued +${radicalBatchFeedback.added} Kanji from ${meta.key} into SRS.`
+                                )}
+                              </div>
+                            )}
+
+                          <div className="space-y-3 max-h-[380px] overflow-y-auto pr-0.5">
+                            {groupedByJlpt.map((group) => (
+                              <div key={`${meta.key}-${group.lvl}`} className="space-y-1.5">
+                                <div className="text-[11px] font-mono font-semibold text-outline tabular-nums">
+                                  {group.lvl} · {group.chars.length} {t('chữ', 'Kanji')}
+                                </div>
+                                <div className="grid grid-cols-2 gap-1.5">
+                                  {group.chars.map((item) => {
+                                    const srsSt = getKanjiSrsStatus(item.char, kanjiSrsIndex).status;
+                                    const wMeta = writingMasteryMap.get(item.char);
+                                    const isCenter = item.char === centerChar;
+                                    const srsSymbol =
+                                      srsSt === 'mastered'
+                                        ? '✓'
+                                        : srsSt === 'due'
+                                          ? '!'
+                                          : srsSt !== 'unqueued'
+                                            ? '●'
+                                            : '○';
+
+                                    return (
+                                      <button
+                                        key={`${meta.key}-${group.lvl}-${item.char}`}
+                                        type="button"
+                                        onClick={() => {
+                                          navigateCenter(item.char);
+                                          setMode('polar');
+                                        }}
+                                        title={t(
+                                          `Mở sơ đồ Tỏa tròn 360° cho chữ ${item.char}`,
+                                          `Open 360° Polar Mindmap for ${item.char}`
+                                        )}
+                                        className={`min-h-[44px] px-2.5 py-2 rounded-md border text-left transition-colors cursor-pointer flex items-center gap-2 ${
+                                          isCenter
+                                            ? 'bg-primary text-on-primary border-primary'
+                                            : srsSt === 'mastered'
+                                              ? 'bg-tertiary-fixed/25 border-tertiary/35 text-on-surface hover:border-primary'
+                                              : srsSt === 'due'
+                                                ? 'bg-red-500/8 border-red-600/35 text-on-surface hover:border-primary'
+                                                : srsSt !== 'unqueued'
+                                                  ? 'bg-secondary-fixed/25 border-secondary/35 text-on-surface hover:border-primary'
+                                                  : 'bg-surface-container-low border-on-surface/10 text-on-surface hover:border-primary/45'
+                                        }`}
+                                      >
+                                        <span
+                                          className={`font-serif text-xl font-bold leading-none shrink-0 ${
+                                            isCenter ? 'text-on-primary' : 'text-primary'
+                                          }`}
+                                        >
+                                          {item.char}
+                                        </span>
+                                        <div className="min-w-0 flex-1">
+                                          <div
+                                            className={`text-xs font-semibold truncate ${
+                                              isCenter ? 'text-on-primary' : 'text-on-surface'
+                                            }`}
+                                          >
+                                            {isVi ? item.shortMeaningVi : item.shortMeaningEn}
+                                          </div>
+                                          <div
+                                            className={`text-[10px] font-mono truncate tabular-nums ${
+                                              isCenter ? 'text-on-primary/85' : 'text-outline'
+                                            }`}
+                                          >
+                                            {isVi && item.hanViet ? `${item.hanViet} · ` : ''}
+                                            {srsSymbol}
+                                            {wMeta?.blindPassed ? t(' · Viết✓', ' · Write✓') : ''}
+                                          </div>
+                                        </div>
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+
+                          <p className="text-[11px] font-mono text-outline pt-1 border-t border-outline-variant/15">
+                            {t(
+                              'Bấm vào bất kỳ chữ nào để mở Sơ đồ Tỏa tròn 360°.',
+                              'Click any Kanji to open its 360° Polar Mindmap.'
+                            )}
+                          </p>
+                        </div>
+                      )}
+
+                      {items.length === 0 && scope !== 'joyo' && (
+                        <button
+                          type="button"
+                          onClick={() => setScope('joyo')}
+                          className="w-full min-h-[44px] px-3 py-2 rounded-md bg-surface-container-low border border-primary/35 text-xs font-semibold text-primary hover:bg-primary-fixed/20 cursor-pointer"
+                        >
+                          {t(
+                            `Chuyển sang Toàn Jōyō (${catalog.length}) để kiểm tra chữ thuộc bộ này`,
+                            `Switch to Full Jōyō (${catalog.length}) to inspect Kanji`
+                          )}
+                        </button>
+                      )}
+                    </>
+                  );
+                })()
+              ) : (
+                <div className="text-xs text-outline py-6 text-center">
+                  {t(
+                    'Chọn một bộ thủ bên trái để xem vị trí Hen-tsukuri và các chữ liên quan.',
+                    'Select a radical on the left to inspect Hen-tsukuri placements and Kanji.'
+                  )}
+                </div>
+              )}
+            </div>
+          </aside>
         </div>
       )}
     </div>

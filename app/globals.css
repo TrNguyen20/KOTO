@@ -165,6 +165,68 @@ select:focus-visible {
   animation: kanjiStrokeDraw 0.48s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+@keyframes kanjiPolarHubIn {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes kanjiPolarEdgeIn {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes kanjiPolarNodeIn {
+  from {
+    opacity: 0;
+    transform: scale(0.84);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes kanjiPanelFadeSlide {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.kanji-mindmap-hub-in {
+  animation: kanjiPolarHubIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.kanji-mindmap-edge-in {
+  transform-box: view-box;
+  transform-origin: 0 0;
+  animation: kanjiPolarEdgeIn 0.3s cubic-bezier(0.22, 1, 0.36, 1) 0.05s both;
+}
+
+.kanji-mindmap-node-in {
+  animation: kanjiPolarNodeIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.kanji-panel-fade-slide {
+  animation: kanjiPanelFadeSlide 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,

@@ -1,4 +1,5 @@
 import type { UnifiedKanjiEntry } from '@/lib/kanji-knowledge';
+import { KANGXI_BY_KEY, resolveKangxiRadicalKey } from '@/lib/kangxi-radicals';
 
 export type ComponentRole = 'radical' | 'phonetic' | 'semantic' | 'frame';
 
@@ -224,6 +225,60 @@ export const COMPONENT_GLYPH_META: Record<string, ComponentLexMeta> = {
   見: { normalizedKey: '見', meaningVi: 'Nhìn thấy (Kiến)', meaningEn: 'See' },
   音: { normalizedKey: '音', meaningVi: 'Âm thanh (Âm)', meaningEn: 'Sound' },
   十2: { normalizedKey: '十', meaningVi: 'Mười', meaningEn: 'Ten' },
+  礻: { normalizedKey: '示', meaningVi: 'Tế lễ / Thần linh (Thị)', meaningEn: 'Altar / Spirit' },
+  示: { normalizedKey: '示', meaningVi: 'Tế lễ / Chỉ thị (Thị)', meaningEn: 'Show / Spirit' },
+  衤: { normalizedKey: '衣', meaningVi: 'Y phục (Y)', meaningEn: 'Clothing' },
+  衣: { normalizedKey: '衣', meaningVi: 'Áo quần (Y)', meaningEn: 'Clothing' },
+  夕: { normalizedKey: '夕', meaningVi: 'Buổi tối (Tịch)', meaningEn: 'Evening' },
+  牛: { normalizedKey: '牛', meaningVi: 'Con trâu/bò (Ngưu)', meaningEn: 'Cow / Ox' },
+  八: { normalizedKey: '八', meaningVi: 'Chia tách / Số tám (Bát)', meaningEn: 'Divide / Eight' },
+  首: { normalizedKey: '首', meaningVi: 'Cái đầu / Dẫn đầu (Thủ)', meaningEn: 'Head / Lead' },
+  云: { normalizedKey: '云', meaningVi: 'Mây / Lời nói (Vân)', meaningEn: 'Cloud / Speak' },
+  完: { normalizedKey: '完', meaningVi: 'Hoàn chỉnh (Hoàn)', meaningEn: 'Complete' },
+  阝: { normalizedKey: '阜', meaningVi: 'Gò đất / Thành lũy (Phụ/Ấp)', meaningEn: 'Mound / City' },
+  建: { normalizedKey: '建', meaningVi: 'Xây dựng (Kiến)', meaningEn: 'Build' },
+  幵: { normalizedKey: '幵', meaningVi: 'Bằng phẳng / Mài (Kiên)', meaningEn: 'Even / Polish' },
+  敬: { normalizedKey: '敬', meaningVi: 'Tôn kính / Cảnh giác (Kính)', meaningEn: 'Respect / Alert' },
+  永: { normalizedKey: '永', meaningVi: 'Vĩnh cửu / Dài (Vĩnh)', meaningEn: 'Eternity' },
+  先: { normalizedKey: '先', meaningVi: 'Đi trước (Tiên)', meaningEn: 'Ahead / First' },
+  艮: { normalizedKey: '艮', meaningVi: 'Cứng vững / Gốc (Cấn)', meaningEn: 'Firm / Root' },
+  七: { normalizedKey: '七', meaningVi: 'Số bảy / Cắt (Thất)', meaningEn: 'Seven' },
+  合: { normalizedKey: '合', meaningVi: 'Hợp lại (Hợp)', meaningEn: 'Fit / Unite' },
+  亡: { normalizedKey: '亡', meaningVi: 'Mất đi / Vội (Vong)', meaningEn: 'Lost / Rush' },
+  甬: { normalizedKey: '甬', meaningVi: 'Thông suốt (Dũng)', meaningEn: 'Pass through' },
+  周: { normalizedKey: '周', meaningVi: 'Chu kỳ / Vòng quanh (Chu)', meaningEn: 'Cycle' },
+  己: { normalizedKey: '己', meaningVi: 'Tự thân (Kỷ)', meaningEn: 'Self' },
+  昆: { normalizedKey: '昆', meaningVi: 'Cùng nhau / Hòa (Côn)', meaningEn: 'Together / Blend' },
+  昏: { normalizedKey: '昏', meaningVi: 'Chiều tối (Hôn)', meaningEn: 'Dusk' },
+  曽: { normalizedKey: '曽', meaningVi: 'Tầng lớp / Tăng (Tăng)', meaningEn: 'Layer' },
+  咸: { normalizedKey: '咸', meaningVi: 'Tất cả / Giảm (Hàm)', meaningEn: 'All / Reduce' },
+  歹: { normalizedKey: '歹', meaningVi: 'Xương tàn / Sót (Ngạt)', meaningEn: 'Remains / Decay' },
+  戔: { normalizedKey: '戔', meaningVi: 'Nhỏ ít (Tiên)', meaningEn: 'Small / Shallow' },
+  聖: { normalizedKey: '聖', meaningVi: 'Thánh nhân', meaningEn: 'Sage' },
+  圣: { normalizedKey: '圣', meaningVi: 'Trục sợi / Thông qua (Kinh)', meaningEn: 'Warp / Pass' },
+  叚: { normalizedKey: '叚', meaningVi: 'Mượn tạm (Giả)', meaningEn: 'Borrow' },
+  反: { normalizedKey: '反', meaningVi: 'Lật ngược (Phản)', meaningEn: 'Reverse' },
+  丙: { normalizedKey: '丙', meaningVi: 'Sáng / Bính', meaningEn: 'Third / Bright' },
+  斤: { normalizedKey: '斤', meaningVi: 'Cái rìu / Cân (Cân)', meaningEn: 'Axe / Near' },
+  袁: { normalizedKey: '袁', meaningVi: 'Áo dài / Xa (Viên)', meaningEn: 'Robe / Far' },
+  隹: { normalizedKey: '隹', meaningVi: 'Chim đuôi ngắn (Chuy)', meaningEn: 'Short-tailed bird' },
+  ヨ: { normalizedKey: '彐', meaningVi: 'Bàn tay nắm/quét (Ký)', meaningEn: 'Hand / Sweep' },
+  巾: { normalizedKey: '巾', meaningVi: 'Tấm vải / Khăn (Cân)', meaningEn: 'Cloth' },
+  化: { normalizedKey: '化', meaningVi: 'Biến hóa (Hóa)', meaningEn: 'Transform' },
+  楽: { normalizedKey: '楽', meaningVi: 'Vui vẻ / Thoải mái (Lạc)', meaningEn: 'Comfort / Music' },
+  氏: { normalizedKey: '氏', meaningVi: 'Dòng họ / Mượt (Thị)', meaningEn: 'Clan / Sheet' },
+  者: { normalizedKey: '者', meaningVi: 'Người / Vật (Giả)', meaningEn: 'Person / Agent' },
+  占: { normalizedKey: '占', meaningVi: 'Chiếm / Bày (Chiếm)', meaningEn: 'Occupy / Point' },
+  申: { normalizedKey: '申', meaningVi: 'Duỗi dài / Thần (Thân)', meaningEn: 'Extend / Spirit' },
+  辰: { normalizedKey: '辰', meaningVi: 'Rung chuyển / Sáng (Thần)', meaningEn: 'Shake / Quake' },
+  求: { normalizedKey: '求', meaningVi: 'Tìm cầu (Cầu)', meaningEn: 'Seek' },
+  央: { normalizedKey: '央', meaningVi: 'Trung tâm (Ương)', meaningEn: 'Center' },
+  由: { normalizedKey: '由', meaningVi: 'Nguyên do (Do)', meaningEn: 'Reason' },
+  取: { normalizedKey: '取', meaningVi: 'Lấy được (Thủ)', meaningEn: 'Take' },
+  折: { normalizedKey: '折', meaningVi: 'Gấp / Bẻ (Chiết)', meaningEn: 'Fold / Break' },
+  建2: { normalizedKey: '建', meaningVi: 'Dựng lên', meaningEn: 'Erect' },
+  豆: { normalizedKey: '豆', meaningVi: 'Hạt đậu / Chén lễ (Đậu)', meaningEn: 'Bean / Vessel' },
+  頁: { normalizedKey: '頁', meaningVi: 'Cái đầu / Trang giấy (Hiệt)', meaningEn: 'Head / Page' },
 };
 
 const CURATED_DECOMPOSITIONS: Record<
@@ -646,6 +701,270 @@ const CURATED_DECOMPOSITIONS: Record<
     { glyph: '令', role: 'phonetic' },
     { glyph: '頁', role: 'radical', meaningVi: 'Đầu / Cổ (Hiệt)', meaningEn: 'Head / Neck' },
   ],
+  情: [
+    { glyph: '忄', role: 'radical' },
+    { glyph: '青', role: 'phonetic' },
+  ],
+  会: [
+    { glyph: '人', role: 'radical' },
+    { glyph: '云', role: 'semantic' },
+  ],
+  社: [
+    { glyph: '礻', role: 'radical' },
+    { glyph: '土', role: 'semantic' },
+  ],
+  名: [
+    { glyph: '夕', role: 'radical' },
+    { glyph: '口', role: 'semantic' },
+  ],
+  半: [
+    { glyph: '八', role: 'semantic' },
+    { glyph: '牛', role: 'semantic' },
+  ],
+  分: [
+    { glyph: '八', role: 'semantic' },
+    { glyph: '刀', role: 'radical' },
+  ],
+  切: [
+    { glyph: '七', role: 'phonetic' },
+    { glyph: '刀', role: 'radical' },
+  ],
+  道: [
+    { glyph: '首', role: 'semantic' },
+    { glyph: '辶', role: 'radical' },
+  ],
+  病: [
+    { glyph: '疒', role: 'radical' },
+    { glyph: '丙', role: 'phonetic' },
+  ],
+  院: [
+    { glyph: '阝', role: 'radical' },
+    { glyph: '完', role: 'phonetic' },
+  ],
+  店: [
+    { glyph: '广', role: 'radical' },
+    { glyph: '占', role: 'phonetic' },
+  ],
+  点: [
+    { glyph: '占', role: 'phonetic' },
+    { glyph: '灬', role: 'radical' },
+  ],
+  財: [
+    { glyph: '貝', role: 'radical' },
+    { glyph: '才', role: 'phonetic' },
+  ],
+  材: [
+    { glyph: '木', role: 'radical' },
+    { glyph: '才', role: 'phonetic' },
+  ],
+  健: [
+    { glyph: '亻', role: 'radical' },
+    { glyph: '建', role: 'phonetic' },
+  ],
+  研: [
+    { glyph: '石', role: 'radical' },
+    { glyph: '幵', role: 'phonetic' },
+  ],
+  経: [
+    { glyph: '糸', role: 'radical' },
+    { glyph: '圣', role: 'phonetic' },
+  ],
+  軽: [
+    { glyph: '車', role: 'radical' },
+    { glyph: '圣', role: 'phonetic' },
+  ],
+  警: [
+    { glyph: '敬', role: 'phonetic' },
+    { glyph: '言', role: 'radical' },
+  ],
+  驚: [
+    { glyph: '敬', role: 'phonetic' },
+    { glyph: '馬', role: 'radical' },
+  ],
+  泳: [
+    { glyph: '氵', role: 'radical' },
+    { glyph: '永', role: 'phonetic' },
+  ],
+  洗: [
+    { glyph: '氵', role: 'radical' },
+    { glyph: '先', role: 'phonetic' },
+  ],
+  選: [
+    { glyph: '先', role: 'phonetic' },
+    { glyph: '辶', role: 'radical' },
+  ],
+  混: [
+    { glyph: '氵', role: 'radical' },
+    { glyph: '昆', role: 'phonetic' },
+  ],
+  婚: [
+    { glyph: '女', role: 'radical' },
+    { glyph: '昏', role: 'phonetic' },
+  ],
+  仮: [
+    { glyph: '亻', role: 'radical' },
+    { glyph: '反', role: 'phonetic' },
+  ],
+  暇: [
+    { glyph: '日', role: 'radical' },
+    { glyph: '叚', role: 'phonetic' },
+  ],
+  秋: [
+    { glyph: '禾', role: 'radical' },
+    { glyph: '火', role: 'semantic' },
+  ],
+  春: [
+    { glyph: '艹', role: 'semantic' },
+    { glyph: '日', role: 'radical' },
+  ],
+  答: [
+    { glyph: '竹', role: 'radical' },
+    { glyph: '合', role: 'phonetic' },
+  ],
+  泣: [
+    { glyph: '氵', role: 'radical' },
+    { glyph: '立', role: 'semantic' },
+  ],
+  増: [
+    { glyph: '土', role: 'radical' },
+    { glyph: '曽', role: 'phonetic' },
+  ],
+  減: [
+    { glyph: '氵', role: 'radical' },
+    { glyph: '咸', role: 'phonetic' },
+  ],
+  残: [
+    { glyph: '歹', role: 'radical' },
+    { glyph: '戔', role: 'phonetic' },
+  ],
+  続: [
+    { glyph: '糸', role: 'radical' },
+    { glyph: '売', role: 'phonetic' },
+  ],
+  神: [
+    { glyph: '礻', role: 'radical' },
+    { glyph: '申', role: 'phonetic' },
+  ],
+  振: [
+    { glyph: '扌', role: 'radical' },
+    { glyph: '辰', role: 'phonetic' },
+  ],
+  震: [
+    { glyph: '雨', role: 'radical' },
+    { glyph: '辰', role: 'phonetic' },
+  ],
+  球: [
+    { glyph: '王', role: 'radical' },
+    { glyph: '求', role: 'phonetic' },
+  ],
+  映: [
+    { glyph: '日', role: 'radical' },
+    { glyph: '央', role: 'phonetic' },
+  ],
+  英: [
+    { glyph: '艹', role: 'radical' },
+    { glyph: '央', role: 'phonetic' },
+  ],
+  油: [
+    { glyph: '氵', role: 'radical' },
+    { glyph: '由', role: 'phonetic' },
+  ],
+  抽: [
+    { glyph: '扌', role: 'radical' },
+    { glyph: '由', role: 'phonetic' },
+  ],
+  宙: [
+    { glyph: '宀', role: 'radical' },
+    { glyph: '由', role: 'phonetic' },
+  ],
+  趣: [
+    { glyph: '走', role: 'radical', meaningVi: 'Chạy / Hướng về (Tẩu)', meaningEn: 'Run / Tend' },
+    { glyph: '取', role: 'phonetic' },
+  ],
+  哲: [
+    { glyph: '折', role: 'phonetic' },
+    { glyph: '口', role: 'radical' },
+  ],
+  眼: [
+    { glyph: '目', role: 'radical' },
+    { glyph: '艮', role: 'phonetic' },
+  ],
+  退: [
+    { glyph: '艮', role: 'phonetic' },
+    { glyph: '辶', role: 'radical' },
+  ],
+  限: [
+    { glyph: '阝', role: 'radical' },
+    { glyph: '艮', role: 'phonetic' },
+  ],
+  根: [
+    { glyph: '木', role: 'radical' },
+    { glyph: '艮', role: 'phonetic' },
+  ],
+  暑: [
+    { glyph: '日', role: 'radical' },
+    { glyph: '者', role: 'phonetic' },
+  ],
+  都: [
+    { glyph: '者', role: 'phonetic' },
+    { glyph: '阝', role: 'radical' },
+  ],
+  諸: [
+    { glyph: '言', role: 'radical' },
+    { glyph: '者', role: 'phonetic' },
+  ],
+  緒: [
+    { glyph: '糸', role: 'radical' },
+    { glyph: '者', role: 'phonetic' },
+  ],
+  詩: [
+    { glyph: '言', role: 'radical' },
+    { glyph: '寺', role: 'phonetic' },
+  ],
+  味: [
+    { glyph: '口', role: 'radical' },
+    { glyph: '未', role: 'phonetic', meaningVi: 'Vị (thanh phù)', meaningEn: 'Not yet (phonetic)' },
+  ],
+  妹: [
+    { glyph: '女', role: 'radical' },
+    { glyph: '未', role: 'phonetic', meaningVi: 'Vị (em nhỏ)', meaningEn: 'Younger (phonetic)' },
+  ],
+  姉: [
+    { glyph: '女', role: 'radical' },
+    { glyph: '市', role: 'phonetic', meaningVi: 'Thị (chị gái)', meaningEn: 'City (phonetic)' },
+  ],
+  起: [
+    { glyph: '走', role: 'radical', meaningVi: 'Bước chạy (Tẩu)', meaningEn: 'Walk/Run' },
+    { glyph: '己', role: 'phonetic' },
+  ],
+  紀: [
+    { glyph: '糸', role: 'radical' },
+    { glyph: '己', role: 'phonetic' },
+  ],
+  払: [
+    { glyph: '扌', role: 'radical' },
+    { glyph: 'ム', role: 'semantic', meaningVi: 'Tách gạt đi', meaningEn: 'Sweep away' },
+  ],
+  使: [
+    { glyph: '亻', role: 'radical' },
+    { glyph: '吏', role: 'phonetic', meaningVi: 'Lại (sai phái)', meaningEn: 'Official / Dispatch' },
+  ],
+  知: [
+    { glyph: '矢', role: 'radical', meaningVi: 'Mũi tên (Thỉ)', meaningEn: 'Arrow' },
+    { glyph: '口', role: 'semantic' },
+  ],
+  短: [
+    { glyph: '矢', role: 'radical', meaningVi: 'Mũi tên (Thỉ)', meaningEn: 'Arrow' },
+    { glyph: '豆', role: 'phonetic' },
+  ],
+  広: [
+    { glyph: '广', role: 'radical' },
+    { glyph: 'ム', role: 'semantic', meaningVi: 'Khoảng không mở rộng', meaningEn: 'Open expanse' },
+  ],
+  頭: [
+    { glyph: '豆', role: 'phonetic' },
+    { glyph: '頁', role: 'radical' },
+  ],
 };
 
 // Candidate structural glyphs detectable inside descriptive structural notes
@@ -666,7 +985,8 @@ function normalizeComponentMeta(glyph: string, role: ComponentRole, customVi?: s
 
 export function extractKanjiComponents(
   entry: UnifiedKanjiEntry,
-  structuralNote?: { vi: string; en: string }
+  structuralNote?: { vi: string; en: string },
+  resolveCharMeaning?: (ch: string) => { vi: string; en: string } | undefined
 ): KanjiComponentNode[] {
   const result: KanjiComponentNode[] = [];
   const seenKeys = new Set<string>();
@@ -713,6 +1033,49 @@ export function extractKanjiComponents(
         meaningVi: `${entry.phoneticFamily.meaningVi} (${entry.phoneticFamily.onyomi})`,
         meaningEn: `${entry.phoneticFamily.meaningEn} (${entry.phoneticFamily.onyomi})`,
       });
+    }
+  }
+
+  // 3.5. KanjiVG XML structural components (covers all 2,136 Jōyō Kanji automatically)
+  if (entry.kvgComponents && entry.kvgComponents.length > 0 && result.length < 4) {
+    for (const kc of entry.kvgComponents) {
+      if (kc.g === entry.char) continue;
+      const meta =
+        COMPONENT_GLYPH_META[kc.g] ??
+        (kc.orig ? COMPONENT_GLYPH_META[kc.orig] : undefined);
+      const kangxiKey =
+        resolveKangxiRadicalKey(kc.orig ?? kc.g) ??
+        resolveKangxiRadicalKey(kc.g);
+      const kangxiMeta = kangxiKey ? KANGXI_BY_KEY.get(kangxiKey) : undefined;
+      const normalizedKey = meta?.normalizedKey ?? kangxiKey ?? kc.orig ?? kc.g;
+      if (seenKeys.has(normalizedKey)) continue;
+
+      const role: ComponentRole = kc.rad
+        ? 'radical'
+        : kc.pos && (kc.pos === 'tare' || kc.pos === 'nyou' || kc.pos === 'kamae')
+          ? 'frame'
+          : 'semantic';
+
+      const charMeaning = resolveCharMeaning?.(kc.orig ?? kc.g) ?? resolveCharMeaning?.(kc.g);
+      const meaningVi =
+        meta?.meaningVi ??
+        (kangxiMeta ? `${kangxiMeta.labelVi} (${kangxiMeta.hanViet})` : undefined) ??
+        charMeaning?.vi ??
+        `Bộ phận ${kc.g}`;
+      const meaningEn =
+        meta?.meaningEn ??
+        kangxiMeta?.labelEn ??
+        charMeaning?.en ??
+        `Component ${kc.g}`;
+
+      pushNode({
+        glyph: kc.g,
+        normalizedKey,
+        role,
+        meaningVi,
+        meaningEn,
+      });
+      if (result.length >= 4) break;
     }
   }
 

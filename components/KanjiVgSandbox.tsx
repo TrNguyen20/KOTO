@@ -342,10 +342,10 @@ export function KanjiVgSandbox({
               <button
                 type="button"
                 onClick={() => setSlowSpeed((v) => !v)}
-                className={`px-2 py-1 rounded-xs text-[11px] font-mono border cursor-pointer whitespace-nowrap ${
+                className={`px-2.5 py-1.5 min-h-[32px] rounded-xs text-[11px] font-mono border cursor-pointer whitespace-nowrap transition-colors ${
                   slowSpeed
                     ? 'bg-secondary text-on-secondary border-secondary'
-                    : 'bg-surface-container-low text-outline border-on-surface/10'
+                    : 'bg-surface-container-low text-outline border-on-surface/10 hover:text-on-surface'
                 }`}
               >
                 {slowSpeed ? '0.6×' : '1.0×'}
@@ -353,10 +353,10 @@ export function KanjiVgSandbox({
               <button
                 type="button"
                 onClick={() => setShowNumbers((v) => !v)}
-                className={`px-2 py-1 rounded-xs text-[11px] font-mono border cursor-pointer whitespace-nowrap ${
+                className={`px-2.5 py-1.5 min-h-[32px] rounded-xs text-[11px] font-mono border cursor-pointer whitespace-nowrap transition-colors ${
                   showNumbers
                     ? 'bg-primary-fixed/40 text-primary border-primary/30'
-                    : 'bg-surface-container-low text-outline border-on-surface/10'
+                    : 'bg-surface-container-low text-outline border-on-surface/10 hover:text-on-surface'
                 }`}
               >
                 {t('# Số thứ tự', '# Order')}
@@ -700,7 +700,7 @@ export function KanjiVgSandbox({
                 type="button"
                 onClick={handleUndoStroke}
                 disabled={drawnCount === 0}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-surface-container-low border border-on-surface/10 text-xs font-medium text-on-surface disabled:opacity-40 cursor-pointer"
+                className="inline-flex items-center gap-1 px-3 py-1.5 min-h-[36px] rounded-md bg-surface-container-low border border-on-surface/10 text-xs font-medium text-on-surface disabled:opacity-40 cursor-pointer whitespace-nowrap"
                 title={t('Hoàn tác nét cuối', 'Undo last stroke')}
               >
                 <Undo2 className="w-3.5 h-3.5" />
@@ -709,7 +709,8 @@ export function KanjiVgSandbox({
               <button
                 type="button"
                 onClick={handleClearCanvas}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-surface-container-low border border-on-surface/10 text-xs font-medium text-on-surface cursor-pointer"
+                disabled={drawnCount === 0}
+                className="inline-flex items-center gap-1 px-3 py-1.5 min-h-[36px] rounded-md bg-surface-container-low border border-on-surface/10 text-xs font-medium text-on-surface disabled:opacity-40 cursor-pointer whitespace-nowrap"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>{t('Xóa', 'Clear')}</span>
@@ -718,7 +719,11 @@ export function KanjiVgSandbox({
                 type="button"
                 onClick={handleGradeHandwriting}
                 disabled={drawnCount === 0 || paths.length === 0}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md bg-secondary text-on-secondary text-xs font-semibold hover:opacity-90 disabled:opacity-40 cursor-pointer whitespace-nowrap"
+                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 min-h-[36px] rounded-md text-xs font-semibold hover:opacity-90 disabled:opacity-40 cursor-pointer whitespace-nowrap transition-colors ${
+                  totalStrokes > 0 && drawnCount >= totalStrokes && !scoreResult
+                    ? 'bg-primary text-on-primary'
+                    : 'bg-secondary text-on-secondary'
+                }`}
               >
                 <Sparkles className="w-3.5 h-3.5" />
                 <span>{t('Chấm nét vẽ', 'Check Shape')}</span>
@@ -745,9 +750,19 @@ export function KanjiVgSandbox({
                   )}
                   <span>{tierLabel(scoreResult.tier)}</span>
                 </span>
-                <span className="font-mono font-bold text-sm text-primary tabular-nums">
-                  {scoreResult.score}%
-                </span>
+                <div className="flex items-center gap-2">
+                  <span className="font-mono font-bold text-sm text-primary tabular-nums">
+                    {scoreResult.score}%
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleClearCanvas}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-xs bg-surface-container-lowest border border-on-surface/15 text-[11px] font-semibold text-on-surface hover:border-primary/40 cursor-pointer whitespace-nowrap"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    <span>{t('Viết lại', 'Retry')}</span>
+                  </button>
+                </div>
               </div>
 
               <div className="grid grid-cols-4 gap-1.5 text-[10px] font-mono tabular-nums text-outline">
