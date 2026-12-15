@@ -28,6 +28,10 @@ import {
   ZoomIn,
   ZoomOut,
   Maximize2,
+  Minimize2,
+  PanelRightOpen,
+  PanelRightClose,
+  Info,
   Boxes,
   Eye,
   EyeOff,
@@ -51,6 +55,8 @@ import {
 } from '@/lib/kanji-knowledge';
 import {
   buildCompactEdgeLabel,
+  computeCompoundJlptUsageDensity,
+  computeKanjiJlptUsageDensity,
   computePolarMindmapLayout,
   POLAR_CENTER_HEIGHT,
   POLAR_CENTER_WIDTH,
@@ -69,6 +75,7 @@ export type MindmapMode = 'polar' | 'bilateral' | 'decomposition' | 'radicals';
 export type EdgeFilter = 'all' | MindmapRelationKind;
 export type MindmapScope = 'filtered' | 'curriculum' | 'joyo';
 export type MindmapColorLens = 'relation' | 'jlpt' | 'memory';
+export type BlindRecallMode = 'off' | 'hide-char' | 'hide-meaning';
 type BlindNodeStatus = 'revealed' | 'known' | 'forgot';
 type RadicalStrokeBand = 'all' | '1-3' | '4-6' | '7-9' | '10+';
 
@@ -132,40 +139,84 @@ const JLPT_LENS_STYLES: Record<
 > = {
   N5: {
     hex: '#2f6f44',
-    idle: 'bg-surface-container-lowest border-emerald-700/30 hover:border-emerald-700',
-    hovered: 'bg-surface-container-low border-emerald-700',
+    idle: 'bg-surface-container-lowest border-emerald-700/35 hover:border-emerald-700',
+    hovered: 'bg-surface-container-lowest border-emerald-700',
     pinned: 'bg-emerald-500/12 border-emerald-700 ring-1 ring-emerald-700/35',
     badgeClass: 'text-emerald-800',
   },
   N4: {
     hex: '#0369a1',
-    idle: 'bg-surface-container-lowest border-sky-700/30 hover:border-sky-700',
-    hovered: 'bg-surface-container-low border-sky-700',
+    idle: 'bg-surface-container-lowest border-sky-700/35 hover:border-sky-700',
+    hovered: 'bg-surface-container-lowest border-sky-700',
     pinned: 'bg-sky-500/12 border-sky-700 ring-1 ring-sky-700/35',
     badgeClass: 'text-sky-800',
   },
   N3: {
     hex: '#4338ca',
-    idle: 'bg-surface-container-lowest border-indigo-700/30 hover:border-indigo-700',
-    hovered: 'bg-surface-container-low border-indigo-700',
+    idle: 'bg-surface-container-lowest border-indigo-700/35 hover:border-indigo-700',
+    hovered: 'bg-surface-container-lowest border-indigo-700',
     pinned: 'bg-indigo-500/12 border-indigo-700 ring-1 ring-indigo-700/35',
     badgeClass: 'text-indigo-800',
   },
   N2: {
     hex: '#b45309',
-    idle: 'bg-surface-container-lowest border-amber-700/35 hover:border-amber-700',
-    hovered: 'bg-surface-container-low border-amber-700',
+    idle: 'bg-surface-container-lowest border-amber-700/40 hover:border-amber-700',
+    hovered: 'bg-surface-container-lowest border-amber-700',
     pinned: 'bg-amber-500/14 border-amber-700 ring-1 ring-amber-700/35',
     badgeClass: 'text-amber-800',
   },
   N1: {
     hex: '#ae1d14',
-    idle: 'bg-surface-container-lowest border-primary/40 hover:border-primary',
-    hovered: 'bg-surface-container-low border-primary',
-    pinned: 'bg-primary-fixed/30 border-primary ring-1 ring-primary/35',
+    idle: 'bg-surface-container-lowest border-primary/45 hover:border-primary',
+    hovered: 'bg-surface-container-lowest border-primary',
+    pinned: 'bg-primary-fixed/35 border-primary ring-1 ring-primary/35',
     badgeClass: 'text-primary font-semibold',
   },
 };
+
+function formatCompactOnKun(entry?: UnifiedKanjiEntry): string {
+  if (!entry) return '—';
+  const onToken = entry.onyomi
+    ?.split(/[・,、/\s]+/)
+    .map((s) => s.trim())
+    .find((s) => s && s !== '—' && s !== '-');
+  const rawKun = entry.kunyomi
+    ?.split(/[・,、/\s]+/)
+    .map((s) => s.trim())
+    .find((s) => s && s !== '—' && s !== '-');
+  const kunToken = rawKun ? rawKun.replace(/^[-]/, '') : undefined;
+  if (onToken && kunToken) return `${onToken} · ${kunToken}`;
+  return onToken || kunToken || '—';
+}
+
+function srsStatusDotClass(status: KanjiSrsStatusMeta['status']): string {
+  switch (status) {
+    case 'mastered':
+      return 'bg-tertiary';
+    case 'due':
+      return 'bg-red-600';
+    case 'learning':
+      return 'bg-secondary';
+    case 'unqueued':
+    default:
+      return 'border border-outline/60 bg-surface-container-lowest';
+  }
+}
+
+function densityTierStyles(tier: 'high' | 'medium' | 'low'): {
+  text: string;
+  bar: string;
+} {
+  switch (tier) {
+    case 'high':
+      return { text: 'text-tertiary font-semibold', bar: 'bg-tertiary' };
+    case 'medium':
+      return { text: 'text-secondary font-semibold', bar: 'bg-secondary' };
+    case 'low':
+    default:
+      return { text: 'text-outline', bar: 'bg-outline/60' };
+  }
+}
 
 
 
@@ -244,8 +295,8 @@ export function KanjiMindmapPanel({
   const [expandedDecompKeys, setExpandedDecompKeys] = useState<Record<string, boolean>>({});
   const [curves, setCurves] = useState<BezierCurveItem[]>([]);
 
-  // Blind Mindmap Recall state keyed on centerChar + scope (avoids effect-based reset)
-  const [blindMode, setBlindMode] = useState(false);
+  // 2-Way Blind Mindmap Recall state keyed on centerChar + scope + blindMode
+  const [blindMode, setBlindMode] = useState<BlindRecallMode>('off');
   const [blindRecallState, setBlindRecallState] = useState<{
     key: string;
     map: Record<string, BlindNodeStatus>;
@@ -254,6 +305,10 @@ export function KanjiMindmapPanel({
     key: string;
     added: number;
   } | null>(null);
+
+  // Fullscreen & Collapsed Floating Washi Drawer state
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [fullscreenDrawerOpen, setFullscreenDrawerOpen] = useState(false);
 
   const [filterPopoverOpen, setFilterPopoverOpen] = useState(false);
   const [quickJumpQuery, setQuickJumpQuery] = useState('');
@@ -344,7 +399,19 @@ export function KanjiMindmapPanel({
     [onSelectKanji]
   );
 
-  const blindSessionKey = `${centerChar}:${scope}`;
+  const enterFullscreen = useCallback(() => {
+    setIsFullscreen(true);
+    setFullscreenDrawerOpen(false);
+    setUserViewport(null);
+  }, []);
+
+  const exitFullscreen = useCallback(() => {
+    setIsFullscreen(false);
+    setFullscreenDrawerOpen(false);
+    setUserViewport(null);
+  }, []);
+
+  const blindSessionKey = `${centerChar}:${scope}:${blindMode}`;
   const blindMap = useMemo(
     () => (blindRecallState.key === blindSessionKey ? blindRecallState.map : {}),
     [blindRecallState, blindSessionKey]
@@ -352,7 +419,7 @@ export function KanjiMindmapPanel({
 
   const revealBlindNode = useCallback(
     (char: string) => {
-      if (!blindMode) return;
+      if (blindMode === 'off') return;
       setBlindRecallState((prev) => {
         const curMap = prev.key === blindSessionKey ? prev.map : {};
         if (curMap[char]) return prev;
@@ -753,8 +820,24 @@ export function KanjiMindmapPanel({
       if (e.key === 'Escape') {
         if (filterPopoverOpen) {
           setFilterPopoverOpen(false);
+        } else if (isFullscreen && fullscreenDrawerOpen) {
+          setFullscreenDrawerOpen(false);
+        } else if (isFullscreen) {
+          exitFullscreen();
         } else if (validPinnedChar) {
           setPinnedState(null);
+        }
+        return;
+      }
+
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'f') {
+        if (mode !== 'radicals') {
+          e.preventDefault();
+          if (isFullscreen) {
+            exitFullscreen();
+          } else {
+            enterFullscreen();
+          }
         }
         return;
       }
@@ -792,6 +875,10 @@ export function KanjiMindmapPanel({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [
     filterPopoverOpen,
+    isFullscreen,
+    fullscreenDrawerOpen,
+    enterFullscreen,
+    exitFullscreen,
     validPinnedChar,
     displayTrail,
     navigateCenter,
@@ -1381,6 +1468,9 @@ export function KanjiMindmapPanel({
     edgeFilter === 'component' || (edgeFilter === 'all' && fullComponentList.length > 0);
 
   const focusChar = hoveredChar ?? validPinnedChar;
+  const focusPolarNode = focusChar
+    ? polarLayout.nodes.find((n) => n.char === focusChar) ?? null
+    : null;
 
   const blindTargetChars = (() => {
     const set = new Set<string>();
@@ -1471,32 +1561,102 @@ export function KanjiMindmapPanel({
         </div>
       );
     }
+
+    const relationLegendItems: {
+      kind: MindmapRelationKind;
+      label: string;
+      count: number;
+      lineClass: string;
+    }[] = [
+      {
+        kind: 'radical',
+        label: t('Cùng bộ thủ', 'Same Radical'),
+        count: mindmap.radicalPeers.length,
+        lineClass: 'bg-primary',
+      },
+      {
+        kind: 'phonetic',
+        label: t('Thanh phù', 'Phonetic'),
+        count: mindmap.phoneticPeers.length,
+        lineClass: 'bg-secondary',
+      },
+      {
+        kind: 'compound',
+        label: t('Từ ghép', 'Compound'),
+        count: mindmap.compoundBridges.length,
+        lineClass: 'bg-tertiary',
+      },
+      {
+        kind: 'antonym',
+        label: t('Trái nghĩa', 'Antonym'),
+        count: mindmap.antonymPeers.length,
+        lineClass: 'bg-teal-700',
+      },
+      {
+        kind: 'component',
+        label: t('Thành phần', 'Component'),
+        count: mindmap.componentPeers.length,
+        lineClass: 'bg-violet-700',
+      },
+      {
+        kind: 'confusable',
+        label: t('Dễ nhầm', 'Lookalike'),
+        count: mindmap.confusablePeers.length,
+        lineClass: 'border-t-2 border-dashed border-amber-700',
+      },
+    ];
+
+    if (mode === 'decomposition') {
+      return (
+        <div className="flex flex-wrap items-center gap-3.5">
+          {relationLegendItems.map((it) => (
+            <span key={it.kind} className="inline-flex items-center gap-1.5">
+              <span className={`w-3 h-0.5 inline-block ${it.lineClass}`} />
+              <span>{it.label}</span>
+            </span>
+          ))}
+        </div>
+      );
+    }
+
     return (
-      <div className="flex flex-wrap items-center gap-3.5">
-        <span className="inline-flex items-center gap-1.5">
-          <span className="w-3 h-0.5 bg-primary inline-block" />
-          {t('Cùng bộ thủ', 'Same Radical')}
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="w-3 h-0.5 bg-secondary inline-block" />
-          {t('Thanh phù', 'Phonetic')}
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="w-3 h-0.5 bg-tertiary inline-block" />
-          {t('Từ ghép', 'Compound')}
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="w-3 h-0.5 bg-teal-700 inline-block" />
-          {t('Trái nghĩa', 'Antonym')}
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="w-3 h-0.5 bg-violet-700 inline-block" />
-          {t('Thành phần', 'Component')}
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="w-3 h-0.5 border-t-2 border-dashed border-amber-700 inline-block" />
-          {t('Dễ nhầm', 'Lookalike')}
-        </span>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {relationLegendItems.map((it) => {
+          const isFocused = edgeFilter === it.kind;
+          const isOtherDimmed = edgeFilter !== 'all' && !isFocused;
+          return (
+            <button
+              key={it.kind}
+              type="button"
+              onClick={() => setEdgeFilter((prev) => (prev === it.kind ? 'all' : it.kind))}
+              title={
+                isFocused
+                  ? t('Bấm lần nữa để hiện lại tất cả nhánh', 'Click again to show all branches')
+                  : t(`Tập trung 360° nhánh ${it.label}`, `Focus 360° on ${it.label}`)
+              }
+              className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-sm border text-xs transition-[opacity,background-color,border-color,color] duration-150 cursor-pointer tabular-nums ${
+                isFocused
+                  ? 'bg-surface-container-low border-on-surface/25 text-on-surface font-semibold'
+                  : isOtherDimmed
+                    ? 'border-transparent text-outline opacity-55 hover:opacity-100 hover:bg-surface-container-low/60'
+                    : 'border-transparent text-on-surface-variant hover:bg-surface-container-low hover:border-on-surface/10'
+              }`}
+            >
+              <span className={`w-3 h-0.5 inline-block shrink-0 ${it.lineClass}`} />
+              <span>{it.label}</span>
+              <span className="text-[10px] font-mono text-outline">{it.count}</span>
+            </button>
+          );
+        })}
+        {edgeFilter !== 'all' && (
+          <button
+            type="button"
+            onClick={() => setEdgeFilter('all')}
+            className="px-2 py-1 rounded-sm text-[11px] font-mono font-semibold text-primary hover:bg-primary-fixed/25 cursor-pointer"
+          >
+            {t('Hiện tất cả', 'Show all')}
+          </button>
+        )}
       </div>
     );
   };
@@ -1509,8 +1669,16 @@ export function KanjiMindmapPanel({
     mindmap.antonymPeers.length +
     mindmap.componentPeers.length;
 
+  const centerDensity = computeKanjiJlptUsageDensity(mindmap.center, catalog);
+
   return (
-    <div className="space-y-4">
+    <div
+      className={
+        isFullscreen
+          ? 'fixed inset-0 z-50 bg-surface p-3 sm:p-4 flex flex-col gap-3 overflow-hidden'
+          : 'space-y-4'
+      }
+    >
       {/* Compact 2-Row Command Bar */}
       <div
         ref={popoverWrapRef}
@@ -1696,25 +1864,44 @@ export function KanjiMindmapPanel({
             </div>
           </div>
 
-          {/* Right cluster: Blind Recall + Batch Branch-to-SRS + Workspace Tab Jumps */}
+          {/* Right cluster: 2-Way Blind Recall + Batch Branch-to-SRS + Fullscreen + Workspace Tab Jumps */}
           <div className="flex flex-wrap items-center gap-1.5">
             {mode !== 'radicals' && (
-              <button
-                type="button"
-                onClick={() => setBlindMode((v) => !v)}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                  blindMode
-                    ? 'bg-primary text-on-primary border-primary'
-                    : 'bg-surface-container-low border-on-surface/10 text-on-surface hover:border-primary/40'
-                }`}
-              >
-                {blindMode ? (
-                  <Eye className="w-3.5 h-3.5" />
-                ) : (
-                  <EyeOff className="w-3.5 h-3.5 text-primary" />
-                )}
-                <span>{blindMode ? t('Thoát ẩn chữ', 'Exit Blind') : t('Ẩn chữ ôn', 'Blind Recall')}</span>
-              </button>
+              <div className="inline-flex items-center gap-0.5 p-0.5 rounded-md bg-surface-container border border-on-surface/10">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setBlindMode((prev) => (prev === 'hide-char' ? 'off' : 'hide-char'))
+                  }
+                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-sm text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                    blindMode === 'hide-char'
+                      ? 'bg-primary text-on-primary'
+                      : 'text-on-surface-variant hover:text-on-surface'
+                  }`}
+                  title={t('Che chữ Kanji (?), nhìn nghĩa nhớ chữ', 'Hide Kanji (?), recall character')}
+                >
+                  {blindMode === 'hide-char' ? (
+                    <Eye className="w-3.5 h-3.5" />
+                  ) : (
+                    <EyeOff className="w-3.5 h-3.5 text-primary" />
+                  )}
+                  <span>{t('Che chữ ?', 'Hide ?')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setBlindMode((prev) => (prev === 'hide-meaning' ? 'off' : 'hide-meaning'))
+                  }
+                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-sm text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                    blindMode === 'hide-meaning'
+                      ? 'bg-primary text-on-primary'
+                      : 'text-on-surface-variant hover:text-on-surface'
+                  }`}
+                  title={t('Chỉ giữ Kanji và chấm SRS, che toàn bộ nghĩa & âm đọc', 'Keep only Kanji + SRS dot, hide meaning & readings')}
+                >
+                  <span>{t('Che nghĩa & âm', 'Hide Meaning')}</span>
+                </button>
+              </div>
             )}
             {mode !== 'radicals' && batchCandidates.length > 0 && (
               <button
@@ -1738,22 +1925,45 @@ export function KanjiMindmapPanel({
                   {t(`✓ Đã nạp +${batchFeedback.added}`, `✓ Added +${batchFeedback.added}`)}
                 </span>
               )}
-            <button
-              type="button"
-              onClick={() => onJumpToTab('dissection')}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-surface-container-low border border-on-surface/10 text-xs font-semibold text-on-surface hover:border-primary/40 cursor-pointer whitespace-nowrap shrink-0"
-            >
-              <BookOpen className="w-3.5 h-3.5 text-primary" />
-              <span>{t('Chiết tự', 'Dissect')}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onJumpToTab('strokes')}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-surface-container-low border border-on-surface/10 text-xs font-semibold text-on-surface hover:border-primary/40 cursor-pointer whitespace-nowrap shrink-0"
-            >
-              <PenTool className="w-3.5 h-3.5 text-secondary" />
-              <span>{t('Tập viết', 'Write')}</span>
-            </button>
+            {mode !== 'radicals' && (
+              <button
+                type="button"
+                onClick={() => (isFullscreen ? exitFullscreen() : enterFullscreen())}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  isFullscreen
+                    ? 'bg-primary text-on-primary border-primary'
+                    : 'bg-surface-container-low border-on-surface/10 text-on-surface hover:border-primary/40'
+                }`}
+                title={t('Toàn màn hình đồ thị (F)', 'Fullscreen canvas (F)')}
+              >
+                {isFullscreen ? (
+                  <Minimize2 className="w-3.5 h-3.5" />
+                ) : (
+                  <Maximize2 className="w-3.5 h-3.5 text-primary" />
+                )}
+                <span>{isFullscreen ? t('Thu gọn (F)', 'Exit (F)') : t('Toàn màn (F)', 'Full (F)')}</span>
+              </button>
+            )}
+            {!isFullscreen && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => onJumpToTab('dissection')}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-surface-container-low border border-on-surface/10 text-xs font-semibold text-on-surface hover:border-primary/40 cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <BookOpen className="w-3.5 h-3.5 text-primary" />
+                  <span>{t('Chiết tự', 'Dissect')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onJumpToTab('strokes')}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-surface-container-low border border-on-surface/10 text-xs font-semibold text-on-surface hover:border-primary/40 cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <PenTool className="w-3.5 h-3.5 text-secondary" />
+                  <span>{t('Tập viết', 'Write')}</span>
+                </button>
+              </>
+            )}
           </div>
         </div>
 
@@ -2031,17 +2241,31 @@ export function KanjiMindmapPanel({
       </div>
 
       {mode !== 'radicals' ? (
-        /* Master-Detail Two-Zone Split: 68% Interactive Canvas Stage (lg:col-span-8) + 32% Sticky Inspector (lg:col-span-4) */
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          {/* LEFT STAGE (~68%) */}
-          <div className="lg:col-span-8 min-w-0 space-y-4">
+        /* Master-Detail Two-Zone Split OR Expanded Fullscreen Stage */
+        <div
+          className={
+            isFullscreen
+              ? 'relative flex-1 min-h-0 flex flex-col'
+              : 'grid grid-cols-1 lg:grid-cols-12 gap-5 items-start'
+          }
+        >
+          {/* LEFT STAGE (~68% normal, 100% Fullscreen) */}
+          <div
+            className={
+              isFullscreen
+                ? 'flex-1 min-h-0 flex flex-col gap-3 min-w-0'
+                : 'lg:col-span-8 min-w-0 space-y-4'
+            }
+          >
             {/* Blind Recall Live Session Banner */}
-            {blindMode && (
-              <div className="bg-primary-fixed/20 rounded-lg border border-primary/30 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 text-xs">
+            {blindMode !== 'off' && (
+              <div className="bg-primary-fixed/20 rounded-lg border border-primary/30 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2.5 text-xs shrink-0">
                 <div className="flex flex-wrap items-center gap-2.5">
                   <span className="font-semibold text-primary inline-flex items-center gap-1.5">
                     <EyeOff className="w-3.5 h-3.5" />
-                    {t('Chế độ Đồ thị ẩn chữ', 'Blind Mindmap Recall')}
+                    {blindMode === 'hide-char'
+                      ? t('Recall: Che chữ Kanji (?)', 'Recall: Hide Kanji (?)')
+                      : t('Recall: Che nghĩa & âm (chỉ giữ Kanji + SRS)', 'Recall: Hide Meaning & Readings')}
                   </span>
                   <span className="font-mono text-on-surface-variant tabular-nums">
                     {t(
@@ -2050,7 +2274,7 @@ export function KanjiMindmapPanel({
                     )}
                   </span>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1.5">
                   <button
                     type="button"
                     onClick={resetBlindSession}
@@ -2059,13 +2283,25 @@ export function KanjiMindmapPanel({
                     <RotateCcw className="w-3 h-3" />
                     <span>{t('Ẩn lại tất cả', 'Reset Blind')}</span>
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => setBlindMode('off')}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-sm bg-surface-container-lowest border border-on-surface/15 text-xs font-semibold text-outline hover:text-primary cursor-pointer whitespace-nowrap"
+                  >
+                    <X className="w-3 h-3" />
+                    <span>{t('Thoát ẩn', 'Exit')}</span>
+                  </button>
                 </div>
               </div>
             )}
 
             {mode === 'polar' ? (
-              /* MODE A: COLLISION-FREE 360° POLAR CANVAS WITH PAN, ZOOM, RADIAL STAGGER & ZOOM-COMPENSATED HOVER */
-              <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-4 space-y-3">
+              /* MODE A: COLLISION-FREE 360° POLAR CANVAS WITH 4-TIER LAYERING, METRO TRUNKS & WASHI-INK MICRO-CARDS */
+              <div
+                className={`bg-surface-container-lowest rounded-lg border border-on-surface/10 p-4 ${
+                  isFullscreen ? 'flex-1 min-h-0 flex flex-col gap-3' : 'space-y-3'
+                }`}
+              >
                 <div
                   ref={polarViewportRef}
                   onPointerDown={handlePolarPointerDown}
@@ -2073,9 +2309,9 @@ export function KanjiMindmapPanel({
                   onPointerUp={endPolarPan}
                   onPointerCancel={endPolarPan}
                   onClickCapture={handlePolarClickCapture}
-                  className={`relative h-[520px] sm:h-[600px] rounded-md border border-on-surface/10 bg-surface-container-low/50 overflow-hidden select-none touch-none ${
-                    isPanning ? 'cursor-grabbing' : 'cursor-grab'
-                  }`}
+                  className={`relative rounded-md border border-on-surface/10 bg-surface-container-low/55 overflow-hidden select-none touch-none ${
+                    isFullscreen ? 'flex-1 min-h-0' : 'h-[520px] sm:h-[600px]'
+                  } ${isPanning ? 'cursor-grabbing' : 'cursor-grab'}`}
                   style={{
                     backgroundImage:
                       'radial-gradient(circle, rgba(120, 113, 108, 0.16) 1px, transparent 1px)',
@@ -2092,10 +2328,11 @@ export function KanjiMindmapPanel({
                       transform: `translate(${(polarBoxSize.width / 2 + activeViewport.tx).toFixed(1)}px, ${(polarBoxSize.height / 2 + activeViewport.ty).toFixed(1)}px) scale(${activeViewport.scale.toFixed(4)})`,
                     }}
                   >
-                    {/* World SVG Bezier Layer */}
+                    {/* LAYER 1 (z-0): Base SVG Layer — Guide Rings, Metro Trunks & Idle Edges */}
                     <svg
                       width="1"
                       height="1"
+                      style={{ position: 'absolute', left: 0, top: 0, zIndex: 0 }}
                       className="overflow-visible pointer-events-none"
                       aria-hidden="true"
                     >
@@ -2115,6 +2352,43 @@ export function KanjiMindmapPanel({
                       ))}
 
                       <g key={`edges-${polarAnimKey}`} className="kanji-mindmap-edge-in">
+                        {/* Metro Shared Trunks for crowded wings (>= 6 nodes) */}
+                        {polarLayout.trunkPaths.map((trunk) => {
+                          const trunkHex =
+                            colorLens === 'relation'
+                              ? relationColorHex(trunk.wingKind)
+                              : '#78716c';
+                          const isTrunkActive = Boolean(
+                            focusPolarNode &&
+                              focusPolarNode.usesTrunk &&
+                              focusPolarNode.wingKind === trunk.wingKind
+                          );
+                          const trunkDimmed = focusChar !== null && !isTrunkActive;
+                          return (
+                            <g key={`trunk-${trunk.wingKind}`}>
+                              <path
+                                d={trunk.d}
+                                fill="none"
+                                stroke={trunkHex}
+                                strokeOpacity={
+                                  isTrunkActive ? 0.92 : trunkDimmed ? 0.14 : 0.45
+                                }
+                                strokeWidth={isTrunkActive ? 2.8 : 2.3}
+                                strokeLinecap="round"
+                              />
+                              <circle
+                                cx={trunk.hubX}
+                                cy={trunk.hubY}
+                                r={isTrunkActive ? 4 : 3.2}
+                                fill={trunkHex}
+                                fillOpacity={
+                                  isTrunkActive ? 0.95 : trunkDimmed ? 0.2 : 0.65
+                                }
+                              />
+                            </g>
+                          );
+                        })}
+
                         {polarLayout.nodes.map((node) => {
                           const isPinned = validPinnedChar === node.char;
                           const isHovered = hoveredChar === node.char;
@@ -2141,10 +2415,20 @@ export function KanjiMindmapPanel({
                                 d={node.edgePath}
                                 fill="none"
                                 stroke={strokeColor}
-                                strokeOpacity={active ? 0.96 : dimmed ? 0.12 : vis.priorityUrgent ? 0.65 : 0.36}
-                                strokeWidth={active ? 2.8 : vis.priorityUrgent ? 2 : 1.5}
+                                strokeOpacity={
+                                  active
+                                    ? 0.92
+                                    : dimmed
+                                      ? 0.12
+                                      : vis.priorityUrgent
+                                        ? 0.65
+                                        : 0.36
+                                }
+                                strokeWidth={active ? 2.6 : vis.priorityUrgent ? 2 : 1.5}
                                 strokeDasharray={
-                                  !isPinned && node.wingKind === 'confusable' && colorLens === 'relation'
+                                  !isPinned &&
+                                  node.wingKind === 'confusable' &&
+                                  colorLens === 'relation'
                                     ? '4 3'
                                     : undefined
                                 }
@@ -2161,7 +2445,12 @@ export function KanjiMindmapPanel({
                                 }
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  setPinnedChar((prev) => (prev === node.char ? null : node.char));
+                                  if (blindMode !== 'off' && !blindMap[node.char]) {
+                                    revealBlindNode(node.char);
+                                    setPinnedChar(node.char);
+                                  } else {
+                                    setPinnedChar((prev) => (prev === node.char ? null : node.char));
+                                  }
                                 }}
                               />
                             </g>
@@ -2170,20 +2459,25 @@ export function KanjiMindmapPanel({
                       </g>
                     </svg>
 
-                    {/* Adaptive Inline Edge Labels Layer */}
+                    {/* LAYER 1B (z-15): Idle / Dimmed Inline Edge Labels */}
                     {polarLayout.nodes.map((node) => {
                       const isPinned = validPinnedChar === node.char;
                       const isHovered = hoveredChar === node.char;
                       const active = isPinned || isHovered;
+                      if (active) return null;
+
+                      const isMeaningHiddenUnrevealed =
+                        blindMode === 'hide-meaning' && !blindMap[node.char];
+                      if (isMeaningHiddenUnrevealed) return null;
+
                       const showLabel =
-                        active ||
                         activeViewport.scale >= 1.15 ||
                         edgeFilter !== 'all' ||
                         node.isTopPriorityLabel;
 
                       if (!showLabel) return null;
 
-                      const dimmed = focusChar !== null && !active;
+                      const dimmed = focusChar !== null;
                       const srsMeta = getKanjiSrsStatus(node.char, kanjiSrsIndex);
                       const writing = writingMasteryMap.get(node.char);
                       const vis = resolveNodeVisualStyle(
@@ -2196,12 +2490,13 @@ export function KanjiMindmapPanel({
 
                       return (
                         <button
-                          key={`lbl-${node.char}`}
+                          key={`lbl-idle-${node.char}`}
                           type="button"
                           style={{
                             left: `${node.labelX.toFixed(1)}px`,
                             top: `${node.labelY.toFixed(1)}px`,
                             transform: 'translate(-50%, -50%)',
+                            zIndex: 15,
                           }}
                           onMouseEnter={() => setHoveredChar(node.char)}
                           onMouseLeave={() =>
@@ -2211,25 +2506,144 @@ export function KanjiMindmapPanel({
                             e.stopPropagation();
                             setPinnedChar((prev) => (prev === node.char ? null : node.char));
                           }}
-                          className={`absolute px-1.5 py-0.5 rounded-xs border text-[10px] font-medium leading-none whitespace-nowrap cursor-pointer transition-opacity ${
-                            active
-                              ? 'z-45 bg-surface-container-lowest border-primary text-primary font-semibold shadow-xs opacity-100'
-                              : dimmed
-                                ? 'z-10 bg-surface-container-lowest/85 border-on-surface/10 text-outline opacity-20'
-                                : vis.priorityUrgent
-                                  ? 'z-20 bg-surface-container-lowest/95 border-amber-600/45 text-amber-800 hover:border-primary opacity-100'
-                                  : 'z-20 bg-surface-container-lowest/95 border-on-surface/15 text-on-surface-variant hover:border-primary hover:text-primary opacity-100'
+                          className={`absolute px-1.5 py-0.5 rounded-sm border text-[10px] font-medium leading-none whitespace-nowrap cursor-pointer transition-opacity duration-150 ${
+                            dimmed
+                              ? 'bg-surface-container-lowest border-on-surface/10 text-outline opacity-20'
+                              : vis.priorityUrgent
+                                ? 'bg-surface-container-lowest border-amber-600/45 text-amber-800 hover:border-primary opacity-100'
+                                : 'bg-surface-container-lowest border-on-surface/15 text-on-surface-variant hover:border-primary hover:text-primary opacity-100'
                           }`}
                         >
                           {node.edgeLabel}
-                          {active && node.detail.kinds.length > 1
-                            ? ` · +${node.detail.kinds.length - 1}`
-                            : ''}
                         </button>
                       );
                     })}
 
-                    {/* Center Focal Hub Card at World (0, 0) */}
+                    {/* LAYER 3A (z-28): Active Continuous Edge SVG Overlay (Center -> Metro Hub -> Active Node + Directional Flow) */}
+                    {polarLayout.nodes.some(
+                      (n) => validPinnedChar === n.char || hoveredChar === n.char
+                    ) && (
+                      <svg
+                        width="1"
+                        height="1"
+                        style={{ position: 'absolute', left: 0, top: 0, zIndex: 28 }}
+                        className="overflow-visible pointer-events-none"
+                        aria-hidden="true"
+                      >
+                        {polarLayout.nodes.map((node) => {
+                          const isPinned = validPinnedChar === node.char;
+                          const isHovered = hoveredChar === node.char;
+                          if (!isPinned && !isHovered) return null;
+
+                          const srsMeta = getKanjiSrsStatus(node.char, kanjiSrsIndex);
+                          const writing = writingMasteryMap.get(node.char);
+                          const vis = resolveNodeVisualStyle(
+                            node.char,
+                            node.detail.entry,
+                            node.wingKind,
+                            srsMeta,
+                            writing
+                          );
+                          const strokeColor =
+                            colorLens === 'relation'
+                              ? relationColorHex(node.wingKind)
+                              : vis.edgeHex;
+
+                          return (
+                            <g key={`active-edge-${node.char}`}>
+                              <path
+                                d={node.fullEdgePath}
+                                fill="none"
+                                stroke={strokeColor}
+                                strokeOpacity={0.96}
+                                strokeWidth={2.8}
+                                strokeLinecap="round"
+                              />
+                              <path
+                                d={node.fullEdgePath}
+                                fill="none"
+                                stroke="#ffffff"
+                                strokeOpacity={0.44}
+                                strokeWidth={1.3}
+                                strokeLinecap="round"
+                                className="kanji-mindmap-edge-flow"
+                              />
+                              <polygon
+                                points="-8,-4 0,0 -8,4"
+                                transform={`translate(${node.edgeEndX.toFixed(1)}, ${node.edgeEndY.toFixed(1)}) rotate(${node.arrivalAngleDeg.toFixed(1)})`}
+                                fill={strokeColor}
+                              />
+                            </g>
+                          );
+                        })}
+                      </svg>
+                    )}
+
+                    {/* LAYER 3B (z-38): Active Solid Washi Semantic Edge Stamp */}
+                    {polarLayout.nodes.map((node) => {
+                      const isPinned = validPinnedChar === node.char;
+                      const isHovered = hoveredChar === node.char;
+                      if (!isPinned && !isHovered) return null;
+
+                      const srsMeta = getKanjiSrsStatus(node.char, kanjiSrsIndex);
+                      const writing = writingMasteryMap.get(node.char);
+                      const vis = resolveNodeVisualStyle(
+                        node.char,
+                        node.detail.entry,
+                        node.wingKind,
+                        srsMeta,
+                        writing
+                      );
+                      const stampHex =
+                        colorLens === 'relation'
+                          ? relationColorHex(node.wingKind)
+                          : vis.edgeHex;
+                      const isMeaningHiddenUnrevealed =
+                        blindMode === 'hide-meaning' && !blindMap[node.char];
+                      const extraKinds = node.detail.kinds.filter((k) => k !== node.wingKind);
+
+                      return (
+                        <button
+                          key={`lbl-active-${node.char}`}
+                          type="button"
+                          style={{
+                            left: `${node.labelX.toFixed(1)}px`,
+                            top: `${node.labelY.toFixed(1)}px`,
+                            transform: 'translate(-50%, -50%)',
+                            zIndex: 38,
+                            backgroundColor: stampHex,
+                            borderColor: stampHex,
+                          }}
+                          onMouseEnter={() => setHoveredChar(node.char)}
+                          onMouseLeave={() =>
+                            setHoveredChar((prev) => (prev === node.char ? null : prev))
+                          }
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (blindMode !== 'off' && !blindMap[node.char]) {
+                              revealBlindNode(node.char);
+                              setPinnedChar(node.char);
+                            } else {
+                              setPinnedChar((prev) => (prev === node.char ? null : node.char));
+                            }
+                          }}
+                          className="absolute px-2 py-0.5 rounded-sm border text-[10.5px] font-semibold leading-tight text-white whitespace-nowrap cursor-pointer shadow-md ring-2 ring-surface-container-low"
+                        >
+                          {isMeaningHiddenUnrevealed ? (
+                            '•••'
+                          ) : (
+                            <>
+                              {node.edgeLabel}
+                              {extraKinds.length > 0
+                                ? ` · +${relationShortLabel(extraKinds[0])}${extraKinds.length > 1 ? ` +${extraKinds.length - 1}` : ''}`
+                                : ''}
+                            </>
+                          )}
+                        </button>
+                      );
+                    })}
+
+                    {/* LAYER 4A (z-45): Center Focal Hub Card at World (0, 0) */}
                     <button
                       key={`hub-${polarAnimKey}`}
                       type="button"
@@ -2239,11 +2653,12 @@ export function KanjiMindmapPanel({
                         height: `${POLAR_CENTER_HEIGHT}px`,
                         left: `${(-POLAR_CENTER_WIDTH / 2).toFixed(1)}px`,
                         top: `${(-POLAR_CENTER_HEIGHT / 2).toFixed(1)}px`,
+                        zIndex: 45,
                       }}
-                      className={`absolute z-25 rounded-xl bg-surface-container-lowest border-2 p-3 text-center cursor-pointer flex flex-col justify-between transition-colors shadow-xs kanji-mindmap-hub-in ${
+                      className={`absolute rounded-xl bg-surface-container-lowest border-2 p-3 text-center cursor-pointer flex flex-col justify-between transition-colors shadow-sm kanji-mindmap-hub-in ${
                         validPinnedChar === null
                           ? 'border-primary ring-2 ring-primary/15'
-                          : 'border-primary/70 hover:border-primary'
+                          : 'border-primary/75 hover:border-primary'
                       }`}
                     >
                       <div className="text-[10px] font-mono text-outline tabular-nums truncate">
@@ -2252,6 +2667,7 @@ export function KanjiMindmapPanel({
                           ? ` · L${String(mindmap.center.lesson).padStart(2, '0')}`
                           : ''}
                         {` · ${mindmap.center.strokes}${t('n', 's')}`}
+                        {centerDensity ? ` · ${centerDensity.densityPct}%` : ''}
                       </div>
                       <div className="font-serif text-5xl font-bold text-primary leading-none my-0.5">
                         {mindmap.center.char}
@@ -2278,7 +2694,7 @@ export function KanjiMindmapPanel({
                       </div>
                     </button>
 
-                    {/* Satellite Kanji Cards (separated position wrapper, staggered entrance, zoom-compensated hover scale) */}
+                    {/* LAYER 2 & 4B (z-20 idle, z-48 pinned, z-50 hovered): 100% Opaque 3-Tier Washi-Ink Micro-Cards */}
                     {polarLayout.nodes.map((node, idx) => {
                       const entry = node.detail.entry;
                       const fullMeaning = entry
@@ -2304,18 +2720,38 @@ export function KanjiMindmapPanel({
                       );
                       const dimmed = focusChar !== null && !isPinned && !isHovered;
                       const bStatus = blindMap[node.char];
-                      const isBlindHidden = blindMode && !bStatus;
+                      const isBlindHidden = blindMode !== 'off' && !bStatus;
+                      const isHideMeaningUnrevealed =
+                        blindMode === 'hide-meaning' && isBlindHidden;
+                      const isHideCharUnrevealed =
+                        blindMode === 'hide-char' && isBlindHidden;
+
+                      const topCompound = node.detail.compounds[0];
+                      const entryDensity = computeKanjiJlptUsageDensity(entry, catalog);
+                      const compDensity = topCompound
+                        ? computeCompoundJlptUsageDensity(
+                            topCompound.word,
+                            mindmap.center,
+                            entry,
+                            catalog,
+                            0
+                          )
+                        : null;
+                      const showCompoundFooter =
+                        (edgeFilter === 'compound' || node.wingKind === 'compound') &&
+                        Boolean(topCompound) &&
+                        Boolean(compDensity);
 
                       const compensatedHoverScale = Math.min(
-                        1.38,
-                        Math.max(1.14, 0.85 / Math.max(0.45, activeViewport.scale))
+                        1.34,
+                        Math.max(1.1, 0.85 / Math.max(0.45, activeViewport.scale))
                       );
                       const nodeScale = isHovered
                         ? compensatedHoverScale
                         : isPinned
-                          ? 1.07
+                          ? 1.06
                           : 1;
-                      const staggerDelayMs = Math.min(280, node.ring * 52 + idx * 8);
+                      const staggerDelayMs = Math.min(260, node.ring * 48 + idx * 7);
 
                       return (
                         <div
@@ -2326,25 +2762,32 @@ export function KanjiMindmapPanel({
                             height: `${POLAR_NODE_HEIGHT}px`,
                             left: `${(node.x - POLAR_NODE_WIDTH / 2).toFixed(1)}px`,
                             top: `${(node.y - POLAR_NODE_HEIGHT / 2).toFixed(1)}px`,
-                            zIndex: isHovered ? 40 : isPinned ? 35 : 20,
+                            zIndex: isHovered ? 50 : isPinned ? 48 : 20,
                           }}
                         >
                           <div
                             key={`enter-${polarAnimKey}-${node.char}`}
-                            className="w-full h-full kanji-mindmap-node-in"
+                            className="w-full h-full rounded-lg bg-surface-container-lowest kanji-mindmap-node-in"
                             style={{ animationDelay: `${staggerDelayMs}ms` }}
                           >
                             <button
                               type="button"
                               title={
-                                isBlindHidden
-                                  ? `${shortMeaning}${entry?.onyomi ? ` (${entry.onyomi.split('・')[0]})` : ''}`
-                                  : `${node.char} — ${fullMeaning}`
+                                isHideMeaningUnrevealed
+                                  ? t('Bấm để lật nghĩa & âm đọc', 'Click to reveal meaning & reading')
+                                  : isHideCharUnrevealed
+                                    ? `${shortMeaning}${entry?.onyomi ? ` (${entry.onyomi.split('・')[0]})` : ''}`
+                                    : `${node.char} — ${fullMeaning}`
                               }
                               style={{
                                 transform:
                                   nodeScale === 1 ? 'scale(1)' : `scale(${nodeScale.toFixed(3)})`,
                                 transformOrigin: 'center center',
+                                boxShadow: isHovered
+                                  ? '0 12px 26px -6px rgba(27,27,29,0.20)'
+                                  : isPinned
+                                    ? '0 8px 18px -4px rgba(27,27,29,0.14)'
+                                    : undefined,
                               }}
                               onMouseEnter={() => setHoveredChar(node.char)}
                               onFocus={() => setHoveredChar(node.char)}
@@ -2362,70 +2805,256 @@ export function KanjiMindmapPanel({
                               onDoubleClick={() => {
                                 if (entry && !isBlindHidden) navigateCenter(node.char);
                               }}
-                              className={`w-full h-full p-2 rounded-lg text-left border flex flex-col justify-between transition-[transform,opacity,border-color,background-color,box-shadow] duration-150 ease-out cursor-pointer ${
+                              className={`w-full h-full rounded-lg text-left border overflow-hidden transition-[transform,border-color,background-color,box-shadow] duration-150 ease-out cursor-pointer ${
                                 isPinned
-                                  ? `${vis.cardPinned} shadow-md`
+                                  ? vis.cardPinned
                                   : isHovered
-                                    ? `${vis.cardHovered} shadow-lg`
+                                    ? vis.cardHovered
                                     : isBlindHidden
-                                      ? 'bg-surface-container border-dashed border-primary/40 hover:border-primary'
+                                      ? 'bg-surface-container-lowest border-dashed border-primary/45 hover:border-primary'
                                       : vis.cardIdle
-                              } ${dimmed ? 'opacity-40' : 'opacity-100'}`}
+                              }`}
                             >
-                              <div className="flex items-center justify-between gap-1">
-                                <span
-                                  className={`font-serif text-xl font-bold leading-none ${
-                                    isBlindHidden ? 'text-primary' : 'text-on-surface'
-                                  }`}
-                                >
-                                  {isBlindHidden ? '?' : node.char}
-                                </span>
-                                <span
-                                  className={`text-[10px] font-mono tabular-nums truncate max-w-[72px] ${
-                                    blindMode && bStatus === 'known'
-                                      ? 'text-tertiary font-semibold'
-                                      : blindMode && bStatus === 'forgot'
-                                        ? 'text-red-700 font-semibold'
-                                        : blindMode && bStatus === 'revealed'
-                                          ? 'text-secondary font-semibold'
-                                          : isBlindHidden
-                                            ? 'text-primary'
-                                            : vis.badgeClass
-                                  }`}
-                                >
-                                  {blindMode
-                                    ? bStatus === 'known'
-                                      ? t('✓ Nhớ', '✓ Known')
-                                      : bStatus === 'forgot'
-                                        ? t('↻ Quên', '↻ Forgot')
-                                        : bStatus === 'revealed'
-                                          ? t('Chấm điểm', 'Grade')
-                                          : t('Lật ?', 'Flip ?')
-                                    : vis.badgeText}
-                                </span>
-                              </div>
-                              <div className="text-[11px] font-medium text-on-surface-variant leading-tight truncate">
-                                {shortMeaning}
-                              </div>
-                              <div className="text-[10px] font-mono text-outline truncate tabular-nums">
-                                {isBlindHidden
-                                  ? entry?.onyomi.split('・')[0] ||
-                                    entry?.kunyomi.split('・')[0] ||
-                                    relationShortLabel(node.wingKind)
-                                  : node.wingKind === 'compound' && node.detail.compounds[0]
-                                    ? node.detail.compounds[0].word
-                                    : isVi && entry?.hanViet
-                                      ? entry.hanViet
-                                      : relationShortLabel(node.wingKind)}
-                                {node.detail.kinds.length > 1
-                                  ? ` · +${node.detail.kinds.length - 1}`
-                                  : ''}
+                              <div
+                                className={`w-full h-full flex flex-col justify-between transition-opacity duration-150 ${
+                                  dimmed ? 'opacity-35' : 'opacity-100'
+                                }`}
+                              >
+                                {isHideMeaningUnrevealed ? (
+                                  /* STRICT HIDE-MEANING MODE: Keep ONLY Kanji character + 6px SRS status dot */
+                                  <>
+                                    <div className="flex-1 px-2.5 pt-1.5 flex items-center justify-between">
+                                      <span className="font-serif text-[26px] font-bold leading-none text-on-surface">
+                                        {node.char}
+                                      </span>
+                                      <span
+                                        className={`w-2 h-2 rounded-full shrink-0 ${srsStatusDotClass(srsMeta.status)}`}
+                                        aria-hidden="true"
+                                      />
+                                    </div>
+                                    <div className="px-2 py-1 bg-surface-container-low border-t border-outline-variant/15 flex items-center justify-between text-[9.5px] font-mono text-outline leading-none">
+                                      <span>•••</span>
+                                      <span className="text-primary font-semibold">?</span>
+                                    </div>
+                                  </>
+                                ) : (
+                                  /* STANDARD / HIDE-CHAR / REVEALED 3-TIER WASHI-INK MICRO-CARD */
+                                  <>
+                                    {/* Tier 1: Kanji + JLPT / Recall Status + 6px SRS dot */}
+                                    <div className="px-2 pt-1.5 flex items-center justify-between gap-1">
+                                      <span
+                                        className={`font-serif text-[21px] font-bold leading-none ${
+                                          isHideCharUnrevealed ? 'text-primary' : 'text-on-surface'
+                                        }`}
+                                      >
+                                        {isHideCharUnrevealed ? '?' : node.char}
+                                      </span>
+                                      <div className="flex items-center gap-1 min-w-0">
+                                        <span
+                                          className={`text-[10px] font-mono tabular-nums truncate max-w-[66px] ${
+                                            blindMode !== 'off' && bStatus === 'known'
+                                              ? 'text-tertiary font-semibold'
+                                              : blindMode !== 'off' && bStatus === 'forgot'
+                                                ? 'text-red-700 font-semibold'
+                                                : blindMode !== 'off' && bStatus === 'revealed'
+                                                  ? 'text-secondary font-semibold'
+                                                  : isHideCharUnrevealed
+                                                    ? 'text-primary font-semibold'
+                                                    : vis.badgeClass
+                                          }`}
+                                        >
+                                          {blindMode !== 'off'
+                                            ? bStatus === 'known'
+                                              ? t('✓ Nhớ', '✓ Known')
+                                              : bStatus === 'forgot'
+                                                ? t('↻ Quên', '↻ Forgot')
+                                                : bStatus === 'revealed'
+                                                  ? t('Chấm', 'Grade')
+                                                  : t('Lật ?', 'Flip ?')
+                                            : vis.badgeText}
+                                        </span>
+                                        <span
+                                          className={`w-1.5 h-1.5 rounded-full shrink-0 ${srsStatusDotClass(srsMeta.status)}`}
+                                          aria-hidden="true"
+                                        />
+                                      </div>
+                                    </div>
+
+                                    {/* Tier 2: Unified Reading Order [HÁN-VIỆT · Nghĩa ngắn] */}
+                                    <div className="px-2 text-[10.5px] font-medium text-on-surface-variant leading-tight truncate">
+                                      {isVi && entry?.hanViet
+                                        ? `${entry.hanViet} · ${shortMeaning}`
+                                        : shortMeaning}
+                                    </div>
+
+                                    {/* Tier 3: Washi Footer (On/Kun default OR Compound + JLPT Usage Density %) */}
+                                    <div className="relative px-2 py-1 bg-surface-container-low border-t border-outline-variant/15 flex items-center justify-between gap-1 text-[9.5px] leading-none">
+                                      {!isHideCharUnrevealed &&
+                                      showCompoundFooter &&
+                                      topCompound &&
+                                      compDensity ? (
+                                        <>
+                                          <span className="font-serif font-bold text-tertiary truncate">
+                                            {topCompound.word}
+                                          </span>
+                                          <span
+                                            className={`font-mono tabular-nums shrink-0 ${densityTierStyles(compDensity.tier).text}`}
+                                          >
+                                            {compDensity.jlpt} · {compDensity.densityPct}%
+                                          </span>
+                                          <span
+                                            className={`absolute left-0 bottom-0 h-[1.5px] ${densityTierStyles(compDensity.tier).bar}`}
+                                            style={{ width: `${compDensity.densityPct}%` }}
+                                          />
+                                        </>
+                                      ) : (
+                                        <>
+                                          <span className="font-mono text-on-surface-variant truncate">
+                                            {formatCompactOnKun(entry)}
+                                          </span>
+                                          {entryDensity ? (
+                                            <span className="font-mono text-outline tabular-nums shrink-0">
+                                              {entryDensity.densityPct}%
+                                            </span>
+                                          ) : node.detail.kinds.length > 1 ? (
+                                            <span className="font-mono text-outline tabular-nums shrink-0">
+                                              +{node.detail.kinds.length - 1}
+                                            </span>
+                                          ) : null}
+                                        </>
+                                      )}
+                                    </div>
+                                  </>
+                                )}
                               </div>
                             </button>
                           </div>
                         </div>
                       );
                     })}
+
+                    {/* INLINE PIN ACTION STRIP anchored below Pinned Satellite Card (z-50) */}
+                    {validPinnedChar &&
+                      (() => {
+                        const pinnedNode = polarLayout.nodes.find(
+                          (n) => n.char === validPinnedChar
+                        );
+                        if (!pinnedNode) return null;
+                        const pEntry = pinnedNode.detail.entry;
+                        const pSrs = getKanjiSrsStatus(pinnedNode.char, kanjiSrsIndex).status;
+                        const pBlindStatus = blindMap[pinnedNode.char];
+                        const invScale = Math.min(
+                          1.45,
+                          Math.max(0.88, 1 / Math.max(0.45, activeViewport.scale))
+                        );
+
+                        return (
+                          <div
+                            data-pan-ignore="true"
+                            style={{
+                              position: 'absolute',
+                              left: `${pinnedNode.x.toFixed(1)}px`,
+                              top: `${(pinnedNode.y + POLAR_NODE_HEIGHT / 2 + 8).toFixed(1)}px`,
+                              transform: `translate(-50%, 0) scale(${invScale.toFixed(3)})`,
+                              transformOrigin: 'top center',
+                              zIndex: 50,
+                            }}
+                            className="flex items-center gap-1 p-1 rounded-md bg-surface-container-lowest/96 backdrop-blur-sm border border-on-surface/15 shadow-lg whitespace-nowrap"
+                          >
+                            {pEntry && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  navigateCenter(pinnedNode.char);
+                                }}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-sm bg-primary text-on-primary text-[11px] font-semibold hover:opacity-95 cursor-pointer"
+                                title={t('Đặt làm chữ trung tâm mới', 'Set as new center Kanji')}
+                              >
+                                <Crosshair className="w-3 h-3" />
+                                <span>{t('Đặt làm tâm', 'Center')}</span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                speakJapanese(
+                                  pinnedNode.detail.compounds[0]?.word ??
+                                    pEntry?.compounds[0]?.word ??
+                                    pinnedNode.char
+                                );
+                              }}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-sm bg-surface-container-low border border-on-surface/10 text-[11px] font-semibold text-secondary hover:text-primary cursor-pointer"
+                              title={t('Phát âm (S)', 'Speak (S)')}
+                            >
+                              <Volume2 className="w-3 h-3" />
+                              <span>{t('Âm', 'Audio')}</span>
+                            </button>
+                            {pEntry && (
+                              <button
+                                type="button"
+                                disabled={pSrs !== 'unqueued'}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  queueKanjiEntry(pEntry);
+                                }}
+                                className={`px-2 py-1 rounded-sm text-[11px] font-semibold cursor-pointer disabled:cursor-default ${
+                                  pSrs === 'mastered'
+                                    ? 'bg-tertiary-fixed/45 text-tertiary'
+                                    : pSrs !== 'unqueued'
+                                      ? 'bg-secondary-fixed/45 text-secondary'
+                                      : 'bg-surface-container-low border border-primary/30 text-primary hover:bg-primary-fixed/25'
+                                }`}
+                              >
+                                {pSrs === 'mastered'
+                                  ? t('✓ SRS', '✓ SRS')
+                                  : pSrs !== 'unqueued'
+                                    ? t('● SRS', '● SRS')
+                                    : t('+ SRS', '+ SRS')}
+                              </button>
+                            )}
+                            {blindMode !== 'off' && pEntry && pBlindStatus === 'revealed' && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    gradeBlindNode(pEntry, 'good');
+                                  }}
+                                  className="px-2 py-1 rounded-sm bg-tertiary text-on-primary text-[11px] font-semibold cursor-pointer"
+                                >
+                                  {t('✓ Nhớ', '✓ Known')}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    gradeBlindNode(pEntry, 'again');
+                                  }}
+                                  className="px-2 py-1 rounded-sm bg-red-700 text-white text-[11px] font-semibold cursor-pointer"
+                                >
+                                  {t('↻ Quên', '↻ Forgot')}
+                                </button>
+                              </>
+                            )}
+                            {isFullscreen && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setFullscreenDrawerOpen(true);
+                                }}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-sm bg-surface-container-low border border-on-surface/15 text-[11px] font-semibold text-on-surface hover:text-primary cursor-pointer"
+                                title={t('Mở ngăn kéo chi tiết chữ này', 'Open detail drawer')}
+                              >
+                                <Info className="w-3 h-3" />
+                                <span>{t('Chi tiết', 'Details')}</span>
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })()}
                   </div>
 
                   {/* Top-left Graph Status Strip inside Viewport */}
@@ -2433,7 +3062,7 @@ export function KanjiMindmapPanel({
                     data-pan-ignore="true"
                     className="absolute top-2.5 left-2.5 z-30 flex flex-wrap items-center gap-2 pointer-events-none"
                   >
-                    <div className="pointer-events-auto px-2.5 py-1 rounded-md bg-surface-container-lowest/92 border border-on-surface/10 text-[11px] font-mono text-outline tabular-nums">
+                    <div className="pointer-events-auto px-2.5 py-1 rounded-md bg-surface-container-lowest/94 border border-on-surface/10 text-[11px] font-mono text-outline tabular-nums">
                       {cappedPolarInputs.length}/{allPolarInputs.length} {t('nút', 'nodes')}
                     </div>
                     {allPolarInputs.length > POLAR_DEFAULT_CAP && (
@@ -2448,6 +3077,33 @@ export function KanjiMindmapPanel({
                       </button>
                     )}
                   </div>
+
+                  {/* Top-Right Fullscreen Drawer Toggle inside Polar Viewport */}
+                  {isFullscreen && (
+                    <div
+                      data-pan-ignore="true"
+                      className="absolute top-2.5 right-2.5 z-30"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setFullscreenDrawerOpen((v) => !v)}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-surface-container-lowest/95 border border-on-surface/15 text-xs font-semibold text-on-surface hover:border-primary hover:text-primary shadow-sm cursor-pointer whitespace-nowrap"
+                        title={t('Mở/đóng ngăn kéo chi tiết', 'Toggle inspector drawer')}
+                      >
+                        {fullscreenDrawerOpen ? (
+                          <PanelRightClose className="w-3.5 h-3.5 text-primary" />
+                        ) : (
+                          <PanelRightOpen className="w-3.5 h-3.5 text-primary" />
+                        )}
+                        <span>
+                          {t(
+                            `Chi tiết · ${validPinnedChar ?? mindmap.center.char}`,
+                            `Details · ${validPinnedChar ?? mindmap.center.char}`
+                          )}
+                        </span>
+                      </button>
+                    </div>
+                  )}
 
                   {/* Floating Pan/Zoom Toolbar Bottom-Right */}
                   <div
@@ -2493,23 +3149,54 @@ export function KanjiMindmapPanel({
                   </div>
                 </div>
 
-                {/* Quiet Legend Strip matching Active Color Lens */}
-                <div className="pt-2 border-t border-outline-variant/15 flex flex-wrap items-center justify-between gap-3 text-xs text-outline">
+                {/* Interactive Focus Legend Strip */}
+                <div className="pt-2 border-t border-outline-variant/15 flex flex-wrap items-center justify-between gap-3 text-xs text-outline shrink-0">
                   {renderLegendContent()}
                   <span className="text-[11px] font-mono">
                     {activeViewport.scale >= 1.15
                       ? t('Đang hiện đầy đủ nhãn cạnh', 'All edge labels expanded')
-                      : t('Phóng to ≥115% để hiện mọi nhãn cạnh', 'Zoom ≥115% to reveal all edge labels')}
+                      : t('Phóng to ≥115% để hiện mọi nhãn · Bấm chú giải để cô lập nhánh', 'Zoom ≥115% for all labels · Click legend to isolate')}
                   </span>
                 </div>
               </div>
             ) : mode === 'bilateral' ? (
-              /* MODE B: BILATERAL 2-WING GRAPH ALSO HONORING COLOR LENS & BLIND RECALL */
+              /* MODE B: BILATERAL 2-WING GRAPH WITH OPAQUE CARDS, 2-WAY RECALL & JLPT DENSITY */
               <div
                 key={`bilateral-${polarAnimKey}`}
-                className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-4 sm:p-5 space-y-4 kanji-panel-fade-slide"
+                className={`bg-surface-container-lowest rounded-lg border border-on-surface/10 p-4 sm:p-5 kanji-panel-fade-slide ${
+                  isFullscreen ? 'flex-1 min-h-0 flex flex-col gap-3' : 'space-y-4'
+                }`}
               >
-                <div ref={canvasRef} className="relative">
+                {isFullscreen && (
+                  <div className="flex items-center justify-between gap-2 shrink-0">
+                    <span className="text-[11px] font-mono text-outline">
+                      {t('Sơ đồ 2 cánh đối xứng', 'Bilateral Symmetry View')}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setFullscreenDrawerOpen((v) => !v)}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-surface-container-low border border-on-surface/15 text-xs font-semibold text-on-surface hover:border-primary hover:text-primary cursor-pointer whitespace-nowrap"
+                      title={t('Mở/đóng ngăn kéo chi tiết', 'Toggle inspector drawer')}
+                    >
+                      {fullscreenDrawerOpen ? (
+                        <PanelRightClose className="w-3.5 h-3.5 text-primary" />
+                      ) : (
+                        <PanelRightOpen className="w-3.5 h-3.5 text-primary" />
+                      )}
+                      <span>
+                        {t(
+                          `Chi tiết · ${validPinnedChar ?? mindmap.center.char}`,
+                          `Details · ${validPinnedChar ?? mindmap.center.char}`
+                        )}
+                      </span>
+                    </button>
+                  </div>
+                )}
+
+                <div
+                  ref={canvasRef}
+                  className={`relative ${isFullscreen ? 'flex-1 min-h-0 overflow-y-auto pr-1' : ''}`}
+                >
                   <svg
                     className="hidden lg:block absolute inset-0 w-full h-full pointer-events-none z-0"
                     aria-hidden="true"
@@ -2611,8 +3298,14 @@ export function KanjiMindmapPanel({
                                 );
                                 const pinned = validPinnedChar === peer.char;
                                 const hovered = hoveredChar === peer.char;
+                                const dimmed = focusChar !== null && !pinned && !hovered;
                                 const bStatus = blindMap[peer.char];
-                                const isBlindHidden = blindMode && !bStatus;
+                                const isBlindHidden = blindMode !== 'off' && !bStatus;
+                                const isHideMeaningUnrevealed =
+                                  blindMode === 'hide-meaning' && isBlindHidden;
+                                const isHideCharUnrevealed =
+                                  blindMode === 'hide-char' && isBlindHidden;
+                                const entryDensity = computeKanjiJlptUsageDensity(peer, catalog);
 
                                 return (
                                   <button
@@ -2620,9 +3313,11 @@ export function KanjiMindmapPanel({
                                     ref={registerNodeRef(nodeKey)}
                                     type="button"
                                     title={
-                                      isBlindHidden
-                                        ? `${shortMeaning} (${peer.onyomi.split('・')[0] || peer.officialJlpt})`
-                                        : `${peer.char} — ${fullMeaning} (${peer.officialJlpt})`
+                                      isHideMeaningUnrevealed
+                                        ? t('Bấm để lật nghĩa & âm đọc', 'Click to reveal meaning & reading')
+                                        : isHideCharUnrevealed
+                                          ? `${shortMeaning} (${peer.onyomi.split('・')[0] || peer.officialJlpt})`
+                                          : `${peer.char} — ${fullMeaning} (${peer.officialJlpt})`
                                     }
                                     onMouseEnter={() => setHoveredChar(peer.char)}
                                     onFocus={() => setHoveredChar(peer.char)}
@@ -2640,53 +3335,100 @@ export function KanjiMindmapPanel({
                                     onDoubleClick={() => {
                                       if (!isBlindHidden) navigateCenter(peer.char);
                                     }}
-                                    className={`min-h-[44px] p-2 rounded-lg text-left transition-colors cursor-pointer border ${
-                                      pinned
-                                        ? vis.cardPinned
-                                        : hovered
-                                          ? vis.cardHovered
-                                          : isBlindHidden
-                                            ? 'bg-surface-container border-dashed border-primary/40 hover:border-primary'
-                                            : vis.cardIdle
-                                    }`}
+                                    className="min-h-[62px] rounded-lg text-left transition-all cursor-pointer bg-surface-container-lowest overflow-hidden"
                                   >
-                                    <div className="flex items-center justify-between gap-1">
-                                      <span className={`font-serif text-xl font-bold leading-none ${isBlindHidden ? 'text-primary' : 'text-on-surface'}`}>
-                                        {isBlindHidden ? '?' : peer.char}
-                                      </span>
-                                      <span
-                                        className={`text-[10px] font-mono tabular-nums truncate ${
-                                          blindMode && bStatus === 'known'
-                                            ? 'text-tertiary font-semibold'
-                                            : blindMode && bStatus === 'forgot'
-                                              ? 'text-red-700 font-semibold'
-                                              : blindMode && bStatus === 'revealed'
-                                                ? 'text-secondary font-semibold'
-                                                : isBlindHidden
-                                                  ? 'text-primary'
-                                                  : vis.badgeClass
+                                    <div
+                                      className={`h-full w-full p-2 rounded-lg border transition-colors ${
+                                        pinned
+                                          ? vis.cardPinned
+                                          : hovered
+                                            ? vis.cardHovered
+                                            : isBlindHidden
+                                              ? 'bg-surface-container-lowest border-dashed border-primary/45 hover:border-primary'
+                                              : vis.cardIdle
+                                      }`}
+                                    >
+                                      <div
+                                        className={`h-full flex flex-col justify-between transition-opacity duration-150 ${
+                                          dimmed ? 'opacity-35' : 'opacity-100'
                                         }`}
                                       >
-                                        {blindMode
-                                          ? bStatus === 'known'
-                                            ? t('✓ Nhớ', '✓ Known')
-                                            : bStatus === 'forgot'
-                                              ? t('↻ Quên', '↻ Forgot')
-                                              : bStatus === 'revealed'
-                                                ? t('Chấm', 'Grade')
-                                                : t('Lật ?', 'Flip ?')
-                                          : vis.badgeText}
-                                      </span>
-                                    </div>
-                                    <div className="text-xs font-medium text-on-surface-variant mt-1 leading-snug truncate">
-                                      {shortMeaning}
-                                    </div>
-                                    {isVi && peer.hanViet && (
-                                      <div className="text-[10px] font-mono text-outline uppercase mt-0.5 truncate">
-                                        {peer.hanViet}
+                                        {isHideMeaningUnrevealed ? (
+                                          <>
+                                            <div className="flex items-center justify-between gap-1">
+                                              <span className="font-serif text-2xl font-bold leading-none text-on-surface">
+                                                {peer.char}
+                                              </span>
+                                              <span
+                                                className={`w-2 h-2 rounded-full shrink-0 ${srsStatusDotClass(srsMeta.status)}`}
+                                                aria-hidden="true"
+                                              />
+                                            </div>
+                                            <div className="mt-2 flex items-center justify-between text-[10px] font-mono text-outline">
+                                              <span>•••</span>
+                                              <span className="text-primary font-semibold">?</span>
+                                            </div>
+                                          </>
+                                        ) : (
+                                          <>
+                                            <div className="flex items-center justify-between gap-1">
+                                              <span
+                                                className={`font-serif text-xl font-bold leading-none ${
+                                                  isHideCharUnrevealed ? 'text-primary' : 'text-on-surface'
+                                                }`}
+                                              >
+                                                {isHideCharUnrevealed ? '?' : peer.char}
+                                              </span>
+                                              <div className="flex items-center gap-1 min-w-0">
+                                                <span
+                                                  className={`text-[10px] font-mono tabular-nums truncate ${
+                                                    blindMode !== 'off' && bStatus === 'known'
+                                                      ? 'text-tertiary font-semibold'
+                                                      : blindMode !== 'off' && bStatus === 'forgot'
+                                                        ? 'text-red-700 font-semibold'
+                                                        : blindMode !== 'off' && bStatus === 'revealed'
+                                                          ? 'text-secondary font-semibold'
+                                                          : isHideCharUnrevealed
+                                                            ? 'text-primary font-semibold'
+                                                            : vis.badgeClass
+                                                  }`}
+                                                >
+                                                  {blindMode !== 'off'
+                                                    ? bStatus === 'known'
+                                                      ? t('✓ Nhớ', '✓ Known')
+                                                      : bStatus === 'forgot'
+                                                        ? t('↻ Quên', '↻ Forgot')
+                                                        : bStatus === 'revealed'
+                                                          ? t('Chấm', 'Grade')
+                                                          : t('Lật ?', 'Flip ?')
+                                                    : vis.badgeText}
+                                                </span>
+                                                <span
+                                                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${srsStatusDotClass(srsMeta.status)}`}
+                                                  aria-hidden="true"
+                                                />
+                                              </div>
+                                            </div>
+                                            <div className="text-[11px] font-medium text-on-surface-variant mt-1 leading-snug truncate">
+                                              {isVi && peer.hanViet
+                                                ? `${peer.hanViet} · ${shortMeaning}`
+                                                : shortMeaning}
+                                            </div>
+                                            <div className="mt-1 pt-1 border-t border-outline-variant/15 flex items-center justify-between gap-1 text-[9.5px] font-mono text-outline">
+                                              <span className="truncate text-on-surface-variant">
+                                                {formatCompactOnKun(peer)}
+                                              </span>
+                                              {entryDensity && (
+                                                <span className="tabular-nums shrink-0">
+                                                  {entryDensity.densityPct}%
+                                                </span>
+                                              )}
+                                            </div>
+                                            {edgeFilter === 'all' && renderSecondaryMarkers(peer.char, 'radical')}
+                                          </>
+                                        )}
                                       </div>
-                                    )}
-                                    {edgeFilter === 'all' && renderSecondaryMarkers(peer.char, 'radical')}
+                                    </div>
                                   </button>
                                 );
                               })}
@@ -2735,15 +3477,27 @@ export function KanjiMindmapPanel({
                                 );
                                 const pinned = validPinnedChar === cp.char;
                                 const hovered = hoveredChar === cp.char;
+                                const dimmed = focusChar !== null && !pinned && !hovered;
                                 const bStatus = blindMap[cp.char];
-                                const isBlindHidden = blindMode && !bStatus;
+                                const isBlindHidden = blindMode !== 'off' && !bStatus;
+                                const isHideMeaningUnrevealed =
+                                  blindMode === 'hide-meaning' && isBlindHidden;
+                                const isHideCharUnrevealed =
+                                  blindMode === 'hide-char' && isBlindHidden;
+                                const entryDensity = computeKanjiJlptUsageDensity(cp.entry, catalog);
 
                                 return (
                                   <button
                                     key={nodeKey}
                                     ref={registerNodeRef(nodeKey)}
                                     type="button"
-                                    title={isBlindHidden ? shortMeaning : `${cp.char} — ${fullMeaning}`}
+                                    title={
+                                      isHideMeaningUnrevealed
+                                        ? t('Bấm để lật nghĩa & âm đọc', 'Click to reveal meaning & reading')
+                                        : isHideCharUnrevealed
+                                          ? shortMeaning
+                                          : `${cp.char} — ${fullMeaning}`
+                                    }
                                     onMouseEnter={() => setHoveredChar(cp.char)}
                                     onFocus={() => setHoveredChar(cp.char)}
                                     onMouseLeave={() =>
@@ -2760,53 +3514,100 @@ export function KanjiMindmapPanel({
                                     onDoubleClick={() => {
                                       if (inCat && !isBlindHidden) navigateCenter(cp.char);
                                     }}
-                                    className={`min-h-[44px] p-2 rounded-lg text-left transition-colors cursor-pointer border ${
-                                      pinned
-                                        ? vis.cardPinned
-                                        : hovered
-                                          ? vis.cardHovered
-                                          : isBlindHidden
-                                            ? 'bg-surface-container border-dashed border-primary/40 hover:border-primary'
-                                            : vis.cardIdle
-                                    }`}
+                                    className="min-h-[62px] rounded-lg text-left transition-all cursor-pointer bg-surface-container-lowest overflow-hidden"
                                   >
-                                    <div className="flex items-center justify-between gap-1">
-                                      <span className={`font-serif text-xl font-bold leading-none ${isBlindHidden ? 'text-primary' : 'text-on-surface'}`}>
-                                        {isBlindHidden ? '?' : cp.char}
-                                      </span>
-                                      <span
-                                        className={`text-[10px] font-mono tabular-nums truncate ${
-                                          blindMode && bStatus === 'known'
-                                            ? 'text-tertiary font-semibold'
-                                            : blindMode && bStatus === 'forgot'
-                                              ? 'text-red-700 font-semibold'
-                                              : blindMode && bStatus === 'revealed'
-                                                ? 'text-secondary font-semibold'
-                                                : isBlindHidden
-                                                  ? 'text-primary'
-                                                  : vis.badgeClass
+                                    <div
+                                      className={`h-full w-full p-2 rounded-lg border transition-colors ${
+                                        pinned
+                                          ? vis.cardPinned
+                                          : hovered
+                                            ? vis.cardHovered
+                                            : isBlindHidden
+                                              ? 'bg-surface-container-lowest border-dashed border-primary/45 hover:border-primary'
+                                              : vis.cardIdle
+                                      }`}
+                                    >
+                                      <div
+                                        className={`h-full flex flex-col justify-between transition-opacity duration-150 ${
+                                          dimmed ? 'opacity-35' : 'opacity-100'
                                         }`}
                                       >
-                                        {blindMode
-                                          ? bStatus === 'known'
-                                            ? t('✓ Nhớ', '✓ Known')
-                                            : bStatus === 'forgot'
-                                              ? t('↻ Quên', '↻ Forgot')
-                                              : bStatus === 'revealed'
-                                                ? t('Chấm', 'Grade')
-                                                : t('Lật ?', 'Flip ?')
-                                          : vis.badgeText}
-                                      </span>
-                                    </div>
-                                    <div className="text-xs font-medium text-on-surface-variant mt-1 leading-snug truncate">
-                                      {shortMeaning}
-                                    </div>
-                                    {isVi && cp.entry?.hanViet && (
-                                      <div className="text-[10px] font-mono text-outline uppercase mt-0.5 truncate">
-                                        {cp.entry.hanViet}
+                                        {isHideMeaningUnrevealed ? (
+                                          <>
+                                            <div className="flex items-center justify-between gap-1">
+                                              <span className="font-serif text-2xl font-bold leading-none text-on-surface">
+                                                {cp.char}
+                                              </span>
+                                              <span
+                                                className={`w-2 h-2 rounded-full shrink-0 ${srsStatusDotClass(srsMeta.status)}`}
+                                                aria-hidden="true"
+                                              />
+                                            </div>
+                                            <div className="mt-2 flex items-center justify-between text-[10px] font-mono text-outline">
+                                              <span>•••</span>
+                                              <span className="text-primary font-semibold">?</span>
+                                            </div>
+                                          </>
+                                        ) : (
+                                          <>
+                                            <div className="flex items-center justify-between gap-1">
+                                              <span
+                                                className={`font-serif text-xl font-bold leading-none ${
+                                                  isHideCharUnrevealed ? 'text-primary' : 'text-on-surface'
+                                                }`}
+                                              >
+                                                {isHideCharUnrevealed ? '?' : cp.char}
+                                              </span>
+                                              <div className="flex items-center gap-1 min-w-0">
+                                                <span
+                                                  className={`text-[10px] font-mono tabular-nums truncate ${
+                                                    blindMode !== 'off' && bStatus === 'known'
+                                                      ? 'text-tertiary font-semibold'
+                                                      : blindMode !== 'off' && bStatus === 'forgot'
+                                                        ? 'text-red-700 font-semibold'
+                                                        : blindMode !== 'off' && bStatus === 'revealed'
+                                                          ? 'text-secondary font-semibold'
+                                                          : isHideCharUnrevealed
+                                                            ? 'text-primary font-semibold'
+                                                            : vis.badgeClass
+                                                  }`}
+                                                >
+                                                  {blindMode !== 'off'
+                                                    ? bStatus === 'known'
+                                                      ? t('✓ Nhớ', '✓ Known')
+                                                      : bStatus === 'forgot'
+                                                        ? t('↻ Quên', '↻ Forgot')
+                                                        : bStatus === 'revealed'
+                                                          ? t('Chấm', 'Grade')
+                                                          : t('Lật ?', 'Flip ?')
+                                                    : vis.badgeText}
+                                                </span>
+                                                <span
+                                                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${srsStatusDotClass(srsMeta.status)}`}
+                                                  aria-hidden="true"
+                                                />
+                                              </div>
+                                            </div>
+                                            <div className="text-[11px] font-medium text-on-surface-variant mt-1 leading-snug truncate">
+                                              {isVi && cp.entry?.hanViet
+                                                ? `${cp.entry.hanViet} · ${shortMeaning}`
+                                                : shortMeaning}
+                                            </div>
+                                            <div className="mt-1 pt-1 border-t border-outline-variant/15 flex items-center justify-between gap-1 text-[9.5px] font-mono text-outline">
+                                              <span className="truncate text-on-surface-variant">
+                                                {formatCompactOnKun(cp.entry)}
+                                              </span>
+                                              {entryDensity && (
+                                                <span className="tabular-nums shrink-0">
+                                                  {entryDensity.densityPct}%
+                                                </span>
+                                              )}
+                                            </div>
+                                            {edgeFilter === 'all' && renderSecondaryMarkers(cp.char, 'confusable')}
+                                          </>
+                                        )}
                                       </div>
-                                    )}
-                                    {edgeFilter === 'all' && renderSecondaryMarkers(cp.char, 'confusable')}
+                                    </div>
                                   </button>
                                 );
                               })}
@@ -2855,15 +3656,27 @@ export function KanjiMindmapPanel({
                                 );
                                 const pinned = validPinnedChar === peer.char;
                                 const hovered = hoveredChar === peer.char;
+                                const dimmed = focusChar !== null && !pinned && !hovered;
                                 const bStatus = blindMap[peer.char];
-                                const isBlindHidden = blindMode && !bStatus;
+                                const isBlindHidden = blindMode !== 'off' && !bStatus;
+                                const isHideMeaningUnrevealed =
+                                  blindMode === 'hide-meaning' && isBlindHidden;
+                                const isHideCharUnrevealed =
+                                  blindMode === 'hide-char' && isBlindHidden;
+                                const entryDensity = computeKanjiJlptUsageDensity(peer, catalog);
 
                                 return (
                                   <button
                                     key={nodeKey}
                                     ref={registerNodeRef(nodeKey)}
                                     type="button"
-                                    title={isBlindHidden ? shortMeaning : `${peer.char} — ${fullMeaning}`}
+                                    title={
+                                      isHideMeaningUnrevealed
+                                        ? t('Bấm để lật nghĩa & âm đọc', 'Click to reveal meaning & reading')
+                                        : isHideCharUnrevealed
+                                          ? shortMeaning
+                                          : `${peer.char} — ${fullMeaning}`
+                                    }
                                     onMouseEnter={() => setHoveredChar(peer.char)}
                                     onFocus={() => setHoveredChar(peer.char)}
                                     onMouseLeave={() =>
@@ -2880,53 +3693,100 @@ export function KanjiMindmapPanel({
                                     onDoubleClick={() => {
                                       if (!isBlindHidden) navigateCenter(peer.char);
                                     }}
-                                    className={`min-h-[44px] p-2 rounded-lg text-left transition-colors cursor-pointer border ${
-                                      pinned
-                                        ? vis.cardPinned
-                                        : hovered
-                                          ? vis.cardHovered
-                                          : isBlindHidden
-                                            ? 'bg-surface-container border-dashed border-primary/40 hover:border-primary'
-                                            : vis.cardIdle
-                                    }`}
+                                    className="min-h-[62px] rounded-lg text-left transition-all cursor-pointer bg-surface-container-lowest overflow-hidden"
                                   >
-                                    <div className="flex items-center justify-between gap-1">
-                                      <span className={`font-serif text-xl font-bold leading-none ${isBlindHidden ? 'text-primary' : 'text-on-surface'}`}>
-                                        {isBlindHidden ? '?' : peer.char}
-                                      </span>
-                                      <span
-                                        className={`text-[10px] font-mono tabular-nums truncate ${
-                                          blindMode && bStatus === 'known'
-                                            ? 'text-tertiary font-semibold'
-                                            : blindMode && bStatus === 'forgot'
-                                              ? 'text-red-700 font-semibold'
-                                              : blindMode && bStatus === 'revealed'
-                                                ? 'text-secondary font-semibold'
-                                                : isBlindHidden
-                                                  ? 'text-primary'
-                                                  : vis.badgeClass
+                                    <div
+                                      className={`h-full w-full p-2 rounded-lg border transition-colors ${
+                                        pinned
+                                          ? vis.cardPinned
+                                          : hovered
+                                            ? vis.cardHovered
+                                            : isBlindHidden
+                                              ? 'bg-surface-container-lowest border-dashed border-primary/45 hover:border-primary'
+                                              : vis.cardIdle
+                                      }`}
+                                    >
+                                      <div
+                                        className={`h-full flex flex-col justify-between transition-opacity duration-150 ${
+                                          dimmed ? 'opacity-35' : 'opacity-100'
                                         }`}
                                       >
-                                        {blindMode
-                                          ? bStatus === 'known'
-                                            ? t('✓ Nhớ', '✓ Known')
-                                            : bStatus === 'forgot'
-                                              ? t('↻ Quên', '↻ Forgot')
-                                              : bStatus === 'revealed'
-                                                ? t('Chấm', 'Grade')
-                                                : t('Lật ?', 'Flip ?')
-                                          : vis.badgeText}
-                                      </span>
-                                    </div>
-                                    <div className="text-xs font-medium text-on-surface-variant mt-1 leading-snug truncate">
-                                      {shortMeaning}
-                                    </div>
-                                    {isVi && peer.hanViet && (
-                                      <div className="text-[10px] font-mono text-outline uppercase mt-0.5 truncate">
-                                        {peer.hanViet}
+                                        {isHideMeaningUnrevealed ? (
+                                          <>
+                                            <div className="flex items-center justify-between gap-1">
+                                              <span className="font-serif text-2xl font-bold leading-none text-on-surface">
+                                                {peer.char}
+                                              </span>
+                                              <span
+                                                className={`w-2 h-2 rounded-full shrink-0 ${srsStatusDotClass(srsMeta.status)}`}
+                                                aria-hidden="true"
+                                              />
+                                            </div>
+                                            <div className="mt-2 flex items-center justify-between text-[10px] font-mono text-outline">
+                                              <span>•••</span>
+                                              <span className="text-primary font-semibold">?</span>
+                                            </div>
+                                          </>
+                                        ) : (
+                                          <>
+                                            <div className="flex items-center justify-between gap-1">
+                                              <span
+                                                className={`font-serif text-xl font-bold leading-none ${
+                                                  isHideCharUnrevealed ? 'text-primary' : 'text-on-surface'
+                                                }`}
+                                              >
+                                                {isHideCharUnrevealed ? '?' : peer.char}
+                                              </span>
+                                              <div className="flex items-center gap-1 min-w-0">
+                                                <span
+                                                  className={`text-[10px] font-mono tabular-nums truncate ${
+                                                    blindMode !== 'off' && bStatus === 'known'
+                                                      ? 'text-tertiary font-semibold'
+                                                      : blindMode !== 'off' && bStatus === 'forgot'
+                                                        ? 'text-red-700 font-semibold'
+                                                        : blindMode !== 'off' && bStatus === 'revealed'
+                                                          ? 'text-secondary font-semibold'
+                                                          : isHideCharUnrevealed
+                                                            ? 'text-primary font-semibold'
+                                                            : vis.badgeClass
+                                                  }`}
+                                                >
+                                                  {blindMode !== 'off'
+                                                    ? bStatus === 'known'
+                                                      ? t('✓ Nhớ', '✓ Known')
+                                                      : bStatus === 'forgot'
+                                                        ? t('↻ Quên', '↻ Forgot')
+                                                        : bStatus === 'revealed'
+                                                          ? t('Chấm', 'Grade')
+                                                          : t('Lật ?', 'Flip ?')
+                                                    : vis.badgeText}
+                                                </span>
+                                                <span
+                                                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${srsStatusDotClass(srsMeta.status)}`}
+                                                  aria-hidden="true"
+                                                />
+                                              </div>
+                                            </div>
+                                            <div className="text-[11px] font-medium text-on-surface-variant mt-1 leading-snug truncate">
+                                              {isVi && peer.hanViet
+                                                ? `${peer.hanViet} · ${shortMeaning}`
+                                                : shortMeaning}
+                                            </div>
+                                            <div className="mt-1 pt-1 border-t border-outline-variant/15 flex items-center justify-between gap-1 text-[9.5px] font-mono text-outline">
+                                              <span className="truncate text-on-surface-variant">
+                                                {formatCompactOnKun(peer)}
+                                              </span>
+                                              {entryDensity && (
+                                                <span className="tabular-nums shrink-0">
+                                                  {entryDensity.densityPct}%
+                                                </span>
+                                              )}
+                                            </div>
+                                            {edgeFilter === 'all' && renderSecondaryMarkers(peer.char, 'antonym')}
+                                          </>
+                                        )}
                                       </div>
-                                    )}
-                                    {edgeFilter === 'all' && renderSecondaryMarkers(peer.char, 'antonym')}
+                                    </div>
                                   </button>
                                 );
                               })}
@@ -2955,7 +3815,8 @@ export function KanjiMindmapPanel({
                             : mindmap.center.sourceTier === 'joyo_extended'
                               ? ' · Jōyō'
                               : ` · ${t('Đối chiếu', 'Ref')}`}
-                          {` · ${mindmap.center.strokes} ${t('nét', 'str')}`}
+                          {` · ${mindmap.center.strokes}${t('n', 's')}`}
+                          {centerDensity ? ` · ${centerDensity.densityPct}%` : ''}
                         </div>
                         <div className="font-serif text-6xl font-bold text-primary my-1.5 leading-none">
                           {mindmap.center.char}
@@ -2969,17 +3830,23 @@ export function KanjiMindmapPanel({
                           {isVi ? mindmap.center.shortMeaningVi : mindmap.center.shortMeaningEn}
                         </div>
                         <div className="text-[11px] text-outline mt-1 truncate">
-                          {mindmap.center.onyomi} · {mindmap.center.kunyomi}
+                          {formatCompactOnKun(mindmap.center)}
                         </div>
-                        <div className="text-[11px] font-mono text-outline mt-2 pt-2 border-t border-outline-variant/15 tabular-nums">
-                          {centerSrs.status === 'mastered'
-                            ? t('✓ Thuộc SRS', '✓ Mastered')
-                            : centerSrs.status === 'due'
-                              ? t('▲ Đến hạn SRS', '▲ SRS Due')
-                              : centerSrs.status !== 'unqueued'
-                                ? t('● Đang ôn SRS', '● In SRS')
-                                : t('Chưa nạp SRS', 'Not queued')}
-                          {centerWriting?.blindPassed ? t(' · Mù ✓', ' · Blind ✓') : ''}
+                        <div className="text-[11px] font-mono text-outline mt-2 pt-2 border-t border-outline-variant/15 tabular-nums flex items-center justify-center gap-1.5">
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full shrink-0 ${srsStatusDotClass(centerSrs.status)}`}
+                            aria-hidden="true"
+                          />
+                          <span>
+                            {centerSrs.status === 'mastered'
+                              ? t('Thuộc SRS', 'Mastered')
+                              : centerSrs.status === 'due'
+                                ? t('Đến hạn SRS', 'SRS Due')
+                                : centerSrs.status !== 'unqueued'
+                                  ? t('Đang ôn SRS', 'In SRS')
+                                  : t('Chưa nạp SRS', 'Not queued')}
+                            {centerWriting?.blindPassed ? t(' · Mù ✓', ' · Blind ✓') : ''}
+                          </span>
                         </div>
                       </button>
                     </div>
@@ -3034,15 +3901,27 @@ export function KanjiMindmapPanel({
                                 );
                                 const pinned = validPinnedChar === peer.char;
                                 const hovered = hoveredChar === peer.char;
+                                const dimmed = focusChar !== null && !pinned && !hovered;
                                 const bStatus = blindMap[peer.char];
-                                const isBlindHidden = blindMode && !bStatus;
+                                const isBlindHidden = blindMode !== 'off' && !bStatus;
+                                const isHideMeaningUnrevealed =
+                                  blindMode === 'hide-meaning' && isBlindHidden;
+                                const isHideCharUnrevealed =
+                                  blindMode === 'hide-char' && isBlindHidden;
+                                const entryDensity = computeKanjiJlptUsageDensity(peer, catalog);
 
                                 return (
                                   <button
                                     key={nodeKey}
                                     ref={registerNodeRef(nodeKey)}
                                     type="button"
-                                    title={isBlindHidden ? shortMeaning : `${peer.char} — ${fullMeaning}`}
+                                    title={
+                                      isHideMeaningUnrevealed
+                                        ? t('Bấm để lật nghĩa & âm đọc', 'Click to reveal meaning & reading')
+                                        : isHideCharUnrevealed
+                                          ? shortMeaning
+                                          : `${peer.char} — ${fullMeaning}`
+                                    }
                                     onMouseEnter={() => setHoveredChar(peer.char)}
                                     onFocus={() => setHoveredChar(peer.char)}
                                     onMouseLeave={() =>
@@ -3059,48 +3938,100 @@ export function KanjiMindmapPanel({
                                     onDoubleClick={() => {
                                       if (!isBlindHidden) navigateCenter(peer.char);
                                     }}
-                                    className={`min-h-[44px] p-2 rounded-lg text-left transition-colors cursor-pointer border ${
-                                      pinned
-                                        ? vis.cardPinned
-                                        : hovered
-                                          ? vis.cardHovered
-                                          : isBlindHidden
-                                            ? 'bg-surface-container border-dashed border-primary/40 hover:border-primary'
-                                            : vis.cardIdle
-                                    }`}
+                                    className="min-h-[62px] rounded-lg text-left transition-all cursor-pointer bg-surface-container-lowest overflow-hidden"
                                   >
-                                    <div className="flex items-center justify-between gap-1">
-                                      <span className={`font-serif text-xl font-bold leading-none ${isBlindHidden ? 'text-primary' : 'text-on-surface'}`}>
-                                        {isBlindHidden ? '?' : peer.char}
-                                      </span>
-                                      <span
-                                        className={`text-[10px] font-mono tabular-nums truncate ${
-                                          blindMode && bStatus === 'known'
-                                            ? 'text-tertiary font-semibold'
-                                            : blindMode && bStatus === 'forgot'
-                                              ? 'text-red-700 font-semibold'
-                                              : blindMode && bStatus === 'revealed'
-                                                ? 'text-secondary font-semibold'
-                                                : isBlindHidden
-                                                  ? 'text-primary'
-                                                  : vis.badgeClass
+                                    <div
+                                      className={`h-full w-full p-2 rounded-lg border transition-colors ${
+                                        pinned
+                                          ? vis.cardPinned
+                                          : hovered
+                                            ? vis.cardHovered
+                                            : isBlindHidden
+                                              ? 'bg-surface-container-lowest border-dashed border-primary/45 hover:border-primary'
+                                              : vis.cardIdle
+                                      }`}
+                                    >
+                                      <div
+                                        className={`h-full flex flex-col justify-between transition-opacity duration-150 ${
+                                          dimmed ? 'opacity-35' : 'opacity-100'
                                         }`}
                                       >
-                                        {blindMode
-                                          ? bStatus === 'known'
-                                            ? t('✓ Nhớ', '✓ Known')
-                                            : bStatus === 'forgot'
-                                              ? t('↻ Quên', '↻ Forgot')
-                                              : bStatus === 'revealed'
-                                                ? t('Chấm', 'Grade')
-                                                : t('Lật ?', 'Flip ?')
-                                          : vis.badgeText}
-                                      </span>
+                                        {isHideMeaningUnrevealed ? (
+                                          <>
+                                            <div className="flex items-center justify-between gap-1">
+                                              <span className="font-serif text-2xl font-bold leading-none text-on-surface">
+                                                {peer.char}
+                                              </span>
+                                              <span
+                                                className={`w-2 h-2 rounded-full shrink-0 ${srsStatusDotClass(srsMeta.status)}`}
+                                                aria-hidden="true"
+                                              />
+                                            </div>
+                                            <div className="mt-2 flex items-center justify-between text-[10px] font-mono text-outline">
+                                              <span>•••</span>
+                                              <span className="text-primary font-semibold">?</span>
+                                            </div>
+                                          </>
+                                        ) : (
+                                          <>
+                                            <div className="flex items-center justify-between gap-1">
+                                              <span
+                                                className={`font-serif text-xl font-bold leading-none ${
+                                                  isHideCharUnrevealed ? 'text-primary' : 'text-on-surface'
+                                                }`}
+                                              >
+                                                {isHideCharUnrevealed ? '?' : peer.char}
+                                              </span>
+                                              <div className="flex items-center gap-1 min-w-0">
+                                                <span
+                                                  className={`text-[10px] font-mono tabular-nums truncate ${
+                                                    blindMode !== 'off' && bStatus === 'known'
+                                                      ? 'text-tertiary font-semibold'
+                                                      : blindMode !== 'off' && bStatus === 'forgot'
+                                                        ? 'text-red-700 font-semibold'
+                                                        : blindMode !== 'off' && bStatus === 'revealed'
+                                                          ? 'text-secondary font-semibold'
+                                                          : isHideCharUnrevealed
+                                                            ? 'text-primary font-semibold'
+                                                            : vis.badgeClass
+                                                  }`}
+                                                >
+                                                  {blindMode !== 'off'
+                                                    ? bStatus === 'known'
+                                                      ? t('✓ Nhớ', '✓ Known')
+                                                      : bStatus === 'forgot'
+                                                        ? t('↻ Quên', '↻ Forgot')
+                                                        : bStatus === 'revealed'
+                                                          ? t('Chấm', 'Grade')
+                                                          : t('Lật ?', 'Flip ?')
+                                                    : vis.badgeText}
+                                                </span>
+                                                <span
+                                                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${srsStatusDotClass(srsMeta.status)}`}
+                                                  aria-hidden="true"
+                                                />
+                                              </div>
+                                            </div>
+                                            <div className="text-[11px] font-medium text-on-surface-variant mt-1 leading-snug truncate">
+                                              {isVi && peer.hanViet
+                                                ? `${peer.hanViet} · ${shortMeaning}`
+                                                : shortMeaning}
+                                            </div>
+                                            <div className="mt-1 pt-1 border-t border-outline-variant/15 flex items-center justify-between gap-1 text-[9.5px] font-mono text-outline">
+                                              <span className="truncate text-on-surface-variant">
+                                                {formatCompactOnKun(peer)}
+                                              </span>
+                                              {entryDensity && (
+                                                <span className="tabular-nums shrink-0">
+                                                  {entryDensity.densityPct}%
+                                                </span>
+                                              )}
+                                            </div>
+                                            {edgeFilter === 'all' && renderSecondaryMarkers(peer.char, 'phonetic')}
+                                          </>
+                                        )}
+                                      </div>
                                     </div>
-                                    <div className="text-xs font-medium text-on-surface-variant mt-1 leading-snug truncate">
-                                      {shortMeaning}
-                                    </div>
-                                    {edgeFilter === 'all' && renderSecondaryMarkers(peer.char, 'phonetic')}
                                   </button>
                                 );
                               })}
@@ -3155,8 +4086,22 @@ export function KanjiMindmapPanel({
                                 );
                                 const pinned = validPinnedChar === p.char;
                                 const hovered = hoveredChar === p.char;
+                                const dimmed = focusChar !== null && !pinned && !hovered;
                                 const bStatus = blindMap[p.char];
-                                const isBlindHidden = blindMode && !bStatus;
+                                const isBlindHidden = blindMode !== 'off' && !bStatus;
+                                const isHideMeaningUnrevealed =
+                                  blindMode === 'hide-meaning' && isBlindHidden;
+                                const isHideCharUnrevealed =
+                                  blindMode === 'hide-char' && isBlindHidden;
+                                const compDensity = topComp
+                                  ? computeCompoundJlptUsageDensity(
+                                      topComp.word,
+                                      mindmap.center,
+                                      p,
+                                      catalog,
+                                      0
+                                    )
+                                  : null;
 
                                 return (
                                   <button
@@ -3164,9 +4109,11 @@ export function KanjiMindmapPanel({
                                     ref={registerNodeRef(nodeKey)}
                                     type="button"
                                     title={
-                                      isBlindHidden
-                                        ? formatShortKanjiMeaning(compMeaning || fullMeaning)
-                                        : `${p.char} (${topComp?.word ?? ''}) — ${compMeaning || fullMeaning}`
+                                      isHideMeaningUnrevealed
+                                        ? t('Bấm để lật nghĩa & âm đọc', 'Click to reveal meaning & reading')
+                                        : isHideCharUnrevealed
+                                          ? formatShortKanjiMeaning(compMeaning || fullMeaning)
+                                          : `${p.char} (${topComp?.word ?? ''}) — ${compMeaning || fullMeaning}`
                                     }
                                     onMouseEnter={() => setHoveredChar(p.char)}
                                     onFocus={() => setHoveredChar(p.char)}
@@ -3184,53 +4131,110 @@ export function KanjiMindmapPanel({
                                     onDoubleClick={() => {
                                       if (!isBlindHidden) navigateCenter(p.char);
                                     }}
-                                    className={`min-h-[44px] p-2 rounded-lg text-left transition-colors cursor-pointer border ${
-                                      pinned
-                                        ? vis.cardPinned
-                                        : hovered
-                                          ? vis.cardHovered
-                                          : isBlindHidden
-                                            ? 'bg-surface-container border-dashed border-primary/40 hover:border-primary'
-                                            : vis.cardIdle
-                                    }`}
+                                    className="min-h-[66px] rounded-lg text-left transition-all cursor-pointer bg-surface-container-lowest overflow-hidden"
                                   >
-                                    <div className="flex items-center justify-between gap-1">
-                                      <span className={`font-serif text-xl font-bold leading-none ${isBlindHidden ? 'text-primary' : 'text-on-surface'}`}>
-                                        {isBlindHidden ? '?' : p.char}
-                                      </span>
-                                      <span
-                                        className={`text-[10px] font-mono tabular-nums truncate ${
-                                          blindMode && bStatus === 'known'
-                                            ? 'text-tertiary font-semibold'
-                                            : blindMode && bStatus === 'forgot'
-                                              ? 'text-red-700 font-semibold'
-                                              : blindMode && bStatus === 'revealed'
-                                                ? 'text-secondary font-semibold'
-                                                : isBlindHidden
-                                                  ? 'text-primary'
-                                                  : vis.badgeClass
+                                    <div
+                                      className={`relative h-full w-full p-2 rounded-lg border transition-colors overflow-hidden ${
+                                        pinned
+                                          ? vis.cardPinned
+                                          : hovered
+                                            ? vis.cardHovered
+                                            : isBlindHidden
+                                              ? 'bg-surface-container-lowest border-dashed border-primary/45 hover:border-primary'
+                                              : vis.cardIdle
+                                      }`}
+                                    >
+                                      <div
+                                        className={`h-full flex flex-col justify-between transition-opacity duration-150 ${
+                                          dimmed ? 'opacity-35' : 'opacity-100'
                                         }`}
                                       >
-                                        {blindMode
-                                          ? bStatus === 'known'
-                                            ? t('✓ Nhớ', '✓ Known')
-                                            : bStatus === 'forgot'
-                                              ? t('↻ Quên', '↻ Forgot')
-                                              : bStatus === 'revealed'
-                                                ? t('Chấm', 'Grade')
-                                                : t('Lật ?', 'Flip ?')
-                                          : vis.badgeText}
-                                      </span>
-                                    </div>
-                                    {topComp && (
-                                      <div className="text-xs font-serif font-bold text-tertiary mt-1 leading-snug truncate">
-                                        {isBlindHidden ? topComp.reading : topComp.word}
+                                        {isHideMeaningUnrevealed ? (
+                                          <>
+                                            <div className="flex items-center justify-between gap-1">
+                                              <span className="font-serif text-2xl font-bold leading-none text-on-surface">
+                                                {p.char}
+                                              </span>
+                                              <span
+                                                className={`w-2 h-2 rounded-full shrink-0 ${srsStatusDotClass(srsMeta.status)}`}
+                                                aria-hidden="true"
+                                              />
+                                            </div>
+                                            <div className="mt-2 flex items-center justify-between text-[10px] font-mono text-outline">
+                                              <span>•••</span>
+                                              <span className="text-primary font-semibold">?</span>
+                                            </div>
+                                          </>
+                                        ) : (
+                                          <>
+                                            <div className="flex items-center justify-between gap-1">
+                                              <span
+                                                className={`font-serif text-xl font-bold leading-none ${
+                                                  isHideCharUnrevealed ? 'text-primary' : 'text-on-surface'
+                                                }`}
+                                              >
+                                                {isHideCharUnrevealed ? '?' : p.char}
+                                              </span>
+                                              <div className="flex items-center gap-1 min-w-0">
+                                                <span
+                                                  className={`text-[10px] font-mono tabular-nums truncate ${
+                                                    blindMode !== 'off' && bStatus === 'known'
+                                                      ? 'text-tertiary font-semibold'
+                                                      : blindMode !== 'off' && bStatus === 'forgot'
+                                                        ? 'text-red-700 font-semibold'
+                                                        : blindMode !== 'off' && bStatus === 'revealed'
+                                                          ? 'text-secondary font-semibold'
+                                                          : isHideCharUnrevealed
+                                                            ? 'text-primary font-semibold'
+                                                            : vis.badgeClass
+                                                  }`}
+                                                >
+                                                  {blindMode !== 'off'
+                                                    ? bStatus === 'known'
+                                                      ? t('✓ Nhớ', '✓ Known')
+                                                      : bStatus === 'forgot'
+                                                        ? t('↻ Quên', '↻ Forgot')
+                                                        : bStatus === 'revealed'
+                                                          ? t('Chấm', 'Grade')
+                                                          : t('Lật ?', 'Flip ?')
+                                                    : vis.badgeText}
+                                                </span>
+                                                <span
+                                                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${srsStatusDotClass(srsMeta.status)}`}
+                                                  aria-hidden="true"
+                                                />
+                                              </div>
+                                            </div>
+                                            <div className="text-[11px] text-on-surface-variant leading-snug mt-0.5 truncate">
+                                              {formatShortKanjiMeaning(compMeaning || fullMeaning)}
+                                            </div>
+                                            {topComp && (
+                                              <div className="mt-1 pt-1 border-t border-outline-variant/15 flex items-center justify-between gap-1 text-[9.5px] leading-none">
+                                                <span className="font-serif font-bold text-tertiary truncate">
+                                                  {isHideCharUnrevealed ? topComp.reading : topComp.word}
+                                                </span>
+                                                {!isHideCharUnrevealed && compDensity && (
+                                                  <span
+                                                    className={`font-mono tabular-nums shrink-0 ${densityTierStyles(compDensity.tier).text}`}
+                                                  >
+                                                    {compDensity.jlpt} · {compDensity.densityPct}%
+                                                  </span>
+                                                )}
+                                              </div>
+                                            )}
+                                            {edgeFilter === 'all' && renderSecondaryMarkers(p.char, 'compound')}
+                                          </>
+                                        )}
                                       </div>
-                                    )}
-                                    <div className="text-[11px] text-on-surface-variant leading-snug mt-0.5 truncate">
-                                      {formatShortKanjiMeaning(compMeaning || fullMeaning)}
+                                      {!isHideMeaningUnrevealed &&
+                                        !isHideCharUnrevealed &&
+                                        compDensity && (
+                                          <span
+                                            className={`absolute left-0 bottom-0 h-[1.5px] ${densityTierStyles(compDensity.tier).bar}`}
+                                            style={{ width: `${compDensity.densityPct}%` }}
+                                          />
+                                        )}
                                     </div>
-                                    {edgeFilter === 'all' && renderSecondaryMarkers(p.char, 'compound')}
                                   </button>
                                 );
                               })}
@@ -3279,16 +4283,28 @@ export function KanjiMindmapPanel({
                                 );
                                 const pinned = validPinnedChar === peer.char;
                                 const hovered = hoveredChar === peer.char;
+                                const dimmed = focusChar !== null && !pinned && !hovered;
                                 const bStatus = blindMap[peer.char];
-                                const isBlindHidden = blindMode && !bStatus;
+                                const isBlindHidden = blindMode !== 'off' && !bStatus;
+                                const isHideMeaningUnrevealed =
+                                  blindMode === 'hide-meaning' && isBlindHidden;
+                                const isHideCharUnrevealed =
+                                  blindMode === 'hide-char' && isBlindHidden;
                                 const firstShared = cp.sharedComponents[0];
+                                const entryDensity = computeKanjiJlptUsageDensity(peer, catalog);
 
                                 return (
                                   <button
                                     key={nodeKey}
                                     ref={registerNodeRef(nodeKey)}
                                     type="button"
-                                    title={isBlindHidden ? shortMeaning : `${peer.char} — ${fullMeaning}`}
+                                    title={
+                                      isHideMeaningUnrevealed
+                                        ? t('Bấm để lật nghĩa & âm đọc', 'Click to reveal meaning & reading')
+                                        : isHideCharUnrevealed
+                                          ? shortMeaning
+                                          : `${peer.char} — ${fullMeaning}`
+                                    }
                                     onMouseEnter={() => setHoveredChar(peer.char)}
                                     onFocus={() => setHoveredChar(peer.char)}
                                     onMouseLeave={() =>
@@ -3305,53 +4321,102 @@ export function KanjiMindmapPanel({
                                     onDoubleClick={() => {
                                       if (!isBlindHidden) navigateCenter(peer.char);
                                     }}
-                                    className={`min-h-[44px] p-2 rounded-lg text-left transition-colors cursor-pointer border ${
-                                      pinned
-                                        ? vis.cardPinned
-                                        : hovered
-                                          ? vis.cardHovered
-                                          : isBlindHidden
-                                            ? 'bg-surface-container border-dashed border-primary/40 hover:border-primary'
-                                            : vis.cardIdle
-                                    }`}
+                                    className="min-h-[62px] rounded-lg text-left transition-all cursor-pointer bg-surface-container-lowest overflow-hidden"
                                   >
-                                    <div className="flex items-center justify-between gap-1">
-                                      <span className={`font-serif text-xl font-bold leading-none ${isBlindHidden ? 'text-primary' : 'text-on-surface'}`}>
-                                        {isBlindHidden ? '?' : peer.char}
-                                      </span>
-                                      <span
-                                        className={`text-[10px] font-mono tabular-nums truncate ${
-                                          blindMode && bStatus === 'known'
-                                            ? 'text-tertiary font-semibold'
-                                            : blindMode && bStatus === 'forgot'
-                                              ? 'text-red-700 font-semibold'
-                                              : blindMode && bStatus === 'revealed'
-                                                ? 'text-secondary font-semibold'
-                                                : isBlindHidden
-                                                  ? 'text-primary'
-                                                  : vis.badgeClass
+                                    <div
+                                      className={`h-full w-full p-2 rounded-lg border transition-colors ${
+                                        pinned
+                                          ? vis.cardPinned
+                                          : hovered
+                                            ? vis.cardHovered
+                                            : isBlindHidden
+                                              ? 'bg-surface-container-lowest border-dashed border-primary/45 hover:border-primary'
+                                              : vis.cardIdle
+                                      }`}
+                                    >
+                                      <div
+                                        className={`h-full flex flex-col justify-between transition-opacity duration-150 ${
+                                          dimmed ? 'opacity-35' : 'opacity-100'
                                         }`}
                                       >
-                                        {blindMode
-                                          ? bStatus === 'known'
-                                            ? t('✓ Nhớ', '✓ Known')
-                                            : bStatus === 'forgot'
-                                              ? t('↻ Quên', '↻ Forgot')
-                                              : bStatus === 'revealed'
-                                                ? t('Chấm', 'Grade')
-                                                : t('Lật ?', 'Flip ?')
-                                          : vis.badgeText}
-                                      </span>
-                                    </div>
-                                    <div className="text-xs font-medium text-on-surface-variant mt-1 leading-snug truncate">
-                                      {shortMeaning}
-                                    </div>
-                                    {firstShared && (
-                                      <div className="text-[10px] font-mono text-violet-800 mt-0.5 truncate">
-                                        {t(`⊞ Chung ${firstShared.glyph}`, `⊞ Part ${firstShared.glyph}`)}
+                                        {isHideMeaningUnrevealed ? (
+                                          <>
+                                            <div className="flex items-center justify-between gap-1">
+                                              <span className="font-serif text-2xl font-bold leading-none text-on-surface">
+                                                {peer.char}
+                                              </span>
+                                              <span
+                                                className={`w-2 h-2 rounded-full shrink-0 ${srsStatusDotClass(srsMeta.status)}`}
+                                                aria-hidden="true"
+                                              />
+                                            </div>
+                                            <div className="mt-2 flex items-center justify-between text-[10px] font-mono text-outline">
+                                              <span>•••</span>
+                                              <span className="text-primary font-semibold">?</span>
+                                            </div>
+                                          </>
+                                        ) : (
+                                          <>
+                                            <div className="flex items-center justify-between gap-1">
+                                              <span
+                                                className={`font-serif text-xl font-bold leading-none ${
+                                                  isHideCharUnrevealed ? 'text-primary' : 'text-on-surface'
+                                                }`}
+                                              >
+                                                {isHideCharUnrevealed ? '?' : peer.char}
+                                              </span>
+                                              <div className="flex items-center gap-1 min-w-0">
+                                                <span
+                                                  className={`text-[10px] font-mono tabular-nums truncate ${
+                                                    blindMode !== 'off' && bStatus === 'known'
+                                                      ? 'text-tertiary font-semibold'
+                                                      : blindMode !== 'off' && bStatus === 'forgot'
+                                                        ? 'text-red-700 font-semibold'
+                                                        : blindMode !== 'off' && bStatus === 'revealed'
+                                                          ? 'text-secondary font-semibold'
+                                                          : isHideCharUnrevealed
+                                                            ? 'text-primary font-semibold'
+                                                            : vis.badgeClass
+                                                  }`}
+                                                >
+                                                  {blindMode !== 'off'
+                                                    ? bStatus === 'known'
+                                                      ? t('✓ Nhớ', '✓ Known')
+                                                      : bStatus === 'forgot'
+                                                        ? t('↻ Quên', '↻ Forgot')
+                                                        : bStatus === 'revealed'
+                                                          ? t('Chấm', 'Grade')
+                                                          : t('Lật ?', 'Flip ?')
+                                                    : vis.badgeText}
+                                                </span>
+                                                <span
+                                                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${srsStatusDotClass(srsMeta.status)}`}
+                                                  aria-hidden="true"
+                                                />
+                                              </div>
+                                            </div>
+                                            <div className="text-[11px] font-medium text-on-surface-variant mt-1 leading-snug truncate">
+                                              {isVi && peer.hanViet
+                                                ? `${peer.hanViet} · ${shortMeaning}`
+                                                : shortMeaning}
+                                            </div>
+                                            <div className="mt-1 pt-1 border-t border-outline-variant/15 flex items-center justify-between gap-1 text-[9.5px] font-mono text-outline">
+                                              <span className="truncate text-on-surface-variant">
+                                                {formatCompactOnKun(peer)}
+                                              </span>
+                                              <span className="tabular-nums shrink-0 text-violet-800">
+                                                {firstShared
+                                                  ? `⊞${firstShared.glyph}`
+                                                  : entryDensity
+                                                    ? `${entryDensity.densityPct}%`
+                                                    : ''}
+                                              </span>
+                                            </div>
+                                            {edgeFilter === 'all' && renderSecondaryMarkers(peer.char, 'component')}
+                                          </>
+                                        )}
                                       </div>
-                                    )}
-                                    {edgeFilter === 'all' && renderSecondaryMarkers(peer.char, 'component')}
+                                    </div>
                                   </button>
                                 );
                               })}
@@ -3364,7 +4429,7 @@ export function KanjiMindmapPanel({
                 </div>
 
                 {/* Quiet Legend Strip */}
-                <div className="pt-3 border-t border-outline-variant/15 flex flex-wrap items-center justify-between gap-3 text-xs text-outline">
+                <div className="pt-3 border-t border-outline-variant/15 flex flex-wrap items-center justify-between gap-3 text-xs text-outline shrink-0">
                   {renderLegendContent()}
                   <span className="text-[11px] font-mono">
                     {t(
@@ -3376,237 +4441,326 @@ export function KanjiMindmapPanel({
               </div>
             ) : (
               /* MODE C: 2-TIER COMPONENT DECOMPOSITION TREE */
-              <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-4 sm:p-5 space-y-5">
-                {/* Tree Root Banner + Structural Equation */}
-                <div className="rounded-lg bg-surface-container-low border border-primary/25 p-4 flex flex-wrap items-center justify-between gap-4">
-                  <div className="flex items-center gap-3.5 min-w-0 flex-1">
+              <div
+                className={`bg-surface-container-lowest rounded-lg border border-on-surface/10 p-4 sm:p-5 ${
+                  isFullscreen ? 'flex-1 min-h-0 flex flex-col gap-4' : 'space-y-5'
+                }`}
+              >
+                {isFullscreen && (
+                  <div className="flex items-center justify-between gap-2 shrink-0">
+                    <span className="text-[11px] font-mono text-outline">
+                      {t('Cây phân rã thành phần', 'Component Decomposition Tree')}
+                    </span>
                     <button
                       type="button"
-                      onClick={() => setPinnedChar(null)}
-                      className="w-16 h-16 rounded-lg bg-surface-container-lowest border-2 border-primary flex items-center justify-center font-serif text-4xl font-bold text-primary shrink-0 cursor-pointer"
+                      onClick={() => setFullscreenDrawerOpen((v) => !v)}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-surface-container-low border border-on-surface/15 text-xs font-semibold text-on-surface hover:border-primary hover:text-primary cursor-pointer whitespace-nowrap"
+                      title={t('Mở/đóng ngăn kéo chi tiết', 'Toggle inspector drawer')}
                     >
-                      {mindmap.center.char}
+                      {fullscreenDrawerOpen ? (
+                        <PanelRightClose className="w-3.5 h-3.5 text-primary" />
+                      ) : (
+                        <PanelRightOpen className="w-3.5 h-3.5 text-primary" />
+                      )}
+                      <span>
+                        {t(
+                          `Chi tiết · ${validPinnedChar ?? mindmap.center.char}`,
+                          `Details · ${validPinnedChar ?? mindmap.center.char}`
+                        )}
+                      </span>
                     </button>
-                    <div className="min-w-0 space-y-1">
-                      <div className="text-[11px] font-mono text-outline tabular-nums">
-                        {mindmap.center.officialJlpt} · {mindmap.center.strokes} {t('nét', 'strokes')}
-                        {isVi && mindmap.center.hanViet ? ` · ${mindmap.center.hanViet}` : ''}
+                  </div>
+                )}
+
+                <div className={isFullscreen ? 'flex-1 min-h-0 overflow-y-auto pr-1 space-y-5' : 'space-y-5'}>
+                  {/* Tree Root Banner + Structural Equation */}
+                  <div className="rounded-lg bg-surface-container-low border border-primary/25 p-4 flex flex-wrap items-center justify-between gap-4">
+                    <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                      <button
+                        type="button"
+                        onClick={() => setPinnedChar(null)}
+                        className="w-16 h-16 rounded-lg bg-surface-container-lowest border-2 border-primary flex items-center justify-center font-serif text-4xl font-bold text-primary shrink-0 cursor-pointer"
+                      >
+                        {mindmap.center.char}
+                      </button>
+                      <div className="min-w-0 space-y-1">
+                        <div className="text-[11px] font-mono text-outline tabular-nums">
+                          {mindmap.center.officialJlpt} · {mindmap.center.strokes} {t('nét', 'strokes')}
+                          {isVi && mindmap.center.hanViet ? ` · ${mindmap.center.hanViet}` : ''}
+                          {centerDensity ? ` · ${centerDensity.densityPct}%` : ''}
+                        </div>
+                        <div className="text-base font-bold text-on-surface leading-snug">
+                          {isVi ? mindmap.center.meaningVi : mindmap.center.meaningEn}
+                        </div>
+                        <div className="text-xs text-on-surface-variant">
+                          {isVi
+                            ? mindmap.center.structuralNoteVi || mindmap.center.mnemonicVi
+                            : mindmap.center.structuralNoteEn || mindmap.center.mnemonicEn}
+                        </div>
                       </div>
-                      <div className="text-base font-bold text-on-surface leading-snug">
-                        {isVi ? mindmap.center.meaningVi : mindmap.center.meaningEn}
-                      </div>
-                      <div className="text-xs text-on-surface-variant">
-                        {isVi
-                          ? mindmap.center.structuralNoteVi || mindmap.center.mnemonicVi
-                          : mindmap.center.structuralNoteEn || mindmap.center.mnemonicEn}
-                      </div>
+                    </div>
+
+                    {/* Clean Structural Formula */}
+                    <div className="px-3.5 py-2.5 rounded-md bg-surface-container-lowest border border-on-surface/10 flex flex-wrap items-center gap-2 shrink-0">
+                      <span className="font-serif text-xl font-bold text-primary">
+                        {mindmap.center.char}
+                      </span>
+                      <span className="text-xs font-mono text-outline">=</span>
+                      {mindmap.centerComponents.map((comp, idx) => (
+                        <React.Fragment key={`${comp.normalizedKey}-${idx}`}>
+                          <div className="text-center px-1.5">
+                            <div className="font-serif text-xl font-bold text-on-surface leading-none">
+                              {comp.glyph}
+                            </div>
+                            <div className="text-[10px] font-mono text-outline mt-0.5">
+                              {comp.role === 'radical'
+                                ? t('Bộ', 'Rad')
+                                : comp.role === 'phonetic'
+                                  ? t('Âm', 'Phon')
+                                  : comp.role === 'frame'
+                                    ? t('Khung', 'Frame')
+                                    : t('Ý', 'Sem')}
+                            </div>
+                          </div>
+                          {idx < mindmap.centerComponents.length - 1 && (
+                            <span className="text-xs font-mono text-outline">+</span>
+                          )}
+                        </React.Fragment>
+                      ))}
                     </div>
                   </div>
 
-                  {/* Clean Structural Formula */}
-                  <div className="px-3.5 py-2.5 rounded-md bg-surface-container-lowest border border-on-surface/10 flex flex-wrap items-center gap-2 shrink-0">
-                    <span className="font-serif text-xl font-bold text-primary">
-                      {mindmap.center.char}
-                    </span>
-                    <span className="text-xs font-mono text-outline">=</span>
-                    {mindmap.centerComponents.map((comp, idx) => (
-                      <React.Fragment key={`${comp.normalizedKey}-${idx}`}>
-                        <div className="text-center px-1.5">
-                          <div className="font-serif text-xl font-bold text-on-surface leading-none">
-                            {comp.glyph}
+                  {/* Tier 1 Component Branches -> Tier 2 Sibling Kanji */}
+                  <div
+                    className={`grid grid-cols-1 gap-4 ${
+                      mindmap.decompositionTree.length > 1 ? 'md:grid-cols-2' : ''
+                    }`}
+                  >
+                    {mindmap.decompositionTree.map((branch, idx) => {
+                      const comp = branch.component;
+                      const compKey = `${comp.normalizedKey}-${idx}`;
+                      const isExpanded = Boolean(expandedDecompKeys[compKey]);
+                      const visiblePeers = isExpanded ? branch.peers : branch.peers.slice(0, 12);
+
+                      return (
+                        <div
+                          key={compKey}
+                          style={{ animationDelay: `${Math.min(180, idx * 45)}ms` }}
+                          className="rounded-lg border border-on-surface/10 bg-surface-container-low/45 p-4 space-y-3 kanji-panel-fade-slide"
+                        >
+                          {/* Tier 1 Header */}
+                          <div className="flex items-start justify-between gap-3 pb-2.5 border-b border-outline-variant/15">
+                            <div className="flex items-center gap-3 min-w-0">
+                              <div className="w-12 h-12 rounded-md bg-surface-container-lowest border border-violet-700/30 flex items-center justify-center font-serif text-2xl font-bold text-violet-800 shrink-0">
+                                {comp.glyph}
+                              </div>
+                              <div className="min-w-0">
+                                <div className="text-[10px] font-mono uppercase tracking-wider text-violet-800 font-semibold">
+                                  {componentRoleLabel(comp.role)}
+                                </div>
+                                <div className="text-sm font-bold text-on-surface truncate">
+                                  {isVi ? comp.meaningVi : comp.meaningEn}
+                                </div>
+                              </div>
+                            </div>
+                            <span className="text-[11px] font-mono text-outline tabular-nums shrink-0">
+                              {branch.peers.length} {t('chữ chung', 'peers')}
+                            </span>
                           </div>
-                          <div className="text-[10px] font-mono text-outline mt-0.5">
-                            {comp.role === 'radical'
-                              ? t('Bộ', 'Rad')
-                              : comp.role === 'phonetic'
-                                ? t('Âm', 'Phon')
-                                : comp.role === 'frame'
-                                  ? t('Khung', 'Frame')
-                                  : t('Ý', 'Sem')}
-                          </div>
+
+                          {/* Tier 2 Sibling Kanji */}
+                          {branch.peers.length === 0 ? (
+                            <p className="text-xs text-outline py-2">
+                              {t(
+                                'Chưa có chữ cùng thành phần này trong phạm vi đang chọn.',
+                                'No sibling Kanji sharing this component in current scope.'
+                              )}
+                            </p>
+                          ) : (
+                            <>
+                              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                                {visiblePeers.map((peer) => {
+                                  const detail = mindmap.relationsByChar[peer.char];
+                                  const wingKind = detail?.primaryKind ?? 'component';
+                                  const srsMeta = getKanjiSrsStatus(peer.char, kanjiSrsIndex);
+                                  const writing = writingMasteryMap.get(peer.char);
+                                  const vis = resolveNodeVisualStyle(
+                                    peer.char,
+                                    peer,
+                                    wingKind,
+                                    srsMeta,
+                                    writing
+                                  );
+                                  const pinned = validPinnedChar === peer.char;
+                                  const hovered = hoveredChar === peer.char;
+                                  const dimmed = focusChar !== null && !pinned && !hovered;
+                                  const bStatus = blindMap[peer.char];
+                                  const isBlindHidden = blindMode !== 'off' && !bStatus;
+                                  const isHideMeaningUnrevealed =
+                                    blindMode === 'hide-meaning' && isBlindHidden;
+                                  const isHideCharUnrevealed =
+                                    blindMode === 'hide-char' && isBlindHidden;
+                                  const shortMeaning = isVi
+                                    ? peer.shortMeaningVi
+                                    : peer.shortMeaningEn;
+                                  const entryDensity = computeKanjiJlptUsageDensity(peer, catalog);
+
+                                  return (
+                                    <button
+                                      key={`${compKey}-${peer.char}`}
+                                      type="button"
+                                      title={
+                                        isHideMeaningUnrevealed
+                                          ? t('Bấm để lật nghĩa & âm đọc', 'Click to reveal meaning & reading')
+                                          : isHideCharUnrevealed
+                                            ? shortMeaning
+                                            : `${peer.char} — ${isVi ? peer.meaningVi : peer.meaningEn} (${peer.officialJlpt})`
+                                      }
+                                      onMouseEnter={() => setHoveredChar(peer.char)}
+                                      onFocus={() => setHoveredChar(peer.char)}
+                                      onMouseLeave={() =>
+                                        setHoveredChar((prev) => (prev === peer.char ? null : prev))
+                                      }
+                                      onClick={() => {
+                                        if (isBlindHidden) {
+                                          revealBlindNode(peer.char);
+                                          setPinnedChar(peer.char);
+                                        } else {
+                                          setPinnedChar((prev) =>
+                                            prev === peer.char ? null : peer.char
+                                          );
+                                        }
+                                      }}
+                                      onDoubleClick={() => {
+                                        if (!isBlindHidden) navigateCenter(peer.char);
+                                      }}
+                                      className="min-h-[60px] rounded-md text-left transition-all cursor-pointer bg-surface-container-lowest overflow-hidden"
+                                    >
+                                      <div
+                                        className={`h-full w-full p-2 rounded-md border transition-colors ${
+                                          pinned
+                                            ? vis.cardPinned
+                                            : hovered
+                                              ? vis.cardHovered
+                                              : isBlindHidden
+                                                ? 'bg-surface-container-lowest border-dashed border-primary/45 hover:border-primary'
+                                                : vis.cardIdle
+                                        }`}
+                                      >
+                                        <div
+                                          className={`h-full flex flex-col justify-between transition-opacity duration-150 ${
+                                            dimmed ? 'opacity-35' : 'opacity-100'
+                                          }`}
+                                        >
+                                          {isHideMeaningUnrevealed ? (
+                                            <>
+                                              <div className="flex items-center justify-between gap-1">
+                                                <span className="font-serif text-xl font-bold leading-none text-on-surface">
+                                                  {peer.char}
+                                                </span>
+                                                <span
+                                                  className={`w-2 h-2 rounded-full shrink-0 ${srsStatusDotClass(srsMeta.status)}`}
+                                                  aria-hidden="true"
+                                                />
+                                              </div>
+                                              <div className="mt-2 flex items-center justify-between text-[10px] font-mono text-outline">
+                                                <span>•••</span>
+                                                <span className="text-primary font-semibold">?</span>
+                                              </div>
+                                            </>
+                                          ) : (
+                                            <>
+                                              <div className="flex items-center justify-between gap-1">
+                                                <span
+                                                  className={`font-serif text-lg font-bold leading-none ${
+                                                    isHideCharUnrevealed ? 'text-primary' : 'text-on-surface'
+                                                  }`}
+                                                >
+                                                  {isHideCharUnrevealed ? '?' : peer.char}
+                                                </span>
+                                                <div className="flex items-center gap-1 min-w-0">
+                                                  <span
+                                                    className={`text-[10px] font-mono tabular-nums truncate ${
+                                                      blindMode !== 'off' && bStatus === 'known'
+                                                        ? 'text-tertiary font-semibold'
+                                                        : blindMode !== 'off' && bStatus === 'forgot'
+                                                          ? 'text-red-700 font-semibold'
+                                                          : blindMode !== 'off' && bStatus === 'revealed'
+                                                            ? 'text-secondary font-semibold'
+                                                            : isHideCharUnrevealed
+                                                              ? 'text-primary font-semibold'
+                                                              : vis.badgeClass
+                                                    }`}
+                                                  >
+                                                    {blindMode !== 'off'
+                                                      ? bStatus === 'known'
+                                                        ? t('✓ Nhớ', '✓ Known')
+                                                        : bStatus === 'forgot'
+                                                          ? t('↻ Quên', '↻ Forgot')
+                                                          : bStatus === 'revealed'
+                                                            ? t('Chấm', 'Grade')
+                                                            : t('Lật ?', 'Flip ?')
+                                                      : vis.badgeText}
+                                                  </span>
+                                                  <span
+                                                    className={`w-1.5 h-1.5 rounded-full shrink-0 ${srsStatusDotClass(srsMeta.status)}`}
+                                                    aria-hidden="true"
+                                                  />
+                                                </div>
+                                              </div>
+                                              <div className="text-[11px] font-medium text-on-surface-variant mt-1 truncate">
+                                                {isVi && peer.hanViet
+                                                  ? `${peer.hanViet} · ${shortMeaning}`
+                                                  : shortMeaning}
+                                              </div>
+                                              <div className="mt-1 pt-1 border-t border-outline-variant/15 flex items-center justify-between gap-1 text-[9px] font-mono text-outline">
+                                                <span className="truncate text-on-surface-variant">
+                                                  {formatCompactOnKun(peer)}
+                                                </span>
+                                                {entryDensity && (
+                                                  <span className="tabular-nums shrink-0">
+                                                    {entryDensity.densityPct}%
+                                                  </span>
+                                                )}
+                                              </div>
+                                            </>
+                                          )}
+                                        </div>
+                                      </div>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+
+                              {branch.peers.length > 12 && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setExpandedDecompKeys((prev) => ({
+                                      ...prev,
+                                      [compKey]: !prev[compKey],
+                                    }))
+                                  }
+                                  className="text-xs font-semibold text-primary hover:underline cursor-pointer"
+                                >
+                                  {isExpanded
+                                    ? t('Thu gọn', 'Show fewer')
+                                    : t(
+                                        `+ Xem đủ ${branch.peers.length} chữ`,
+                                        `+ View all ${branch.peers.length}`
+                                      )}
+                                </button>
+                              )}
+                            </>
+                          )}
                         </div>
-                        {idx < mindmap.centerComponents.length - 1 && (
-                          <span className="text-xs font-mono text-outline">+</span>
-                        )}
-                      </React.Fragment>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
 
-                {/* Tier 1 Component Branches -> Tier 2 Sibling Kanji */}
-                <div
-                  className={`grid grid-cols-1 gap-4 ${
-                    mindmap.decompositionTree.length > 1 ? 'md:grid-cols-2' : ''
-                  }`}
-                >
-                  {mindmap.decompositionTree.map((branch, idx) => {
-                    const comp = branch.component;
-                    const compKey = `${comp.normalizedKey}-${idx}`;
-                    const isExpanded = Boolean(expandedDecompKeys[compKey]);
-                    const visiblePeers = isExpanded ? branch.peers : branch.peers.slice(0, 12);
-
-                    return (
-                      <div
-                        key={compKey}
-                        style={{ animationDelay: `${Math.min(180, idx * 45)}ms` }}
-                        className="rounded-lg border border-on-surface/10 bg-surface-container-low/45 p-4 space-y-3 kanji-panel-fade-slide"
-                      >
-                        {/* Tier 1 Header */}
-                        <div className="flex items-start justify-between gap-3 pb-2.5 border-b border-outline-variant/15">
-                          <div className="flex items-center gap-3 min-w-0">
-                            <div className="w-12 h-12 rounded-md bg-surface-container-lowest border border-violet-700/30 flex items-center justify-center font-serif text-2xl font-bold text-violet-800 shrink-0">
-                              {comp.glyph}
-                            </div>
-                            <div className="min-w-0">
-                              <div className="text-[10px] font-mono uppercase tracking-wider text-violet-800 font-semibold">
-                                {componentRoleLabel(comp.role)}
-                              </div>
-                              <div className="text-sm font-bold text-on-surface truncate">
-                                {isVi ? comp.meaningVi : comp.meaningEn}
-                              </div>
-                            </div>
-                          </div>
-                          <span className="text-[11px] font-mono text-outline tabular-nums shrink-0">
-                            {branch.peers.length} {t('chữ chung', 'peers')}
-                          </span>
-                        </div>
-
-                        {/* Tier 2 Sibling Kanji */}
-                        {branch.peers.length === 0 ? (
-                          <p className="text-xs text-outline py-2">
-                            {t(
-                              'Chưa có chữ cùng thành phần này trong phạm vi đang chọn.',
-                              'No sibling Kanji sharing this component in current scope.'
-                            )}
-                          </p>
-                        ) : (
-                          <>
-                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                              {visiblePeers.map((peer) => {
-                                const detail = mindmap.relationsByChar[peer.char];
-                                const wingKind = detail?.primaryKind ?? 'component';
-                                const srsMeta = getKanjiSrsStatus(peer.char, kanjiSrsIndex);
-                                const writing = writingMasteryMap.get(peer.char);
-                                const vis = resolveNodeVisualStyle(
-                                  peer.char,
-                                  peer,
-                                  wingKind,
-                                  srsMeta,
-                                  writing
-                                );
-                                const pinned = validPinnedChar === peer.char;
-                                const hovered = hoveredChar === peer.char;
-                                const bStatus = blindMap[peer.char];
-                                const isBlindHidden = blindMode && !bStatus;
-                                const shortMeaning = isVi
-                                  ? peer.shortMeaningVi
-                                  : peer.shortMeaningEn;
-
-                                return (
-                                  <button
-                                    key={`${compKey}-${peer.char}`}
-                                    type="button"
-                                    title={
-                                      isBlindHidden
-                                        ? shortMeaning
-                                        : `${peer.char} — ${isVi ? peer.meaningVi : peer.meaningEn} (${peer.officialJlpt})`
-                                    }
-                                    onMouseEnter={() => setHoveredChar(peer.char)}
-                                    onFocus={() => setHoveredChar(peer.char)}
-                                    onMouseLeave={() =>
-                                      setHoveredChar((prev) => (prev === peer.char ? null : prev))
-                                    }
-                                    onClick={() => {
-                                      if (isBlindHidden) {
-                                        revealBlindNode(peer.char);
-                                        setPinnedChar(peer.char);
-                                      } else {
-                                        setPinnedChar((prev) =>
-                                          prev === peer.char ? null : peer.char
-                                        );
-                                      }
-                                    }}
-                                    onDoubleClick={() => {
-                                      if (!isBlindHidden) navigateCenter(peer.char);
-                                    }}
-                                    className={`min-h-[44px] p-2 rounded-md text-left border transition-colors cursor-pointer ${
-                                      pinned
-                                        ? vis.cardPinned
-                                        : hovered
-                                          ? vis.cardHovered
-                                          : isBlindHidden
-                                            ? 'bg-surface-container border-dashed border-primary/40 hover:border-primary'
-                                            : vis.cardIdle
-                                    }`}
-                                  >
-                                    <div className="flex items-center justify-between gap-1">
-                                      <span
-                                        className={`font-serif text-lg font-bold leading-none ${
-                                          isBlindHidden ? 'text-primary' : 'text-on-surface'
-                                        }`}
-                                      >
-                                        {isBlindHidden ? '?' : peer.char}
-                                      </span>
-                                      <span
-                                        className={`text-[10px] font-mono tabular-nums truncate ${
-                                          blindMode && bStatus === 'known'
-                                            ? 'text-tertiary font-semibold'
-                                            : blindMode && bStatus === 'forgot'
-                                              ? 'text-red-700 font-semibold'
-                                              : blindMode && bStatus === 'revealed'
-                                                ? 'text-secondary font-semibold'
-                                                : isBlindHidden
-                                                  ? 'text-primary'
-                                                  : vis.badgeClass
-                                        }`}
-                                      >
-                                        {blindMode
-                                          ? bStatus === 'known'
-                                            ? t('✓ Nhớ', '✓ Known')
-                                            : bStatus === 'forgot'
-                                              ? t('↻ Quên', '↻ Forgot')
-                                              : bStatus === 'revealed'
-                                                ? t('Chấm', 'Grade')
-                                                : t('Lật ?', 'Flip ?')
-                                          : vis.badgeText}
-                                      </span>
-                                    </div>
-                                    <div className="text-[11px] font-medium text-on-surface-variant mt-1 truncate">
-                                      {shortMeaning}
-                                    </div>
-                                  </button>
-                                );
-                              })}
-                            </div>
-
-                            {branch.peers.length > 12 && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setExpandedDecompKeys((prev) => ({
-                                    ...prev,
-                                    [compKey]: !prev[compKey],
-                                  }))
-                                }
-                                className="text-xs font-semibold text-primary hover:underline cursor-pointer"
-                              >
-                                {isExpanded
-                                  ? t('Thu gọn', 'Show fewer')
-                                  : t(
-                                      `+ Xem đủ ${branch.peers.length} chữ`,
-                                      `+ View all ${branch.peers.length}`
-                                    )}
-                              </button>
-                            )}
-                          </>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-
                 {/* Quiet Legend Strip */}
-                <div className="pt-2 border-t border-outline-variant/15 flex flex-wrap items-center justify-between gap-3 text-xs text-outline">
+                <div className="pt-2 border-t border-outline-variant/15 flex flex-wrap items-center justify-between gap-3 text-xs text-outline shrink-0">
                   {renderLegendContent()}
                   <span className="text-[11px] font-mono">
                     {t(
@@ -3619,298 +4773,588 @@ export function KanjiMindmapPanel({
             )}
           </div>
 
-          {/* RIGHT STICKY INSPECTOR PANEL (~32%): Center Overview OR Side-by-Side Comparison */}
-          <aside className="lg:col-span-4 lg:sticky lg:top-4 min-w-0">
-            <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-4 sm:p-5 space-y-4">
-              {pinnedDetail ? (
-                /* CASE B: SIDE-BY-SIDE PINNED COMPARISON */
-                <>
-                  <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-outline-variant/15">
-                    <div className="text-xs font-mono uppercase tracking-wider text-primary font-semibold">
-                      {t('Đối chiếu kết nối', 'Side-by-Side Compare')}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setPinnedChar(null)}
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-outline hover:text-primary cursor-pointer whitespace-nowrap"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                      <span>{t('Về tổng quan', 'Overview')}</span>
-                    </button>
-                  </div>
-
-                  {/* Two-column Mini Cards: Center vs Pinned */}
-                  {(() => {
-                    const cMeta = formatSrsSummary(mindmap.center.char);
-                    const pEntry = pinnedDetail.entry;
-                    const pMeta = pEntry ? formatSrsSummary(pEntry.char) : null;
-
-                    return (
-                      <div className="grid grid-cols-2 gap-2.5">
-                        <div className="p-3 rounded-md bg-surface-container-low border border-primary/25 space-y-1">
-                          <div className="text-[10px] font-mono uppercase text-primary">
-                            {t('Tâm hiện tại', 'Center')}
-                          </div>
-                          <div className="flex items-baseline justify-between gap-1">
-                            <span className="font-serif text-3xl font-bold text-primary leading-none">
-                              {mindmap.center.char}
-                            </span>
-                            <span className="text-[11px] font-mono text-outline tabular-nums">
-                              {mindmap.center.officialJlpt} · {mindmap.center.strokes}n
-                            </span>
-                          </div>
-                          <div className="text-xs font-semibold text-on-surface truncate">
-                            {isVi ? mindmap.center.shortMeaningVi : mindmap.center.shortMeaningEn}
-                            {isVi && mindmap.center.hanViet ? ` · ${mindmap.center.hanViet}` : ''}
-                          </div>
-                          <div className="text-[11px] text-outline truncate">
-                            {mindmap.center.onyomi.split('・')[0] || mindmap.center.kunyomi.split('・')[0]}
-                          </div>
-                          <div className="text-[10px] font-mono text-outline tabular-nums pt-0.5 truncate">
-                            {cMeta.srsText} · {cMeta.writeText}
-                          </div>
-                        </div>
-
-                        <div className="p-3 rounded-md bg-surface-container-low border border-secondary/30 space-y-1">
-                          <div className="text-[10px] font-mono uppercase text-secondary">
-                            {t('Đang soi', 'Pinned')}
-                          </div>
-                          <div className="flex items-baseline justify-between gap-1">
-                            <span className="font-serif text-3xl font-bold text-on-surface leading-none">
-                              {pinnedDetail.char}
-                            </span>
-                            <span className="text-[11px] font-mono text-outline tabular-nums">
-                              {pEntry ? `${pEntry.officialJlpt} · ${pEntry.strokes}n` : t('Đối chiếu', 'Ref')}
-                            </span>
-                          </div>
-                          <div className="text-xs font-semibold text-on-surface truncate">
-                            {pEntry
-                              ? `${isVi ? pEntry.shortMeaningVi : pEntry.shortMeaningEn}${isVi && pEntry.hanViet ? ` · ${pEntry.hanViet}` : ''}`
-                              : t('Chữ đối chiếu', 'Reference Kanji')}
-                          </div>
-                          <div className="text-[11px] text-outline truncate">
-                            {pEntry
-                              ? pEntry.onyomi.split('・')[0] || pEntry.kunyomi.split('・')[0]
-                              : '—'}
-                          </div>
-                          <div className="text-[10px] font-mono text-outline tabular-nums pt-0.5 truncate">
-                            {pMeta ? `${pMeta.srsText} · ${pMeta.writeText}` : t('Ngoài phạm vi lọc', 'Outside filter')}
-                          </div>
-                        </div>
+          {/* RIGHT STICKY INSPECTOR PANEL (normal) OR FLOATING WASHI GLASS DRAWER (fullscreen, collapsed by default) */}
+          {(!isFullscreen || fullscreenDrawerOpen) && (
+            <aside
+              className={
+                isFullscreen
+                  ? 'absolute top-2.5 right-2.5 bottom-2.5 w-[360px] xl:w-[400px] max-w-[calc(100%-20px)] z-50 rounded-xl bg-surface-container-lowest/94 backdrop-blur-md border border-on-surface/15 shadow-2xl overflow-y-auto p-4 sm:p-5 space-y-4 kanji-panel-fade-slide'
+                  : 'lg:col-span-4 lg:sticky lg:top-4 min-w-0'
+              }
+            >
+              <div
+                className={
+                  isFullscreen
+                    ? 'space-y-4'
+                    : 'bg-surface-container-lowest rounded-lg border border-on-surface/10 p-4 sm:p-5 space-y-4'
+                }
+              >
+                {pinnedDetail ? (
+                  /* CASE B: SIDE-BY-SIDE PINNED COMPARISON */
+                  <>
+                    <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-outline-variant/15">
+                      <div className="text-xs font-mono uppercase tracking-wider text-primary font-semibold">
+                        {t('Đối chiếu kết nối', 'Side-by-Side Compare')}
                       </div>
-                    );
-                  })()}
-
-                  {/* Blind Recall Self-Grade Controls inside Sticky Inspector */}
-                  {blindMode && pinnedDetail.entry && (() => {
-                    const pBlindStatus = blindMap[pinnedDetail.char];
-                    return (
-                      <div className="p-3 rounded-md bg-primary-fixed/20 border border-primary/30 space-y-2">
-                        <div className="flex items-center justify-between gap-2 text-xs">
-                          <span className="font-semibold text-primary">
-                            {t('Tự chấm ôn tập (SM-2)', 'Self-Grade Recall (SM-2)')}
-                          </span>
-                          {pBlindStatus === 'known' ? (
-                            <span className="font-mono text-tertiary font-semibold">
-                              {t('✓ Đã chấm: Nhớ', '✓ Marked Known')}
-                            </span>
-                          ) : pBlindStatus === 'forgot' ? (
-                            <span className="font-mono text-red-700 font-semibold">
-                              {t('↻ Đã chấm: Quên', '↻ Marked Forgot')}
-                            </span>
-                          ) : (
-                            <span className="font-mono text-outline">
-                              {t('Chờ tự chấm', 'Pending')}
-                            </span>
-                          )}
-                        </div>
-                        <div className="grid grid-cols-2 gap-2">
-                          <button
-                            type="button"
-                            onClick={() => pinnedDetail.entry && gradeBlindNode(pinnedDetail.entry, 'good')}
-                            className={`min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-md text-xs font-semibold border cursor-pointer transition-colors ${
-                              pBlindStatus === 'known'
-                                ? 'bg-tertiary text-on-primary border-tertiary'
-                                : 'bg-surface-container-lowest border-tertiary/45 text-tertiary hover:bg-tertiary-fixed/25'
-                            }`}
-                          >
-                            <Check className="w-3.5 h-3.5" />
-                            <span>{t('Nhớ rõ', 'Known')}</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => pinnedDetail.entry && gradeBlindNode(pinnedDetail.entry, 'again')}
-                            className={`min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-md text-xs font-semibold border cursor-pointer transition-colors ${
-                              pBlindStatus === 'forgot'
-                                ? 'bg-red-700 text-white border-red-700'
-                                : 'bg-surface-container-lowest border-red-600/45 text-red-700 hover:bg-red-500/10'
-                            }`}
-                          >
-                            <RotateCcw className="w-3.5 h-3.5" />
-                            <span>{t('Quên', 'Forgot')}</span>
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })()}
-
-                  {/* Primary Action Row for Pinned Node */}
-                  <div className="flex flex-wrap items-center gap-2">
-                    {pinnedDetail.entry && (
-                      <button
-                        type="button"
-                        onClick={() => navigateCenter(pinnedDetail.char)}
-                        className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-md bg-primary text-on-primary text-xs font-semibold hover:opacity-95 cursor-pointer whitespace-nowrap"
-                      >
-                        <Crosshair className="w-3.5 h-3.5" />
-                        <span>
-                          {t(`Đặt 「${pinnedDetail.char}」 làm tâm mới`, `Make 「${pinnedDetail.char}」 Center`)}
-                        </span>
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() =>
-                        speakJapanese(
-                          pinnedDetail.compounds[0]?.word ??
-                            pinnedDetail.entry?.compounds[0]?.word ??
-                            pinnedDetail.char
-                        )
-                      }
-                      className="min-h-[44px] px-3 py-2 rounded-md bg-surface-container-low border border-on-surface/10 text-secondary hover:text-primary cursor-pointer"
-                      title={t('Nghe phát âm', 'Play audio')}
-                    >
-                      <Volume2 className="w-4 h-4" />
-                    </button>
-                    {pinnedDetail.entry && (() => {
-                      const pSrs = getKanjiSrsStatus(pinnedDetail.char, kanjiSrsIndex).status;
-                      return (
+                      <div className="flex items-center gap-2.5">
                         <button
                           type="button"
-                          disabled={pSrs !== 'unqueued'}
-                          onClick={() => pinnedDetail.entry && queueKanjiEntry(pinnedDetail.entry)}
-                          className={`min-h-[44px] px-3 py-2 rounded-md text-xs font-semibold cursor-pointer whitespace-nowrap disabled:cursor-default ${
-                            pSrs === 'mastered'
-                              ? 'bg-tertiary-fixed/40 text-tertiary'
-                              : pSrs !== 'unqueued'
-                                ? 'bg-secondary-fixed/40 text-secondary'
-                                : 'bg-surface-container-low border border-primary/30 text-primary hover:bg-primary-fixed/20'
-                          }`}
+                          onClick={() => setPinnedChar(null)}
+                          className="inline-flex items-center gap-1 text-xs font-semibold text-outline hover:text-primary cursor-pointer whitespace-nowrap"
                         >
-                          {pSrs === 'mastered'
-                            ? t('✓ Thuộc', '✓ Mastered')
-                            : pSrs !== 'unqueued'
-                              ? t('● Trong SRS', '● In SRS')
-                              : t('+ SRS', '+ SRS')}
+                          <X className="w-3.5 h-3.5" />
+                          <span>{t('Về tổng quan', 'Overview')}</span>
                         </button>
-                      );
-                    })()}
-                  </div>
-
-                  {/* Connection Reasons Breakdown */}
-                  <div className="space-y-3 pt-2 border-t border-outline-variant/15">
-                    <div className="text-[11px] font-mono uppercase tracking-wider text-outline">
-                      {t('Lý do kết nối', 'Why Connected')} ·{' '}
-                      {pinnedDetail.kinds.map(relationShortLabel).join(' · ')}
+                        {isFullscreen && (
+                          <button
+                            type="button"
+                            onClick={() => setFullscreenDrawerOpen(false)}
+                            className="p-1 rounded-sm text-outline hover:text-primary cursor-pointer"
+                            title={t('Thu gọn ngăn kéo (Esc)', 'Collapse drawer (Esc)')}
+                          >
+                            <PanelRightClose className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
                     </div>
 
-                    {pinnedDetail.kinds.includes('confusable') && (
-                      <div className="p-3 rounded-md bg-amber-500/10 border border-amber-600/30 space-y-1">
-                        <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-800">
-                          <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                          <span>{t('Điểm dễ nhầm hình tự', 'Visual Lookalike Cue')}</span>
-                        </div>
-                        <p className="text-xs text-on-surface-variant leading-relaxed">
-                          {(isVi
-                            ? pinnedDetail.confusableTipsVi[0]
-                            : pinnedDetail.confusableTipsEn[0]) ||
-                            t(
-                              `So sánh kỹ từng nét khác nhau giữa 「${mindmap.center.char}」 và 「${pinnedDetail.char}」.`,
-                              `Compare stroke differences carefully between 「${mindmap.center.char}」 and 「${pinnedDetail.char}」.`
-                            )}
-                        </p>
-                      </div>
-                    )}
+                    {/* Two-column Mini Cards: Center vs Pinned */}
+                    {(() => {
+                      const cMeta = formatSrsSummary(mindmap.center.char);
+                      const pEntry = pinnedDetail.entry;
+                      const pMeta = pEntry ? formatSrsSummary(pEntry.char) : null;
+                      const pDensity = computeKanjiJlptUsageDensity(pEntry, catalog);
 
-                    {pinnedDetail.kinds.includes('antonym') && (
-                      <div className="p-2.5 rounded-md bg-teal-500/8 border border-teal-700/30 text-xs text-on-surface-variant space-y-1">
-                        <div className="inline-flex items-center gap-1.5 font-semibold text-teal-800">
-                          <ArrowLeftRight className="w-3.5 h-3.5 shrink-0" />
-                          <span>{t('Cặp đối nghĩa trực tiếp', 'Direct Antonym Pair')}</span>
-                        </div>
-                        <p className="leading-relaxed">
-                          {(isVi
-                            ? pinnedDetail.antonymNotesVi[0]
-                            : pinnedDetail.antonymNotesEn[0]) ||
-                            `${mindmap.center.char} ↔ ${pinnedDetail.char}`}
-                        </p>
-                      </div>
-                    )}
-
-                    {pinnedDetail.kinds.includes('component') && pinnedDetail.sharedComponents.length > 0 && (
-                      <div className="p-2.5 rounded-md bg-violet-500/8 border border-violet-700/25 text-xs text-on-surface-variant space-y-1">
-                        <div className="font-semibold text-violet-800">
-                          {t('Thành phần cấu tạo chung:', 'Shared Structural Components:')}
-                        </div>
-                        <div className="flex flex-wrap gap-2">
-                          {pinnedDetail.sharedComponents.map((sc, scIdx) => (
-                            <span key={`${sc.normalizedKey}-${scIdx}`} className="inline-flex items-center gap-1">
-                              <span className="font-serif text-sm font-bold text-on-surface">
-                                {sc.glyph}
+                      return (
+                        <div className="grid grid-cols-2 gap-2.5">
+                          <div className="p-3 rounded-md bg-surface-container-low border border-primary/25 space-y-1">
+                            <div className="text-[10px] font-mono uppercase text-primary">
+                              {t('Tâm hiện tại', 'Center')}
+                            </div>
+                            <div className="flex items-baseline justify-between gap-1">
+                              <span className="font-serif text-3xl font-bold text-primary leading-none">
+                                {mindmap.center.char}
                               </span>
-                              <span>({isVi ? sc.meaningVi : sc.meaningEn})</span>
+                              <span className="text-[11px] font-mono text-outline tabular-nums">
+                                {mindmap.center.officialJlpt} · {mindmap.center.strokes}n
+                              </span>
+                            </div>
+                            <div className="text-xs font-semibold text-on-surface truncate">
+                              {isVi ? mindmap.center.shortMeaningVi : mindmap.center.shortMeaningEn}
+                              {isVi && mindmap.center.hanViet ? ` · ${mindmap.center.hanViet}` : ''}
+                            </div>
+                            <div className="text-[11px] text-outline truncate">
+                              {formatCompactOnKun(mindmap.center)}
+                            </div>
+                            <div className="text-[10px] font-mono text-outline tabular-nums pt-0.5 truncate">
+                              {cMeta.srsText}
+                              {centerDensity ? ` · ${centerDensity.densityPct}%` : ''}
+                            </div>
+                          </div>
+
+                          <div className="p-3 rounded-md bg-surface-container-low border border-secondary/30 space-y-1">
+                            <div className="text-[10px] font-mono uppercase text-secondary">
+                              {t('Đang soi', 'Pinned')}
+                            </div>
+                            <div className="flex items-baseline justify-between gap-1">
+                              <span className="font-serif text-3xl font-bold text-on-surface leading-none">
+                                {pinnedDetail.char}
+                              </span>
+                              <span className="text-[11px] font-mono text-outline tabular-nums">
+                                {pEntry ? `${pEntry.officialJlpt} · ${pEntry.strokes}n` : t('Đối chiếu', 'Ref')}
+                              </span>
+                            </div>
+                            <div className="text-xs font-semibold text-on-surface truncate">
+                              {pEntry
+                                ? `${isVi ? pEntry.shortMeaningVi : pEntry.shortMeaningEn}${isVi && pEntry.hanViet ? ` · ${pEntry.hanViet}` : ''}`
+                                : t('Chữ đối chiếu', 'Reference Kanji')}
+                            </div>
+                            <div className="text-[11px] text-outline truncate">
+                              {formatCompactOnKun(pEntry)}
+                            </div>
+                            <div className="text-[10px] font-mono text-outline tabular-nums pt-0.5 truncate">
+                              {pMeta
+                                ? `${pMeta.srsText}${pDensity ? ` · ${pDensity.densityPct}%` : ''}`
+                                : t('Ngoài phạm vi lọc', 'Outside filter')}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })()}
+
+                    {/* Blind Recall Self-Grade Controls inside Sticky Inspector */}
+                    {blindMode !== 'off' && pinnedDetail.entry && (() => {
+                      const pBlindStatus = blindMap[pinnedDetail.char];
+                      return (
+                        <div className="p-3 rounded-md bg-primary-fixed/20 border border-primary/30 space-y-2">
+                          <div className="flex items-center justify-between gap-2 text-xs">
+                            <span className="font-semibold text-primary">
+                              {t('Tự chấm ôn tập (SM-2)', 'Self-Grade Recall (SM-2)')}
                             </span>
-                          ))}
+                            {pBlindStatus === 'known' ? (
+                              <span className="font-mono text-tertiary font-semibold">
+                                {t('✓ Đã chấm: Nhớ', '✓ Marked Known')}
+                              </span>
+                            ) : pBlindStatus === 'forgot' ? (
+                              <span className="font-mono text-red-700 font-semibold">
+                                {t('↻ Đã chấm: Quên', '↻ Marked Forgot')}
+                              </span>
+                            ) : (
+                              <span className="font-mono text-outline">
+                                {t('Chờ tự chấm', 'Pending')}
+                              </span>
+                            )}
+                          </div>
+                          <div className="grid grid-cols-2 gap-2">
+                            <button
+                              type="button"
+                              onClick={() => pinnedDetail.entry && gradeBlindNode(pinnedDetail.entry, 'good')}
+                              className={`min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-md text-xs font-semibold border cursor-pointer transition-colors ${
+                                pBlindStatus === 'known'
+                                  ? 'bg-tertiary text-on-primary border-tertiary'
+                                  : 'bg-surface-container-lowest border-tertiary/45 text-tertiary hover:bg-tertiary-fixed/25'
+                              }`}
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                              <span>{t('Nhớ rõ', 'Known')}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => pinnedDetail.entry && gradeBlindNode(pinnedDetail.entry, 'again')}
+                              className={`min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-md text-xs font-semibold border cursor-pointer transition-colors ${
+                                pBlindStatus === 'forgot'
+                                  ? 'bg-red-700 text-white border-red-700'
+                                  : 'bg-surface-container-lowest border-red-600/45 text-red-700 hover:bg-red-500/10'
+                              }`}
+                            >
+                              <RotateCcw className="w-3.5 h-3.5" />
+                              <span>{t('Quên', 'Forgot')}</span>
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })()}
+
+                    {/* Primary Action Row for Pinned Node */}
+                    <div className="flex flex-wrap items-center gap-2">
+                      {pinnedDetail.entry && (
+                        <button
+                          type="button"
+                          onClick={() => navigateCenter(pinnedDetail.char)}
+                          className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-md bg-primary text-on-primary text-xs font-semibold hover:opacity-95 cursor-pointer whitespace-nowrap"
+                        >
+                          <Crosshair className="w-3.5 h-3.5" />
+                          <span>
+                            {t(`Đặt 「${pinnedDetail.char}」 làm tâm mới`, `Make 「${pinnedDetail.char}」 Center`)}
+                          </span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          speakJapanese(
+                            pinnedDetail.compounds[0]?.word ??
+                              pinnedDetail.entry?.compounds[0]?.word ??
+                              pinnedDetail.char
+                          )
+                        }
+                        className="min-h-[44px] px-3 py-2 rounded-md bg-surface-container-low border border-on-surface/10 text-secondary hover:text-primary cursor-pointer"
+                        title={t('Nghe phát âm', 'Play audio')}
+                      >
+                        <Volume2 className="w-4 h-4" />
+                      </button>
+                      {pinnedDetail.entry && (() => {
+                        const pSrs = getKanjiSrsStatus(pinnedDetail.char, kanjiSrsIndex).status;
+                        return (
+                          <button
+                            type="button"
+                            disabled={pSrs !== 'unqueued'}
+                            onClick={() => pinnedDetail.entry && queueKanjiEntry(pinnedDetail.entry)}
+                            className={`min-h-[44px] px-3 py-2 rounded-md text-xs font-semibold cursor-pointer whitespace-nowrap disabled:cursor-default ${
+                              pSrs === 'mastered'
+                                ? 'bg-tertiary-fixed/40 text-tertiary'
+                                : pSrs !== 'unqueued'
+                                  ? 'bg-secondary-fixed/40 text-secondary'
+                                  : 'bg-surface-container-low border border-primary/30 text-primary hover:bg-primary-fixed/20'
+                            }`}
+                          >
+                            {pSrs === 'mastered'
+                              ? t('✓ Thuộc', '✓ Mastered')
+                              : pSrs !== 'unqueued'
+                                ? t('● Trong SRS', '● In SRS')
+                                : t('+ SRS', '+ SRS')}
+                          </button>
+                        );
+                      })()}
+                    </div>
+
+                    {/* Connection Reasons Breakdown */}
+                    <div className="space-y-3 pt-2 border-t border-outline-variant/15">
+                      <div className="text-[11px] font-mono uppercase tracking-wider text-outline">
+                        {t('Lý do kết nối', 'Why Connected')} ·{' '}
+                        {pinnedDetail.kinds.map(relationShortLabel).join(' · ')}
+                      </div>
+
+                      {pinnedDetail.kinds.includes('confusable') && (
+                        <div className="p-3 rounded-md bg-amber-500/10 border border-amber-600/30 space-y-1">
+                          <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-800">
+                            <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                            <span>{t('Điểm dễ nhầm hình tự', 'Visual Lookalike Cue')}</span>
+                          </div>
+                          <p className="text-xs text-on-surface-variant leading-relaxed">
+                            {(isVi
+                              ? pinnedDetail.confusableTipsVi[0]
+                              : pinnedDetail.confusableTipsEn[0]) ||
+                              t(
+                                `So sánh kỹ từng nét khác nhau giữa 「${mindmap.center.char}」 và 「${pinnedDetail.char}」.`,
+                                `Compare stroke differences carefully between 「${mindmap.center.char}」 and 「${pinnedDetail.char}」.`
+                              )}
+                          </p>
+                        </div>
+                      )}
+
+                      {pinnedDetail.kinds.includes('antonym') && (
+                        <div className="p-2.5 rounded-md bg-teal-500/8 border border-teal-700/30 text-xs text-on-surface-variant space-y-1">
+                          <div className="inline-flex items-center gap-1.5 font-semibold text-teal-800">
+                            <ArrowLeftRight className="w-3.5 h-3.5 shrink-0" />
+                            <span>{t('Cặp đối nghĩa trực tiếp', 'Direct Antonym Pair')}</span>
+                          </div>
+                          <p className="leading-relaxed">
+                            {(isVi
+                              ? pinnedDetail.antonymNotesVi[0]
+                              : pinnedDetail.antonymNotesEn[0]) ||
+                              `${mindmap.center.char} ↔ ${pinnedDetail.char}`}
+                          </p>
+                        </div>
+                      )}
+
+                      {pinnedDetail.kinds.includes('component') && pinnedDetail.sharedComponents.length > 0 && (
+                        <div className="p-2.5 rounded-md bg-violet-500/8 border border-violet-700/25 text-xs text-on-surface-variant space-y-1">
+                          <div className="font-semibold text-violet-800">
+                            {t('Thành phần cấu tạo chung:', 'Shared Structural Components:')}
+                          </div>
+                          <div className="flex flex-wrap gap-2">
+                            {pinnedDetail.sharedComponents.map((sc, scIdx) => (
+                              <span key={`${sc.normalizedKey}-${scIdx}`} className="inline-flex items-center gap-1">
+                                <span className="font-serif text-sm font-bold text-on-surface">
+                                  {sc.glyph}
+                                </span>
+                                <span>({isVi ? sc.meaningVi : sc.meaningEn})</span>
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {pinnedDetail.kinds.includes('phonetic') && (
+                        <div className="p-2.5 rounded-md bg-surface-container-low border border-secondary/25 text-xs text-on-surface-variant">
+                          <span className="font-semibold text-secondary">
+                            {t('Chung thanh phù:', 'Shared Phonetic:')}{' '}
+                          </span>
+                          {mindmap.center.phoneticFamily
+                            ? `${mindmap.center.phoneticFamily.primitive} → ${mindmap.center.phoneticFamily.onyomi}`
+                            : mindmap.center.onyomi.split('・')[0]}{' '}
+                          ({mindmap.center.char}: {mindmap.center.onyomi.split('・')[0]} · {pinnedDetail.char}:{' '}
+                          {pinnedDetail.entry?.onyomi.split('・')[0] ?? '—'})
+                        </div>
+                      )}
+
+                      {pinnedDetail.kinds.includes('radical') && (
+                        <div className="p-2.5 rounded-md bg-surface-container-low border border-primary/20 text-xs text-on-surface-variant">
+                          <span className="font-semibold text-primary">
+                            {t('Chung bộ thủ:', 'Shared Radical:')}{' '}
+                          </span>
+                          {mindmap.center.radicalNormalized} ({mindmap.center.radical})
+                        </div>
+                      )}
+
+                      {pinnedDetail.compounds.length > 0 && (
+                        <div className="space-y-2">
+                          <div className="text-xs font-semibold text-tertiary">
+                            {t(
+                              `Từ ghép chứa 「${mindmap.center.char}」 & 「${pinnedDetail.char}」 (${pinnedDetail.compounds.length})`,
+                              `Shared Compounds with 「${mindmap.center.char}」 & 「${pinnedDetail.char}」 (${pinnedDetail.compounds.length})`
+                            )}
+                          </div>
+                          <div className="space-y-1.5 max-h-72 overflow-y-auto pr-0.5">
+                            {pinnedDetail.compounds.map((comp, cIdx) => {
+                              const queued = isWordInSrs(comp.word);
+                              const rubySegs = buildCompoundRubySegments(
+                                comp.word,
+                                comp.reading,
+                                showFurigana
+                              );
+                              const compDensity = computeCompoundJlptUsageDensity(
+                                comp.word,
+                                mindmap.center,
+                                pinnedDetail.entry,
+                                catalog,
+                                cIdx
+                              );
+                              return (
+                                <div
+                                  key={`${pinnedDetail.char}:${comp.word}:${cIdx}`}
+                                  className="relative overflow-hidden flex items-center justify-between gap-2 px-2.5 py-2 rounded-sm bg-surface-container-low border border-outline-variant/15"
+                                >
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex flex-wrap items-baseline gap-2">
+                                      <span className="font-serif text-sm font-bold text-on-surface">
+                                        <RubyText segments={rubySegs} disableSmart />
+                                      </span>
+                                      {!showFurigana && (
+                                        <span className="text-[11px] text-outline">{comp.reading}</span>
+                                      )}
+                                      {showRomaji && comp.romaji && (
+                                        <span className="text-[11px] font-mono text-outline">
+                                          {comp.romaji}
+                                        </span>
+                                      )}
+                                      <span
+                                        className={`text-[10px] font-mono tabular-nums ${densityTierStyles(compDensity.tier).text}`}
+                                      >
+                                        {compDensity.jlpt} · {compDensity.densityPct}%
+                                      </span>
+                                    </div>
+                                    <div className="text-[11px] text-on-surface-variant">
+                                      {isVi ? comp.meaningVi : comp.meaningEn}
+                                    </div>
+                                  </div>
+                                  <div className="flex items-center gap-1 shrink-0">
+                                    <button
+                                      type="button"
+                                      onClick={() => speakJapanese(comp.word)}
+                                      className="p-1.5 rounded-sm bg-surface-container-lowest text-secondary hover:text-primary cursor-pointer"
+                                      title={t('Nghe từ ghép', 'Play audio')}
+                                    >
+                                      <Volume2 className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={queued}
+                                      onClick={() =>
+                                        queueCompoundWord(
+                                          comp.word,
+                                          comp.reading,
+                                          isVi ? comp.meaningVi : comp.meaningEn,
+                                          pinnedDetail.entry?.lesson ?? mindmap.center.lesson,
+                                          pinnedDetail.entry?.officialJlpt ?? mindmap.center.officialJlpt
+                                        )
+                                      }
+                                      className="px-2 py-1 rounded-sm text-[11px] font-semibold bg-primary text-on-primary disabled:opacity-45 cursor-pointer whitespace-nowrap"
+                                    >
+                                      {queued ? t('✓ SRS', '✓ SRS') : t('+ SRS', '+ SRS')}
+                                    </button>
+                                  </div>
+                                  <span
+                                    className={`absolute left-0 bottom-0 h-[1.5px] ${densityTierStyles(compDensity.tier).bar}`}
+                                    style={{ width: `${compDensity.densityPct}%` }}
+                                  />
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </>
+                ) : (
+                  /* CASE A: CENTER KANJI DEEP OVERVIEW */
+                  <>
+                    <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-outline-variant/15">
+                      <div className="text-xs font-mono uppercase tracking-wider text-outline font-semibold">
+                        {t('Tổng quan chữ tâm', 'Center Inspector')}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-[11px] font-mono text-outline tabular-nums">
+                          {mindmap.center.officialJlpt}
+                          {mindmap.center.lesson >= 1
+                            ? ` · L${String(mindmap.center.lesson).padStart(2, '0')}`
+                            : mindmap.center.sourceTier === 'joyo_extended'
+                              ? ` · ${mindmap.center.grade ? (mindmap.center.grade === 8 ? t('THCS', 'Gr S') : t(`Lớp ${mindmap.center.grade}`, `Gr ${mindmap.center.grade}`)) : 'Jōyō'}`
+                              : ''}
+                          {mindmap.center.frequency ? ` · #${mindmap.center.frequency}` : ''}
+                        </span>
+                        {isFullscreen && (
+                          <button
+                            type="button"
+                            onClick={() => setFullscreenDrawerOpen(false)}
+                            className="p-1 rounded-sm text-outline hover:text-primary cursor-pointer"
+                            title={t('Thu gọn ngăn kéo (Esc)', 'Collapse drawer (Esc)')}
+                          >
+                            <PanelRightClose className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Center Header Identity */}
+                    <div className="flex items-start gap-3.5">
+                      <div className="w-16 h-16 rounded-lg bg-primary-fixed/30 border border-primary/25 flex items-center justify-center font-serif text-4xl font-bold text-primary shrink-0">
+                        {mindmap.center.char}
+                      </div>
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="text-base font-bold text-on-surface leading-snug">
+                          {isVi ? mindmap.center.meaningVi : mindmap.center.meaningEn}
+                        </div>
+                        <div className="text-[11px] font-mono text-outline tabular-nums">
+                          {isVi && mindmap.center.hanViet ? `${mindmap.center.hanViet} · ` : ''}
+                          {mindmap.center.strokes} {t('nét', 'strokes')} · {t('Bộ', 'Rad')}{' '}
+                          {mindmap.center.radicalNormalized}
+                          {centerDensity
+                            ? ` · ${t('Mật độ', 'Density')} ${centerDensity.densityPct}%`
+                            : ''}
+                        </div>
+                        <div className="text-xs text-on-surface-variant">
+                          <span className="text-secondary font-medium">On:</span> {mindmap.center.onyomi || '—'} ·{' '}
+                          <span className="text-tertiary font-medium">Kun:</span> {mindmap.center.kunyomi || '—'}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Dual Progress Metrics (No pills) */}
+                    {(() => {
+                      const { srsText, writeText } = formatSrsSummary(mindmap.center.char);
+                      return (
+                        <div className="px-3 py-2 rounded-md bg-surface-container-low border border-outline-variant/15 text-xs font-mono text-on-surface-variant flex flex-wrap items-center justify-between gap-2 tabular-nums">
+                          <span>{srsText}</span>
+                          <span>{writeText}</span>
+                        </div>
+                      );
+                    })()}
+
+                    {/* Audio + SRS */}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          speakJapanese(mindmap.center.compounds[0]?.word ?? mindmap.center.char)
+                        }
+                        className="min-h-[44px] px-3 py-2 rounded-md bg-surface-container-low border border-on-surface/10 text-secondary hover:text-primary inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer"
+                      >
+                        <Volume2 className="w-4 h-4" />
+                        <span>{t('Nghe', 'Speak')}</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={centerSrs.status !== 'unqueued'}
+                        onClick={() => queueKanjiEntry(mindmap.center)}
+                        className={`flex-1 min-h-[44px] px-3 py-2 rounded-md text-xs font-semibold cursor-pointer whitespace-nowrap disabled:cursor-default ${
+                          centerSrs.status === 'mastered'
+                            ? 'bg-tertiary-fixed/40 text-tertiary'
+                            : centerSrs.status !== 'unqueued'
+                              ? 'bg-secondary-fixed/40 text-secondary'
+                              : 'bg-primary text-on-primary'
+                        }`}
+                      >
+                        {centerSrs.status === 'mastered'
+                          ? t('✓ Đã thuộc SRS', '✓ Mastered')
+                          : centerSrs.status !== 'unqueued'
+                            ? t('● Đang ôn SRS', '● In SRS')
+                            : t('+ Nạp vào SRS', '+ Add to SRS')}
+                      </button>
+                    </div>
+
+                    {/* Quick Mnemonic */}
+                    {(isVi ? mindmap.center.mnemonicVi : mindmap.center.mnemonicEn) && (
+                      <p className="text-xs text-on-surface-variant leading-relaxed pt-1 border-t border-outline-variant/15">
+                        {isVi ? mindmap.center.mnemonicVi : mindmap.center.mnemonicEn}
+                      </p>
+                    )}
+
+                    {/* Quick Pin for Confusable Twins */}
+                    {mindmap.confusablePeers.length > 0 && (
+                      <div className="space-y-2 pt-2 border-t border-outline-variant/15">
+                        <div className="text-xs font-semibold text-amber-800 inline-flex items-center gap-1.5">
+                          <AlertTriangle className="w-3.5 h-3.5" />
+                          <span>{t('Bấm để soi cặp dễ nhầm:', 'Click to compare lookalikes:')}</span>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {mindmap.confusablePeers.map((cp) => {
+                            const isCpHiddenMeaning =
+                              blindMode === 'hide-meaning' && !blindMap[cp.char];
+                            return (
+                              <button
+                                key={cp.char}
+                                type="button"
+                                onClick={() => {
+                                  if (blindMode !== 'off' && !blindMap[cp.char]) {
+                                    revealBlindNode(cp.char);
+                                  }
+                                  setPinnedChar(cp.char);
+                                }}
+                                className="min-h-[44px] inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-surface-container-low border border-amber-600/30 hover:border-amber-700 text-xs cursor-pointer"
+                              >
+                                <span className="font-serif text-base font-bold text-on-surface">
+                                  {cp.char}
+                                </span>
+                                <span className="text-on-surface-variant">
+                                  {isCpHiddenMeaning
+                                    ? '•••'
+                                    : isVi
+                                      ? cp.shortMeaningVi
+                                      : cp.shortMeaningEn}
+                                </span>
+                              </button>
+                            );
+                          })}
                         </div>
                       </div>
                     )}
 
-                    {pinnedDetail.kinds.includes('phonetic') && (
-                      <div className="p-2.5 rounded-md bg-surface-container-low border border-secondary/25 text-xs text-on-surface-variant">
-                        <span className="font-semibold text-secondary">
-                          {t('Chung thanh phù:', 'Shared Phonetic:')}{' '}
+                    {/* Top Compound Vocabulary Bridges */}
+                    <div className="space-y-2 pt-2 border-t border-outline-variant/15">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-tertiary">
+                          {t('Từ ghép cầu nối tiêu biểu', 'Top Compound Bridges')}
                         </span>
-                        {mindmap.center.phoneticFamily
-                          ? `${mindmap.center.phoneticFamily.primitive} → ${mindmap.center.phoneticFamily.onyomi}`
-                          : mindmap.center.onyomi.split('・')[0]}{' '}
-                        ({mindmap.center.char}: {mindmap.center.onyomi.split('・')[0]} · {pinnedDetail.char}:{' '}
-                        {pinnedDetail.entry?.onyomi.split('・')[0] ?? '—'})
+                        <button
+                          type="button"
+                          onClick={() => onJumpToTab('lexicon')}
+                          className="text-[11px] font-semibold text-primary hover:underline cursor-pointer whitespace-nowrap"
+                        >
+                          {t('Mở kho từ ghép →', 'All Compounds →')}
+                        </button>
                       </div>
-                    )}
 
-                    {pinnedDetail.kinds.includes('radical') && (
-                      <div className="p-2.5 rounded-md bg-surface-container-low border border-primary/20 text-xs text-on-surface-variant">
-                        <span className="font-semibold text-primary">
-                          {t('Chung bộ thủ:', 'Shared Radical:')}{' '}
-                        </span>
-                        {mindmap.center.radicalNormalized} ({mindmap.center.radical})
-                      </div>
-                    )}
-
-                    {pinnedDetail.compounds.length > 0 && (
-                      <div className="space-y-2">
-                        <div className="text-xs font-semibold text-tertiary">
-                          {t(
-                            `Từ ghép chứa 「${mindmap.center.char}」 & 「${pinnedDetail.char}」 (${pinnedDetail.compounds.length})`,
-                            `Shared Compounds with 「${mindmap.center.char}」 & 「${pinnedDetail.char}」 (${pinnedDetail.compounds.length})`
-                          )}
-                        </div>
-                        <div className="space-y-1.5 max-h-72 overflow-y-auto pr-0.5">
-                          {pinnedDetail.compounds.map((comp, cIdx) => {
+                      {mindmap.compoundBridges.length === 0 ? (
+                        <p className="text-xs text-outline">
+                          {t('Chưa có từ ghép liên kết chéo trong phạm vi đang chọn.', 'No cross-character compound bridges in active scope.')}
+                        </p>
+                      ) : (
+                        <div className="space-y-1.5">
+                          {mindmap.compoundBridges.slice(0, 4).map((bridge, bIdx) => {
+                            const comp = bridge.compounds[0];
+                            if (!comp) return null;
                             const queued = isWordInSrs(comp.word);
                             const rubySegs = buildCompoundRubySegments(
                               comp.word,
                               comp.reading,
                               showFurigana
                             );
+                            const compDensity = computeCompoundJlptUsageDensity(
+                              comp.word,
+                              mindmap.center,
+                              bridge.partner,
+                              catalog,
+                              bIdx
+                            );
                             return (
                               <div
-                                key={`${pinnedDetail.char}:${comp.word}:${cIdx}`}
-                                className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-sm bg-surface-container-low border border-outline-variant/15"
+                                key={`${bridge.partner.char}:${comp.word}:${bIdx}`}
+                                className="relative overflow-hidden flex items-center justify-between gap-2 px-2.5 py-2 rounded-sm bg-surface-container-low border border-outline-variant/15"
                               >
-                                <div className="min-w-0">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (blindMode !== 'off' && !blindMap[bridge.partner.char]) {
+                                      revealBlindNode(bridge.partner.char);
+                                    }
+                                    setPinnedChar(bridge.partner.char);
+                                  }}
+                                  className="min-w-0 flex-1 text-left cursor-pointer group"
+                                >
                                   <div className="flex flex-wrap items-baseline gap-2">
-                                    <span className="font-serif text-sm font-bold text-on-surface">
+                                    <span className="font-serif text-sm font-bold text-on-surface group-hover:text-primary">
                                       <RubyText segments={rubySegs} disableSmart />
                                     </span>
                                     {!showFurigana && (
@@ -3921,11 +5365,16 @@ export function KanjiMindmapPanel({
                                         {comp.romaji}
                                       </span>
                                     )}
+                                    <span
+                                      className={`text-[10px] font-mono tabular-nums ${densityTierStyles(compDensity.tier).text}`}
+                                    >
+                                      {compDensity.jlpt} · {compDensity.densityPct}%
+                                    </span>
                                   </div>
-                                  <div className="text-[11px] text-on-surface-variant">
+                                  <div className="text-[11px] text-on-surface-variant truncate">
                                     {isVi ? comp.meaningVi : comp.meaningEn}
                                   </div>
-                                </div>
+                                </button>
                                 <div className="flex items-center gap-1 shrink-0">
                                   <button
                                     type="button"
@@ -3943,8 +5392,8 @@ export function KanjiMindmapPanel({
                                         comp.word,
                                         comp.reading,
                                         isVi ? comp.meaningVi : comp.meaningEn,
-                                        pinnedDetail.entry?.lesson ?? mindmap.center.lesson,
-                                        pinnedDetail.entry?.officialJlpt ?? mindmap.center.officialJlpt
+                                        bridge.partner.lesson,
+                                        bridge.partner.officialJlpt
                                       )
                                     }
                                     className="px-2 py-1 rounded-sm text-[11px] font-semibold bg-primary text-on-primary disabled:opacity-45 cursor-pointer whitespace-nowrap"
@@ -3952,227 +5401,29 @@ export function KanjiMindmapPanel({
                                     {queued ? t('✓ SRS', '✓ SRS') : t('+ SRS', '+ SRS')}
                                   </button>
                                 </div>
+                                <span
+                                  className={`absolute left-0 bottom-0 h-[1.5px] ${densityTierStyles(compDensity.tier).bar}`}
+                                  style={{ width: `${compDensity.densityPct}%` }}
+                                />
                               </div>
                             );
                           })}
                         </div>
-                      </div>
-                    )}
-                  </div>
-                </>
-              ) : (
-                /* CASE A: CENTER KANJI DEEP OVERVIEW */
-                <>
-                  <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-outline-variant/15">
-                    <div className="text-xs font-mono uppercase tracking-wider text-outline font-semibold">
-                      {t('Tổng quan chữ tâm', 'Center Inspector')}
+                      )}
                     </div>
-                    <span className="text-[11px] font-mono text-outline tabular-nums">
-                      {mindmap.center.officialJlpt}
-                      {mindmap.center.lesson >= 1
-                        ? ` · L${String(mindmap.center.lesson).padStart(2, '0')}`
-                        : mindmap.center.sourceTier === 'joyo_extended'
-                          ? ` · ${mindmap.center.grade ? (mindmap.center.grade === 8 ? t('THCS', 'Gr S') : t(`Lớp ${mindmap.center.grade}`, `Gr ${mindmap.center.grade}`)) : 'Jōyō'}`
-                          : ''}
-                      {mindmap.center.frequency ? ` · #${mindmap.center.frequency}` : ''}
-                    </span>
-                  </div>
-
-                  {/* Center Header Identity */}
-                  <div className="flex items-start gap-3.5">
-                    <div className="w-16 h-16 rounded-lg bg-primary-fixed/30 border border-primary/25 flex items-center justify-center font-serif text-4xl font-bold text-primary shrink-0">
-                      {mindmap.center.char}
-                    </div>
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <div className="text-base font-bold text-on-surface leading-snug">
-                        {isVi ? mindmap.center.meaningVi : mindmap.center.meaningEn}
-                      </div>
-                      <div className="text-[11px] font-mono text-outline tabular-nums">
-                        {isVi && mindmap.center.hanViet ? `${mindmap.center.hanViet} · ` : ''}
-                        {mindmap.center.strokes} {t('nét', 'strokes')} · {t('Bộ', 'Rad')}{' '}
-                        {mindmap.center.radicalNormalized}
-                      </div>
-                      <div className="text-xs text-on-surface-variant">
-                        <span className="text-secondary font-medium">On:</span> {mindmap.center.onyomi || '—'} ·{' '}
-                        <span className="text-tertiary font-medium">Kun:</span> {mindmap.center.kunyomi || '—'}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Dual Progress Metrics (No pills) */}
-                  {(() => {
-                    const { srsText, writeText } = formatSrsSummary(mindmap.center.char);
-                    return (
-                      <div className="px-3 py-2 rounded-md bg-surface-container-low border border-outline-variant/15 text-xs font-mono text-on-surface-variant flex flex-wrap items-center justify-between gap-2 tabular-nums">
-                        <span>{srsText}</span>
-                        <span>{writeText}</span>
-                      </div>
-                    );
-                  })()}
-
-                  {/* Audio + SRS */}
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        speakJapanese(mindmap.center.compounds[0]?.word ?? mindmap.center.char)
-                      }
-                      className="min-h-[44px] px-3 py-2 rounded-md bg-surface-container-low border border-on-surface/10 text-secondary hover:text-primary inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer"
-                    >
-                      <Volume2 className="w-4 h-4" />
-                      <span>{t('Nghe', 'Speak')}</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={centerSrs.status !== 'unqueued'}
-                      onClick={() => queueKanjiEntry(mindmap.center)}
-                      className={`flex-1 min-h-[44px] px-3 py-2 rounded-md text-xs font-semibold cursor-pointer whitespace-nowrap disabled:cursor-default ${
-                        centerSrs.status === 'mastered'
-                          ? 'bg-tertiary-fixed/40 text-tertiary'
-                          : centerSrs.status !== 'unqueued'
-                            ? 'bg-secondary-fixed/40 text-secondary'
-                            : 'bg-primary text-on-primary'
-                      }`}
-                    >
-                      {centerSrs.status === 'mastered'
-                        ? t('✓ Đã thuộc SRS', '✓ Mastered')
-                        : centerSrs.status !== 'unqueued'
-                          ? t('● Đang ôn SRS', '● In SRS')
-                          : t('+ Nạp vào SRS', '+ Add to SRS')}
-                    </button>
-                  </div>
-
-                  {/* Quick Mnemonic */}
-                  {(isVi ? mindmap.center.mnemonicVi : mindmap.center.mnemonicEn) && (
-                    <p className="text-xs text-on-surface-variant leading-relaxed pt-1 border-t border-outline-variant/15">
-                      {isVi ? mindmap.center.mnemonicVi : mindmap.center.mnemonicEn}
-                    </p>
-                  )}
-
-                  {/* Quick Pin for Confusable Twins */}
-                  {mindmap.confusablePeers.length > 0 && (
-                    <div className="space-y-2 pt-2 border-t border-outline-variant/15">
-                      <div className="text-xs font-semibold text-amber-800 inline-flex items-center gap-1.5">
-                        <AlertTriangle className="w-3.5 h-3.5" />
-                        <span>{t('Bấm để soi cặp dễ nhầm:', 'Click to compare lookalikes:')}</span>
-                      </div>
-                      <div className="flex flex-wrap gap-1.5">
-                        {mindmap.confusablePeers.map((cp) => (
-                          <button
-                            key={cp.char}
-                            type="button"
-                            onClick={() => setPinnedChar(cp.char)}
-                            className="min-h-[44px] inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-surface-container-low border border-amber-600/30 hover:border-amber-700 text-xs cursor-pointer"
-                          >
-                            <span className="font-serif text-base font-bold text-on-surface">
-                              {cp.char}
-                            </span>
-                            <span className="text-on-surface-variant">
-                              {isVi ? cp.shortMeaningVi : cp.shortMeaningEn}
-                            </span>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Top Compound Vocabulary Bridges */}
-                  <div className="space-y-2 pt-2 border-t border-outline-variant/15">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-tertiary">
-                        {t('Từ ghép cầu nối tiêu biểu', 'Top Compound Bridges')}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => onJumpToTab('lexicon')}
-                        className="text-[11px] font-semibold text-primary hover:underline cursor-pointer whitespace-nowrap"
-                      >
-                        {t('Mở kho từ ghép →', 'All Compounds →')}
-                      </button>
-                    </div>
-
-                    {mindmap.compoundBridges.length === 0 ? (
-                      <p className="text-xs text-outline">
-                        {t('Chưa có từ ghép liên kết chéo trong phạm vi đang chọn.', 'No cross-character compound bridges in active scope.')}
-                      </p>
-                    ) : (
-                      <div className="space-y-1.5">
-                        {mindmap.compoundBridges.slice(0, 4).map((bridge, bIdx) => {
-                          const comp = bridge.compounds[0];
-                          if (!comp) return null;
-                          const queued = isWordInSrs(comp.word);
-                          const rubySegs = buildCompoundRubySegments(
-                            comp.word,
-                            comp.reading,
-                            showFurigana
-                          );
-                          return (
-                            <div
-                              key={`${bridge.partner.char}:${comp.word}:${bIdx}`}
-                              className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-sm bg-surface-container-low border border-outline-variant/15"
-                            >
-                              <button
-                                type="button"
-                                onClick={() => setPinnedChar(bridge.partner.char)}
-                                className="min-w-0 flex-1 text-left cursor-pointer group"
-                              >
-                                <div className="flex flex-wrap items-baseline gap-2">
-                                  <span className="font-serif text-sm font-bold text-on-surface group-hover:text-primary">
-                                    <RubyText segments={rubySegs} disableSmart />
-                                  </span>
-                                  {!showFurigana && (
-                                    <span className="text-[11px] text-outline">{comp.reading}</span>
-                                  )}
-                                  {showRomaji && comp.romaji && (
-                                    <span className="text-[11px] font-mono text-outline">
-                                      {comp.romaji}
-                                    </span>
-                                  )}
-                                </div>
-                                <div className="text-[11px] text-on-surface-variant truncate">
-                                  {isVi ? comp.meaningVi : comp.meaningEn}
-                                </div>
-                              </button>
-                              <div className="flex items-center gap-1 shrink-0">
-                                <button
-                                  type="button"
-                                  onClick={() => speakJapanese(comp.word)}
-                                  className="p-1.5 rounded-sm bg-surface-container-lowest text-secondary hover:text-primary cursor-pointer"
-                                  title={t('Nghe từ ghép', 'Play audio')}
-                                >
-                                  <Volume2 className="w-3.5 h-3.5" />
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={queued}
-                                  onClick={() =>
-                                    queueCompoundWord(
-                                      comp.word,
-                                      comp.reading,
-                                      isVi ? comp.meaningVi : comp.meaningEn,
-                                      bridge.partner.lesson,
-                                      bridge.partner.officialJlpt
-                                    )
-                                  }
-                                  className="px-2 py-1 rounded-sm text-[11px] font-semibold bg-primary text-on-primary disabled:opacity-45 cursor-pointer whitespace-nowrap"
-                                >
-                                  {queued ? t('✓ SRS', '✓ SRS') : t('+ SRS', '+ SRS')}
-                                </button>
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                </>
-              )}
-            </div>
-          </aside>
+                  </>
+                )}
+              </div>
+            </aside>
+          )}
         </div>
       ) : (
         /* MODE 4: 70/30 TỪ ĐIỂN BỘ THỦ & CẤU TRÚC HEN-TSUKURI (偏旁) */
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start kanji-panel-fade-slide">
+        <div
+          className={`grid grid-cols-1 lg:grid-cols-12 gap-5 items-start kanji-panel-fade-slide ${
+            isFullscreen ? 'flex-1 min-h-0 overflow-y-auto pr-1' : ''
+          }`}
+        >
           {/* LEFT 70% WORKSPACE (lg:col-span-8): Hen-tsukuri Position Strip + 214 Kangxi Grid */}
           <div className="lg:col-span-8 min-w-0 space-y-4">
             <div className="bg-surface-container-lowest rounded-lg border border-on-surface/10 p-4 space-y-3">

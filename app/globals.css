@@ -227,6 +227,20 @@ select:focus-visible {
   animation: kanjiPanelFadeSlide 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+@keyframes kanjiMindmapFlow {
+  from {
+    stroke-dashoffset: 24;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.kanji-mindmap-edge-flow {
+  stroke-dasharray: 6 6;
+  animation: kanjiMindmapFlow 1.25s linear infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,
