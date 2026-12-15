@@ -67,13 +67,14 @@ export default function createNextConfig(phase: string): NextConfig {
         '**/design/**',
       ],
     },
+    productionBrowserSourceMaps: false,
     experimental: {
       devtoolSegmentExplorer: false,
       optimizePackageImports: ['lucide-react', 'motion'],
-      cpus: 4,
-      memoryBasedWorkersCount: true,
-      webpackBuildWorker: true,
-      parallelServerBuildTraces: true,
+      cpus: 1,
+      memoryBasedWorkersCount: false,
+      webpackBuildWorker: false,
+      parallelServerBuildTraces: false,
       preloadEntriesOnStart: false,
     },
     ...(isDev
