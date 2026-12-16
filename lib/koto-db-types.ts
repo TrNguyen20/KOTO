@@ -185,9 +185,12 @@ export interface UserAccountRecord {
   lastLoginAt?: unknown;
 }
 
+export type AuthProviderKind = 'google' | 'password' | 'multi';
+
 export interface UserPrivateRecord {
   uid: string;
   email: string;
+  authProvider?: AuthProviderKind;
   photoURL: string;
   updatedAt?: unknown;
 }
@@ -326,6 +329,7 @@ export interface LearnerAnalyticsRow {
 export interface AdminUserRow {
   account: UserAccountRecord;
   email: string;
+  authProvider?: AuthProviderKind;
   photoURL: string;
   progress?: UserProgressPayload;
   srsCards?: SrsCardRecord[];

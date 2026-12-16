@@ -481,4 +481,89 @@ describe('KOTO Firestore Security Rules (Emulator Suite)', () => {
     await assertSucceeds(studentDb.doc('users/student_1/progress/main').delete());
     await assertSucceeds(studentDb.doc('users/student_1').delete());
   });
+
+  it('blocks anonymous and unverified accounts from Firestore and enforces strict verified email PII on private/info', async () => {
+    const unverifiedDb = testEnv
+      .authenticatedContext('unverified_u1', {
+        email: 'unverified@example.com',
+        email_verified: false,
+        firebase: {
+          sign_in_provider: 'password',
+        },
+      })
+      .firestore();
+
+    const verifiedPassDb = testEnv
+      .authenticatedContext('pass_u1', {
+        email: 'verified_pass@example.com',
+        email_verified: true,
+        firebase: {
+          sign_in_provider: 'password',
+        },
+      })
+      .firestore();
+
+    const anonDb = testEnv
+      .authenticatedContext('anon_u1', {
+        firebase: {
+          sign_in_provider: 'anonymous',
+        },
+      })
+      .firestore();
+
+    // Anonymous guest users must be blocked from writing or reading Firestore
+    await assertFails(
+      anonDb.doc('users/anon_u1').set(buildValidUserDoc('anon_u1', { status: 'pending' }))
+    );
+    await assertFails(anonDb.doc('users/anon_u1').get());
+    await assertFails(anonDb.collection('curriculumOverrides').limit(5).get());
+
+    // Unverified Email/Password user must be blocked from creating or reading Firestore
+    await assertFails(
+      unverifiedDb.doc('users/unverified_u1').set(buildValidUserDoc('unverified_u1'))
+    );
+    await assertFails(unverifiedDb.doc('users/unverified_u1').get());
+
+    // Verified Email/Password user cannot self-assign admin or active status
+    await assertFails(
+      verifiedPassDb.doc('users/pass_u1').set(buildValidUserDoc('pass_u1', { role: 'admin', status: 'active' }))
+    );
+    await assertFails(
+      verifiedPassDb.doc('users/pass_u1').set(buildValidUserDoc('pass_u1', { status: 'active' }))
+    );
+
+    // Valid verified Email/Password pending signup
+    await assertSucceeds(verifiedPassDb.doc('users/pass_u1').set(buildValidUserDoc('pass_u1')));
+    await assertSucceeds(
+      verifiedPassDb.doc('users/pass_u1/private/info').set({
+        uid: 'pass_u1',
+        email: 'verified_pass@example.com',
+        authProvider: 'password',
+        photoURL: '',
+        updatedAt: serverTs(),
+      })
+    );
+
+    // Empty email or unauthorized phoneNumber / phone provider in private/info must fail
+    await assertFails(
+      verifiedPassDb.doc('users/pass_u1/private/info').set({
+        uid: 'pass_u1',
+        email: '',
+        authProvider: 'password',
+        photoURL: '',
+        updatedAt: serverTs(),
+      })
+    );
+    await assertFails(
+      verifiedPassDb.doc('users/pass_u1/private/info').set({
+        uid: 'pass_u1',
+        email: 'verified_pass@example.com',
+        phoneNumber: '+84912345678',
+        authProvider: 'password',
+        photoURL: '',
+        updatedAt: serverTs(),
+      })
+    );
+  });
 });
+

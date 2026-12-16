@@ -1,10 +1,20 @@
 import { initializeApp, getApp, getApps } from 'firebase/app';
 import {
+  createUserWithEmailAndPassword,
+  EmailAuthProvider,
   getAuth,
   GoogleAuthProvider,
+  linkWithCredential,
+  linkWithPopup,
   onAuthStateChanged,
+  reauthenticateWithCredential,
   reauthenticateWithPopup,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInAnonymously,
+  signInWithEmailAndPassword,
   signInWithPopup,
+  updateProfile,
   User,
 } from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
@@ -154,6 +164,24 @@ export function initAuth(
   });
 }
 
+export async function getAuthTokenClaims(user: User): Promise<{
+  signInProvider: string | null;
+  emailVerified: boolean;
+}> {
+  try {
+    const tokenResult = await user.getIdTokenResult();
+    return {
+      signInProvider: tokenResult.signInProvider ?? null,
+      emailVerified: tokenResult.claims.email_verified === true || user.emailVerified,
+    };
+  } catch {
+    return {
+      signInProvider: user.providerData[0]?.providerId ?? null,
+      emailVerified: user.emailVerified,
+    };
+  }
+}
+
 export async function googleSignIn(
   forceSelectAccount = false
 ): Promise<{ user: User; accessToken: string | null }> {
@@ -169,6 +197,122 @@ export async function googleSignIn(
   } finally {
     isSigningIn = false;
   }
+}
+
+export async function registerWithEmail(
+  email: string,
+  password: string,
+  displayName?: string
+): Promise<{ user: User; accessToken: null }> {
+  isSigningIn = true;
+  try {
+    const cred = await createUserWithEmailAndPassword(auth, email, password);
+    const trimmedName = (displayName || '').trim().slice(0, 120);
+    if (trimmedName) {
+      await updateProfile(cred.user, { displayName: trimmedName });
+    }
+    await sendEmailVerification(cred.user);
+    clearSheetsAccessToken();
+    return { user: cred.user, accessToken: null };
+  } finally {
+    isSigningIn = false;
+  }
+}
+
+export async function signInWithEmail(
+  email: string,
+  password: string
+): Promise<{ user: User; accessToken: null }> {
+  isSigningIn = true;
+  try {
+    const cred = await signInWithEmailAndPassword(auth, email, password);
+    clearSheetsAccessToken();
+    return { user: cred.user, accessToken: null };
+  } finally {
+    isSigningIn = false;
+  }
+}
+
+export async function resendVerificationEmail(): Promise<void> {
+  const user = auth.currentUser;
+  if (!user) throw new Error('No signed-in user.');
+  await sendEmailVerification(user);
+}
+
+export async function sendPasswordReset(email: string): Promise<void> {
+  await sendPasswordResetEmail(auth, email);
+}
+
+export async function reloadCurrentAuthUser(): Promise<User | null> {
+  const user = auth.currentUser;
+  if (!user) return null;
+  await user.reload();
+  await user.getIdToken(true);
+  return auth.currentUser;
+}
+
+export async function signInAsGuest(): Promise<{ user: User; accessToken: null }> {
+  isSigningIn = true;
+  try {
+    const cred = await signInAnonymously(auth);
+    clearSheetsAccessToken();
+    return { user: cred.user, accessToken: null };
+  } finally {
+    isSigningIn = false;
+  }
+}
+
+export async function linkCurrentUserWithGoogle(): Promise<User> {
+  const user = auth.currentUser;
+  if (!user) throw new Error('No signed-in user.');
+  isSigningIn = true;
+  try {
+    loginProvider.setCustomParameters({ prompt: 'select_account' });
+    const res = await linkWithPopup(user, loginProvider);
+    await res.user.getIdToken(true);
+    return res.user;
+  } finally {
+    isSigningIn = false;
+  }
+}
+
+export async function linkCurrentUserWithEmail(
+  email: string,
+  password: string,
+  displayName?: string
+): Promise<User> {
+  const user = auth.currentUser;
+  if (!user) throw new Error('No signed-in user.');
+  isSigningIn = true;
+  try {
+    const cred = EmailAuthProvider.credential(email, password);
+    const res = await linkWithCredential(user, cred);
+    const trimmedName = (displayName || '').trim().slice(0, 120);
+    if (trimmedName && !res.user.displayName) {
+      await updateProfile(res.user, { displayName: trimmedName });
+    }
+    if (!res.user.emailVerified) {
+      await sendEmailVerification(res.user);
+    }
+    await res.user.getIdToken(true);
+    return res.user;
+  } finally {
+    isSigningIn = false;
+  }
+}
+
+export async function reauthenticateWithGooglePopup(): Promise<void> {
+  const user = auth.currentUser;
+  if (!user) throw new Error('No signed-in user.');
+  loginProvider.setCustomParameters({ prompt: 'select_account' });
+  await reauthenticateWithPopup(user, loginProvider);
+}
+
+export async function reauthenticateWithEmailPassword(password: string): Promise<void> {
+  const user = auth.currentUser;
+  if (!user || !user.email) throw new Error('No email account signed in.');
+  const cred = EmailAuthProvider.credential(user.email, password);
+  await reauthenticateWithCredential(user, cred);
 }
 
 export interface SheetsAuthResult {
@@ -213,9 +357,7 @@ export async function authorizeGoogleSheets(): Promise<SheetsAuthResult> {
       errorMessage: 'Google OAuth completed without returning a Sheets access token.',
     };
   } catch (err) {
-    const rawCode =
-      (err as { code?: string })?.code ||
-      'oauth-error';
+    const rawCode = (err as { code?: string })?.code || 'oauth-error';
     const rawMsg = err instanceof Error ? err.message : String(err);
     const normalized = `${rawCode} ${rawMsg}`.toLowerCase();
 
@@ -226,7 +368,10 @@ export async function authorizeGoogleSheets(): Promise<SheetsAuthResult> {
       errorCode = 'auth/unauthorized-domain';
     } else if (normalized.includes('popup-blocked')) {
       errorCode = 'auth/popup-blocked';
-    } else if (normalized.includes('popup-closed-by-user') || normalized.includes('cancelled-popup-request')) {
+    } else if (
+      normalized.includes('popup-closed-by-user') ||
+      normalized.includes('cancelled-popup-request')
+    ) {
       errorCode = 'auth/popup-closed-by-user';
     } else if (normalized.includes('user-mismatch')) {
       errorCode = 'auth/user-mismatch';
@@ -257,7 +402,9 @@ export async function deleteCurrentAuthUser(): Promise<void> {
     clearSheetsAccessToken();
   } catch (err) {
     const code = (err as { code?: string })?.code;
-    if (code === 'auth/requires-recent-login') {
+    const providerIds = user.providerData.map((p) => p.providerId);
+    const hasOnlyGoogle = providerIds.length === 1 && providerIds[0] === 'google.com';
+    if (code === 'auth/requires-recent-login' && hasOnlyGoogle) {
       loginProvider.setCustomParameters({ prompt: 'select_account' });
       await reauthenticateWithPopup(user, loginProvider);
       await user.delete();

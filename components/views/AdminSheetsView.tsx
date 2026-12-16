@@ -2063,7 +2063,14 @@ export function AdminSheetsView() {
                       <div className="font-semibold text-on-surface">
                         {row.account.displayName}
                       </div>
-                      <div className="text-[11px] font-mono text-outline">{row.email}</div>
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono text-outline">
+                        <span>{row.email}</span>
+                        {row.authProvider && (
+                          <span className="px-1 py-0.5 rounded-xs bg-surface-container text-[9px] uppercase text-outline">
+                            {row.authProvider}
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="py-2.5 pr-3">
                       <span

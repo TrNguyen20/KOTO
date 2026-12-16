@@ -7,13 +7,19 @@ import { LoginGateView } from '@/components/views/LoginGateView';
 
 function LoginPageContent() {
   const router = useRouter();
-  const { firebaseUser, userAccount, authLoading } = useKoto();
+  const { firebaseUser, userAccount, authLoading, isEmailUnverified } = useKoto();
 
   useEffect(() => {
-    if (!authLoading && firebaseUser && userAccount?.status === 'active') {
+    if (
+      !authLoading &&
+      firebaseUser &&
+      !firebaseUser.isAnonymous &&
+      !isEmailUnverified &&
+      userAccount?.status === 'active'
+    ) {
       router.replace('/');
     }
-  }, [authLoading, firebaseUser, userAccount?.status, router]);
+  }, [authLoading, firebaseUser, isEmailUnverified, userAccount?.status, router]);
 
   return <LoginGateView />;
 }

@@ -54,7 +54,7 @@
     },
     "UserPrivateProfile": {
       "title": "UserPrivateProfile",
-      "description": "Isolated PII sub-document holding user email and avatar URL.",
+      "description": "Isolated PII sub-document holding user verified email, auth provider metadata, and avatar URL.",
       "type": "object",
       "properties": {
         "uid": {
@@ -65,8 +65,14 @@
         },
         "email": {
           "type": "string",
-          "format": "email",
-          "maxLength": 180
+          "minLength": 3,
+          "maxLength": 180,
+          "description": "Primary verified email address."
+        },
+        "authProvider": {
+          "type": "string",
+          "enum": ["google", "password", "multi"],
+          "description": "Free-tier authentication provider associated with this account."
         },
         "photoURL": {
           "type": "string",

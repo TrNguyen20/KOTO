@@ -46,13 +46,15 @@ export const PRIVACY_SECTIONS: PrivacySectionItem[] = [
       'Chúng tôi chỉ thu thập lượng thông tin tối thiểu cần thiết để xác thực tài khoản, đồng bộ tiến độ học tiếng Nhật trên nhiều thiết bị và vận hành các công cụ luyện tập tương tác:',
     ],
     bulletsEn: [
-      'Google Account Profile Data (via Google OAuth / Firebase Authentication): When you sign in with Google, we receive your primary Google email address, display name, profile photo URL, and unique account identifier (openid, userinfo.email, userinfo.profile).',
+      'Authentication & Account Contact Data (via Firebase Authentication): Depending on the method you choose, we receive your Google profile (email, display name, photo URL, unique UID) or verified Email/Password address. Your email address is stored solely in your private sub-document (/users/{uid}/private/info), never in public workspace lists.',
+      'Local-First Anonymous Guest Trial: When using Guest Mode without signing in, your temporary study progress is stored strictly in your browser (localStorage and IndexedDB) with zero cloud writes until you explicitly link a permanent account.',
       'Learning Progress & Study Records: Lesson completion states, JLPT track selection, Spaced Repetition System (SRS) flashcard schedules, mock exam scores, writing practice submissions, and AI Sensei study session logs stored under your user profile.',
       'Browser Preferences & Offline Cache: Interface language (Vietnamese/English), Furigana and Romaji display preferences, audio synthesis cache, and offline lesson snapshots stored locally in your browser (localStorage and IndexedDB).',
       'Optional User-Provided Gemini API Key (BYOK): If you choose to activate AI Sensei or AI writing evaluation features with your own Google Gemini API key, that key is stored strictly in your browser localStorage and is never uploaded to our database or shared with other users.',
     ],
     bulletsVi: [
-      'Thông tin hồ sơ Google (qua Google OAuth / Firebase Authentication): Khi bạn đăng nhập bằng Google, hệ thống nhận địa chỉ email chính, tên hiển thị, đường dẫn ảnh đại diện và mã định danh tài khoản duy nhất (các quyền openid, userinfo.email, userinfo.profile).',
+      'Dữ liệu xác thực & Liên hệ tài khoản (qua Firebase Authentication): Tùy theo phương thức bạn chọn, hệ thống nhận hồ sơ Google (email, tên hiển thị, ảnh đại diện, mã UID) hoặc địa chỉ Email đã xác minh. Email chỉ được lưu trong phân vùng riêng tư (/users/{uid}/private/info), tách biệt khỏi bảng dữ liệu công khai.',
+      'Chế độ Học thử Cục bộ (Anonymous Guest): Khi chọn học thử không cần đăng nhập, tiến độ tạm thời chỉ được lưu cục bộ trên trình duyệt của bạn (localStorage và IndexedDB) và không ghi lên cơ sở dữ liệu đám mây cho tới khi bạn chủ động nâng cấp/liên kết tài khoản.',
       'Tiến độ học tập & Hồ sơ luyện tập: Trạng thái hoàn thành bài học, lộ trình JLPT đang theo học, lịch ôn tập thẻ ghi nhớ SRS, điểm thi thử JLPT, bài luyện viết và lịch sử phiên học với AI Sensei gắn với tài khoản của bạn.',
       'Tùy chọn trình duyệt & Bộ nhớ ngoại tuyến: Ngôn ngữ giao diện (Tiếng Việt/Tiếng Anh), chế độ hiển thị Furigana/Romaji, bộ đệm âm thanh và bản sao ngoại tuyến lưu cục bộ trên trình duyệt của bạn (localStorage và IndexedDB).',
       'Gemini API Key cá nhân tùy chọn (BYOK): Nếu bạn tự nhập Google Gemini API Key cá nhân để dùng tính năng AI Sensei hoặc chấm bài viết, khóa này chỉ được lưu cục bộ trong localStorage trên trình duyệt của bạn và không bao giờ được tải lên cơ sở dữ liệu hay chia sẻ cho người khác.',
@@ -70,13 +72,13 @@ export const PRIVACY_SECTIONS: PrivacySectionItem[] = [
       'Thông tin của bạn chỉ được xử lý nhằm cung cấp và nâng cao trải nghiệm học tiếng Nhật cá nhân:',
     ],
     bulletsEn: [
-      'Authentication & Access Governance: Verify your identity via Google Sign-In, manage workspace approval status (pending, active, or suspended), and protect your private study workspace from unauthorized access.',
+      'Authentication & Access Governance: Verify your identity via Google Sign-In or verified Email/Password, manage approval status (pending, active, or suspended), and protect your private workspace.',
       'Cross-Device Study Synchronization: Save and restore your vocabulary mastery, kanji strokes, grammar drills, SRS due queues, and exam history across browser sessions.',
       'Offline Continuity: Cache lesson packs and pending study actions locally so you can continue reviewing when your internet connection is unavailable and sync once reconnected.',
       'User-Initiated AI Assistance: When you trigger AI Sensei chat, speech, or composition feedback using your configured Gemini key, your study prompt is transmitted directly to the Google Gemini API to generate your response.',
     ],
     bulletsVi: [
-      'Xác thực & Quản lý quyền truy cập: Xác minh danh tính qua Google Sign-In, quản lý trạng thái kích hoạt tài khoản (chờ duyệt, đang hoạt động hoặc tạm khóa) và bảo vệ không gian học tập riêng tư của bạn.',
+      'Xác thực & Quản lý truy cập: Xác minh danh tính qua Google Sign-In hoặc Email/Mật khẩu đã xác minh, quản lý trạng thái kích hoạt (chờ duyệt, đang hoạt động hoặc tạm khóa) và bảo vệ không gian học tập riêng tư.',
       'Đồng bộ tiến độ đa thiết bị: Lưu trữ và khôi phục dữ liệu từ vựng, chữ Hán, ngữ pháp, hàng đợi ôn tập SRS và lịch sử bài thi giữa các phiên truy cập.',
       'Học tập ngoại tuyến liên tục: Lưu bộ đệm bài học và hàng đợi đồng bộ cục bộ để bạn vẫn có thể ôn tập khi mất kết nối mạng và tự động cập nhật khi có mạng trở lại.',
       'Hỗ trợ AI theo yêu cầu người dùng: Khi bạn chủ động gọi tính năng AI Sensei hoặc nhận xét bài viết bằng Gemini API Key đã cấu hình, nội dung câu hỏi học tập được gửi trực tiếp tới Google Gemini API để phản hồi cho bạn.',

@@ -62,7 +62,12 @@ import {
 import { MinnaReadingQuestion } from '@/lib/minna-types';
 import { localizeAccountRole, localizeAccountStatus } from '@/lib/koto-i18n';
 import { stripOptionEnglishGloss } from '@/lib/minna/jlpt-standards';
-import { BOOTSTRAP_ADMIN_EMAIL } from '@/lib/koto-db-types';
+import { formatAuthContactDisplay } from '@/lib/auth-helpers';
+import {
+  GuestUpgradeCard,
+  LinkedProvidersCard,
+  SelfDeleteAccountCard,
+} from '@/components/AccountSecurityCards';
 
 /* ============================================================================
  * 1. SRS Review Center View
@@ -2707,6 +2712,7 @@ export function SettingsView() {
   const {
     userAccount,
     userEmail,
+    isGuestSession,
     isSavingCloud,
     signOut,
     setRoute,
@@ -2736,7 +2742,6 @@ export function SettingsView() {
     activeJlpt,
     setActiveJlpt,
     resetLocalProgress,
-    deleteMyAccount,
     showToast,
     uiLocale,
     setUiLocale,
@@ -2751,10 +2756,6 @@ export function SettingsView() {
   } = useKoto();
   const { pack: activeLessonPack } = useMinnaLesson(activeLessonNumber);
   const [confirmReset, setConfirmReset] = useState(false);
-  const [confirmDeleteStep, setConfirmDeleteStep] = useState(false);
-  const [deleteConfirmInput, setDeleteConfirmInput] = useState('');
-  const [deletingAccount, setDeletingAccount] = useState(false);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [apiKeyInput, setApiKeyInput] = useState('');
   const [showApiKey, setShowApiKey] = useState(false);
   const [apiKeyError, setApiKeyError] = useState<string | null>(null);
@@ -2859,12 +2860,18 @@ export function SettingsView() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-sm font-bold text-on-surface">
             <UserCheck className="w-4 h-4 text-primary" />
-            <span>{t('Hồ sơ Học viên đã xác thực', 'Authenticated Learner Profile')}</span>
+            <span>
+              {isGuestSession
+                ? t('Phiên Học thử Cục bộ (Guest)', 'Local Guest Trial Session')
+                : t('Hồ sơ Học viên đã xác thực', 'Authenticated Learner Profile')}
+            </span>
           </div>
           <span className="text-[11px] font-mono text-outline">
-            {isSavingCloud
-              ? t('Đang đồng bộ Firestore...', 'Syncing to Firestore...')
-              : t('Đồng bộ đám mây đang bật', 'Cloud Sync Active')}
+            {isGuestSession
+              ? t('Chỉ lưu cục bộ (0 ghi Firestore)', 'Local Only (Zero Cloud Writes)')
+              : isSavingCloud
+                ? t('Đang đồng bộ Firestore...', 'Syncing to Firestore...')
+                : t('Đồng bộ đám mây đang bật', 'Cloud Sync Active')}
           </span>
         </div>
 
@@ -2878,16 +2885,24 @@ export function SettingsView() {
             </div>
           </div>
           <div>
-            <div className="text-outline text-[10px] font-mono uppercase">Email</div>
-            <div className="font-mono text-on-surface mt-0.5 truncate">{userEmail}</div>
+            <div className="text-outline text-[10px] font-mono uppercase">
+              {t('Thông tin xác thực', 'Auth Contact')}
+            </div>
+            <div className="font-mono text-on-surface mt-0.5 truncate">
+              {formatAuthContactDisplay(userEmail, isGuestSession, uiLocale)}
+            </div>
           </div>
           <div>
             <div className="text-outline text-[10px] font-mono uppercase">
               {t('Vai trò & Trạng thái', 'Role & Access')}
             </div>
             <div className="font-mono font-semibold text-primary mt-0.5 uppercase">
-              {localizeAccountRole(userAccount?.role, uiLocale)} ·{' '}
-              {localizeAccountStatus(userAccount?.status, uiLocale)}
+              {isGuestSession
+                ? t('Học thử · Cục bộ', 'Guest · Local')
+                : `${localizeAccountRole(userAccount?.role, uiLocale)} · ${localizeAccountStatus(
+                    userAccount?.status,
+                    uiLocale
+                  )}`}
             </div>
           </div>
           <div>
@@ -2911,18 +2926,20 @@ export function SettingsView() {
               {t('Đồng bộ đám mây gần nhất', 'Latest Cloud Merge')}
             </div>
             <div className="font-mono text-on-surface mt-0.5 tabular-nums truncate">
-              {lastCloudSyncAtMs
-                ? `${new Date(lastCloudSyncAtMs).toLocaleTimeString([], {
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  })}${lastSyncOriginLabel ? ` · ${lastSyncOriginLabel}` : ''}`
-                : t('Đang đồng bộ nền', 'Background sync active')}
+              {isGuestSession
+                ? t('Chưa kích hoạt (Cục bộ)', 'Not linked (Local only)')
+                : lastCloudSyncAtMs
+                  ? `${new Date(lastCloudSyncAtMs).toLocaleTimeString([], {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}${lastSyncOriginLabel ? ` · ${lastSyncOriginLabel}` : ''}`
+                  : t('Đang đồng bộ nền', 'Background sync active')}
             </div>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-          {userAccount?.role === 'admin' ? (
+          {userAccount?.role === 'admin' && !isGuestSession ? (
             <button
               type="button"
               onClick={() => setRoute('admin-database')}
@@ -2932,10 +2949,15 @@ export function SettingsView() {
             </button>
           ) : (
             <span className="text-[11px] text-outline">
-              {t(
-                'Mọi dữ liệu học tập được lưu riêng tư theo tài khoản của bạn.',
-                'All progress is stored privately per user account.'
-              )}
+              {isGuestSession
+                ? t(
+                    'Liên kết tài khoản ở thẻ bên dưới để đồng bộ sang thiết bị khác.',
+                    'Upgrade your guest session below to sync progress across devices.'
+                  )
+                : t(
+                    'Mọi dữ liệu học tập được lưu riêng tư theo tài khoản của bạn.',
+                    'All progress is stored privately per user account.'
+                  )}
             </span>
           )}
           <button
@@ -2944,10 +2966,16 @@ export function SettingsView() {
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md border border-on-surface/15 text-xs font-semibold text-on-surface hover:bg-surface-container-low cursor-pointer"
           >
             <LogOut className="w-3.5 h-3.5" />
-            <span>{t('Đăng xuất', 'Sign Out')}</span>
+            <span>{isGuestSession ? t('Thoát học thử', 'Exit Guest') : t('Đăng xuất', 'Sign Out')}</span>
           </button>
         </div>
       </div>
+
+      {/* Guest Upgrade Card (when in Anonymous Guest Trial) */}
+      <GuestUpgradeCard />
+
+      {/* Linked Sign-In Methods (when verified & active) */}
+      <LinkedProvidersCard />
 
       {/* BYOK Gemini API Key & Hybrid TTS Engine Card */}
       <div
@@ -3541,102 +3569,7 @@ export function SettingsView() {
         </div>
 
         {/* Permanent Self-Delete Account */}
-        <div className="p-4 rounded-md bg-surface-container-low border border-error/35 space-y-3">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <div className="text-xs font-semibold text-error">
-                {t('Xóa vĩnh viễn tài khoản KOTO', 'Delete Account Permanently')}
-              </div>
-              <div className="text-xs text-outline mt-0.5">
-                {userEmail.toLowerCase() === BOOTSTRAP_ADMIN_EMAIL.toLowerCase()
-                  ? t(
-                      'Tài khoản Quản trị gốc (Bootstrap Admin) được bảo vệ khỏi tự xóa.',
-                      'The root Bootstrap Admin account is protected from self-deletion.'
-                    )
-                  : t(
-                      'Xóa toàn bộ hồ sơ Firestore, subcollections, dữ liệu offline và tài khoản Firebase Auth. Không thể hoàn tác.',
-                      'Permanently removes your Firestore profile, subcollections, offline cache, and Firebase Auth account. This cannot be undone.'
-                    )}
-              </div>
-            </div>
-
-            {userEmail.toLowerCase() !== BOOTSTRAP_ADMIN_EMAIL.toLowerCase() &&
-              !confirmDeleteStep && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDeleteError(null);
-                    setDeleteConfirmInput('');
-                    setConfirmDeleteStep(true);
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm border border-error/50 text-error text-xs font-semibold hover:bg-error-container/30 cursor-pointer shrink-0"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  <span>{t('Xóa tài khoản', 'Delete Account')}</span>
-                </button>
-              )}
-          </div>
-
-          {confirmDeleteStep && (
-            <div className="pt-3 border-t border-error/20 space-y-2.5">
-              <div className="text-[11px] font-mono text-on-surface-variant">
-                {t(
-                  'Nhập chính xác chữ DELETE để xác nhận xóa vĩnh viễn:',
-                  'Type DELETE in uppercase to confirm permanent account removal:'
-                )}
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <input
-                  type="text"
-                  value={deleteConfirmInput}
-                  onChange={(e) => setDeleteConfirmInput(e.target.value)}
-                  placeholder="DELETE"
-                  autoComplete="off"
-                  spellCheck={false}
-                  className="w-40 px-3 py-1.5 rounded-sm bg-surface-container-lowest border border-error/40 font-mono text-xs text-on-surface outline-none focus:border-error"
-                />
-                <button
-                  type="button"
-                  disabled={deleteConfirmInput.trim() !== 'DELETE' || deletingAccount}
-                  onClick={async () => {
-                    setDeletingAccount(true);
-                    setDeleteError(null);
-                    try {
-                      await deleteMyAccount();
-                    } catch (err) {
-                      setDeleteError(
-                        err instanceof Error
-                          ? err.message
-                          : t('Không thể xóa tài khoản.', 'Unable to delete account.')
-                      );
-                    } finally {
-                      setDeletingAccount(false);
-                    }
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm bg-error text-on-error text-xs font-semibold cursor-pointer disabled:opacity-45"
-                >
-                  {deletingAccount && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  <span>{t('Xóa vĩnh viễn ngay', 'Delete Forever')}</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={deletingAccount}
-                  onClick={() => {
-                    setConfirmDeleteStep(false);
-                    setDeleteConfirmInput('');
-                    setDeleteError(null);
-                  }}
-                  className="px-3 py-1.5 rounded-sm bg-surface-container-lowest border border-on-surface/10 text-xs font-semibold text-on-surface cursor-pointer"
-                >
-                  {t('Hủy', 'Cancel')}
-                </button>
-              </div>
-              {deleteError && (
-                <div className="text-[11px] text-error font-mono">{deleteError}</div>
-              )}
-            </div>
-          )}
-        </div>
+        <SelfDeleteAccountCard />
       </div>
     </div>
   );

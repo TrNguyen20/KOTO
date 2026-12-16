@@ -34,6 +34,7 @@ import {
   LogOut,
   Loader2,
   Lock,
+  UserRound,
 } from 'lucide-react';
 import { useKoto } from '@/context/KotoContext';
 import { AiKeyModal } from '@/components/AiKeyModal';
@@ -91,6 +92,7 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
   const {
     userAccount,
     userPhotoUrl,
+    isGuestSession,
     signOut,
     route,
     setRoute,
@@ -696,9 +698,11 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
                 {shortName}
               </div>
               <div className="text-[10px] text-outline">
-                {userAccount?.role === 'admin'
-                  ? t('Quản trị', 'Admin')
-                  : t(`Lộ trình ${activeJlpt}`, `${activeJlpt} Track`)}
+                {isGuestSession
+                  ? t('Học thử cục bộ', 'Guest Local')
+                  : userAccount?.role === 'admin'
+                    ? t('Quản trị', 'Admin')
+                    : t(`Lộ trình ${activeJlpt}`, `${activeJlpt} Track`)}
               </div>
             </div>
           </button>
@@ -708,6 +712,27 @@ export function KotoShell({ children }: { children: React.ReactNode }) {
       {/* Main Content Canvas */}
       <main className="lg:pl-[260px] pt-16 min-h-screen flex flex-col">
         <div className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 md:py-8">
+          {isGuestSession && (
+            <div className="mb-5 p-3.5 rounded-md bg-secondary-fixed/35 border border-secondary/30 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 text-xs text-on-surface min-w-0">
+                <UserRound className="w-4 h-4 text-secondary shrink-0" />
+                <span>
+                  {t(
+                    'Bạn đang ở Chế độ Học thử (Anonymous): tiến độ chỉ lưu cục bộ trên trình duyệt này.',
+                    'Guest Trial Active: progress is saved locally in this browser with zero cloud sync.'
+                  )}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRoute('settings')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm bg-secondary text-on-secondary text-xs font-semibold hover:opacity-95 cursor-pointer shrink-0"
+              >
+                <span>{t('Nâng cấp & Lưu vĩnh viễn', 'Upgrade & Sync')}</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
           {children}
         </div>
 

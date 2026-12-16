@@ -19,17 +19,21 @@ service cloud.firestore {
       return resource.data;
     }
 
-    function isSignedIn() {
+    function isVerifiedEmailUser() {
       return request.auth != null && request.auth.token.email_verified == true;
     }
 
+    function isSignedIn() {
+      return isVerifiedEmailUser();
+    }
+
     function isBootstrapAdmin() {
-      return isSignedIn() && request.auth.token.email == 'trung.persie96@gmail.com';
+      return isVerifiedEmailUser() && request.auth.token.email == 'trung.persie96@gmail.com';
     }
 
     function isAdmin() {
       return isBootstrapAdmin() || (
-        isSignedIn() &&
+        isVerifiedEmailUser() &&
         exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' &&
         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'active'
@@ -102,9 +106,10 @@ service cloud.firestore {
 
     function isValidPrivateProfile(data, userId) {
       return data.keys().hasAll(['uid', 'email', 'photoURL', 'updatedAt']) &&
-      data.keys().hasOnly(['uid', 'email', 'photoURL', 'updatedAt']) &&
+      data.keys().hasOnly(['uid', 'email', 'authProvider', 'photoURL', 'updatedAt']) &&
       data.uid == userId &&
       data.email is string && data.email.size() >= 3 && data.email.size() <= 180 &&
+      (!('authProvider' in data) || data.authProvider in ['google', 'password', 'multi']) &&
       data.photoURL is string && data.photoURL.size() <= 500 &&
       data.updatedAt is timestamp;
     }
@@ -569,7 +574,7 @@ service cloud.firestore {
         isValidPrivateProfile(incoming(), userId) &&
         incoming().uid == existing().uid &&
         incoming().updatedAt == request.time &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['email', 'photoURL', 'updatedAt']);
+        incoming().diff(existing()).affectedKeys().hasOnly(['email', 'authProvider', 'photoURL', 'updatedAt']);
 
       allow delete: if isValidId(userId) && isValidId(docId) && docId == 'info' && (isOwner(userId) || isAdmin());
     }

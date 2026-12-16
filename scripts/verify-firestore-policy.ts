@@ -33,7 +33,8 @@ function runChecks(): void {
   );
   check(
     'Email verification enforced in isSignedIn()',
-    /function isSignedIn\(\)[\s\S]*?request\.auth\.token\.email_verified == true/.test(rules),
+    /function isVerifiedEmailUser\(\)[\s\S]*?request\.auth\.token\.email_verified == true/.test(rules) &&
+      /function isSignedIn\(\)[\s\S]*?isVerifiedEmailUser\(\)/.test(rules),
     'Unverified emails must never pass isSignedIn().'
   );
   check(
@@ -150,8 +151,76 @@ function runChecks(): void {
       emuTests.includes('susp_u') &&
       emuTests.includes('curriculumOverrides/n2_custom') &&
       emuTests.includes('examAttempts/ex_1') &&
-      emuTests.includes("studentDb.doc('users/student_1').delete()"),
-    'tests/firestore.rules.test.ts must cover spoof admin, pending/suspended lockouts, N2/N1 overrides, immutable exam attempts, and self-delete.'
+      emuTests.includes("studentDb.doc('users/student_1').delete()") &&
+      emuTests.includes('unverified_u1') &&
+      emuTests.includes('anon_u1'),
+    'tests/firestore.rules.test.ts must cover spoof admin, pending/suspended lockouts, N2/N1 overrides, immutable exam attempts, unverified isolation, anonymous isolation, and self-delete.'
+  );
+
+  // 8. Supreme Governance & Zero-Billing Free-Tier Policy
+  const securitySpec = readFile('security_spec.md');
+  check(
+    'Supreme security_spec.md enforces Default No Billing and mandatory dev confirmation (Có / Không)',
+    securitySpec.includes('NO BILLING') &&
+      securitySpec.includes('Spark Plan') &&
+      securitySpec.includes('Có / Không') &&
+      securitySpec.includes('Yes / No'),
+    'security_spec.md must enforce default-no-billing and explicit dev confirmation before any billing code.'
+  );
+
+  check(
+    'Strict Free-Tier auth rules lock Firestore and Admin to verified email without Phone Auth',
+    !rules.includes('isPhoneAuthUser') &&
+      !rules.includes("'phoneNumber'") &&
+      /function isSignedIn\(\)[\s\S]*?isVerifiedEmailUser\(\)/.test(rules) &&
+      rules.includes("'authProvider'"),
+    'firestore.rules must enforce email_verified == true and forbid Phone Auth / phoneNumber PII.'
+  );
+
+  const bannedBillingPatterns = [
+    /\bmultiFactor\b/,
+    /\bgetMultiFactorResolver\b/,
+    /\bPhoneMultiFactorGenerator\b/,
+    /\bsignInWithPhoneNumber\b/,
+    /\blinkWithPhoneNumber\b/,
+    /\breauthenticateWithPhoneNumber\b/,
+    /\bPhoneAuthProvider\b/,
+    /\bRecaptchaVerifier\b/,
+    /auth\/billing-not-enabled/,
+    /Identity Platform/i,
+    /Blaze Plan/i,
+  ];
+  const sourceDirs = ['app', 'components', 'context', 'lib'];
+  const billingViolations: string[] = [];
+
+  function walkSourceFiles(dirRel: string) {
+    const absDir = path.join(root, dirRel);
+    if (!fs.existsSync(absDir)) return;
+    for (const entry of fs.readdirSync(absDir, { withFileTypes: true })) {
+      const nextRel = path.join(dirRel, entry.name);
+      if (entry.isDirectory()) {
+        walkSourceFiles(nextRel);
+      } else if (/\.(ts|tsx)$/.test(entry.name)) {
+        const content = readFile(nextRel);
+        for (const pattern of bannedBillingPatterns) {
+          if (pattern.test(content)) {
+            billingViolations.push(`${nextRel} matched ${pattern.toString()}`);
+          }
+        }
+      }
+    }
+  }
+
+  for (const dir of sourceDirs) {
+    walkSourceFiles(dir);
+  }
+
+  check(
+    'Source code contains zero billing-gated Firebase Auth APIs (SMS MFA, Phone Auth, Blaze/Identity Platform)',
+    billingViolations.length === 0,
+    billingViolations.length > 0
+      ? `Found billing-gated references: ${billingViolations.join('; ')}`
+      : 'No billing-gated references found.'
   );
 
   let failed = 0;

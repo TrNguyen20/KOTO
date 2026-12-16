@@ -24,11 +24,25 @@ import {
   clearSheetsAccessToken,
   deleteCurrentAuthUser,
   getAccessToken,
+  getAuthTokenClaims,
   getSheetsTokenMeta,
   googleSignIn,
   initAuth,
+  linkCurrentUserWithEmail,
+  linkCurrentUserWithGoogle,
+  reauthenticateWithEmailPassword,
+  reauthenticateWithGooglePopup,
+  registerWithEmail,
+  reloadCurrentAuthUser,
+  resendVerificationEmail,
+  sendPasswordReset,
+  signInAsGuest,
+  signInWithEmail,
   signOutUser,
 } from '@/lib/firebase';
+import {
+  localizeFirebaseAuthError,
+} from '@/lib/auth-helpers';
 import {
   batchSyncPendingOpsToFirestore,
   clearUserSubcollectionsForReset,
@@ -168,6 +182,13 @@ export interface LessonSkillPatch {
   writingTotal?: number;
 }
 
+export interface AuthActionResult {
+  ok: boolean;
+  error?: string;
+  errorCode?: string;
+  isProviderDisabled?: boolean;
+}
+
 interface KotoContextValue {
   // Auth & User Access Control
   authLoading: boolean;
@@ -175,11 +196,38 @@ interface KotoContextValue {
   userAccount: UserAccountRecord | null;
   userEmail: string;
   userPhotoUrl: string;
+  isGuestSession: boolean;
+  isEmailUnverified: boolean;
   hasOAuthToken: boolean;
   oauthTokenExpiresAtMs: number | null;
   authError: string | null;
+  clearAuthError: () => void;
   isSavingCloud: boolean;
   signInWithGoogle: (forceConsent?: boolean) => Promise<void>;
+  signInWithEmailAccount: (email: string, password: string) => Promise<AuthActionResult>;
+  registerWithEmailAccount: (
+    email: string,
+    password: string,
+    displayName?: string
+  ) => Promise<AuthActionResult>;
+  resendEmailVerification: () => Promise<AuthActionResult>;
+  sendPasswordResetLink: (email: string) => Promise<AuthActionResult>;
+  checkEmailVerificationStatus: () => Promise<{ verified: boolean; error?: string }>;
+  startGuestTrial: () => Promise<AuthActionResult>;
+  upgradeAccountWithGoogle: () => Promise<AuthActionResult>;
+  upgradeAccountWithEmail: (
+    email: string,
+    password: string,
+    displayName?: string
+  ) => Promise<AuthActionResult>;
+  linkGoogleToCurrentAccount: () => Promise<AuthActionResult>;
+  linkEmailToCurrentAccount: (
+    email: string,
+    password: string,
+    displayName?: string
+  ) => Promise<AuthActionResult>;
+  reauthenticateGoogleForSensitiveAction: () => Promise<AuthActionResult>;
+  reauthenticatePasswordForSensitiveAction: (password: string) => Promise<AuthActionResult>;
   authorizeSheetsOAuth: () => Promise<{ ok: boolean; error?: string; errorCode?: string }>;
   invalidateSheetsToken: () => void;
   signOut: () => Promise<void>;
@@ -457,10 +505,14 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
   const [userAccount, setUserAccount] = useState<UserAccountRecord | null>(null);
   const [userEmail, setUserEmail] = useState('');
   const [userPhotoUrl, setUserPhotoUrl] = useState('');
+  const [isEmailUnverified, setIsEmailUnverified] = useState(false);
   const [hasOAuthToken, setHasOAuthToken] = useState(false);
   const [oauthTokenExpiresAtMs, setOAuthTokenExpiresAtMs] = useState<number | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
   const [isSavingCloud, setIsSavingCloud] = useState(false);
+  const lastSensitiveReauthAtMsRef = useRef<number>(0);
+
+  const isGuestSession = Boolean(firebaseUser?.isAnonymous);
 
   // Navigation & Selected Entities
   const [route, setRoute] = useState<KotoRoute>('dashboard');
@@ -833,10 +885,88 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
     return count;
   }, []);
 
+  const clearAuthError = useCallback(() => {
+    setAuthError(null);
+  }, []);
+
   const hydrateFromUser = useCallback(
     async (user: User, accessToken: string | null) => {
       setAuthError(null);
       try {
+        // 0A. Anonymous Guest Trial (Option 1 Local-First: zero Firestore reads/writes)
+        if (user.isAnonymous) {
+          setIsEmailUnverified(false);
+          const cachedSnapshot = await getLearnerSnapshotFromIdb(user.uid).catch(() => null);
+          let localStorageProgress: Omit<UserProgressPayload, 'updatedAt'> | null = null;
+          if (!cachedSnapshot && typeof window !== 'undefined') {
+            try {
+              const raw = window.localStorage.getItem(`koto_state_v2_${user.uid}`);
+              if (raw) {
+                localStorageProgress = JSON.parse(raw) as Omit<UserProgressPayload, 'updatedAt'>;
+              }
+            } catch {
+              localStorageProgress = null;
+            }
+          }
+
+          const guestProgress =
+            cachedSnapshot?.progress ??
+            localStorageProgress ??
+            createZeroProgressPayload(user.uid, getIsoWeekKey());
+          const guestCards = cachedSnapshot?.srsCards ?? [];
+          const guestAttempts = cachedSnapshot?.examAttempts ?? [];
+          const guestSessions = cachedSnapshot?.senseiSessions ?? [];
+          const guestWritings = cachedSnapshot?.writingSubmissions ?? [];
+          const localOverrides = await getCurriculumOverridesFromIdb().catch(() => null);
+
+          setFirebaseUser(user);
+          setUserAccount({
+            uid: user.uid,
+            displayName: uiLocaleRef.current === 'vi' ? 'Khách học thử' : 'Guest Learner',
+            role: 'student',
+            status: 'active',
+            activeLessonNumber: guestProgress.activeLessonNumber,
+            completedLessonsCount: guestProgress.completedLessons.length,
+          });
+          setUserEmail('');
+          setUserPhotoUrl('');
+          setHasOAuthToken(false);
+          setOAuthTokenExpiresAtMs(null);
+          setSrsCards(guestCards);
+          setSrsNowMs(Date.now());
+          setExamAttempts(guestAttempts);
+          setSenseiSessions(guestSessions);
+          setWritingSubmissions(guestWritings);
+          applyProgressState(guestProgress, { fromRemote: true });
+          applyOverrides(localOverrides);
+          hydratedUidRef.current = user.uid;
+          lastSavedProgressSigRef.current = '';
+          lastSyncedAccountMetaRef.current = '';
+          setOfflineSyncPendingCount(0);
+          return;
+        }
+
+        // 0B. Verify token claims match firestore.rules isSignedIn() (email_verified == true) before touching Firestore
+        const claims = await getAuthTokenClaims(user);
+        if (!claims.emailVerified) {
+          hydratedUidRef.current = null;
+          setFirebaseUser(user);
+          setIsEmailUnverified(true);
+          setUserAccount(null);
+          setUserEmail(user.email || '');
+          setUserPhotoUrl(user.photoURL || '');
+          setHasOAuthToken(false);
+          setOAuthTokenExpiresAtMs(null);
+          setSrsCards([]);
+          setExamAttempts([]);
+          setSenseiSessions([]);
+          setWritingSubmissions([]);
+          applyOverrides(null);
+          return;
+        }
+
+        setIsEmailUnverified(false);
+
         // 1. Always inspect users/{uid} FIRST so pending/suspended accounts execute zero subcollection or override reads
         const { account, privateProfile, progress } = await ensureUserProvisioned(user);
 
@@ -984,6 +1114,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
 
         if (offlineSnap) {
           setFirebaseUser(user);
+          setIsEmailUnverified(false);
           setUserAccount({
             uid: user.uid,
             displayName: user.displayName || 'KOTO Learner',
@@ -1035,6 +1166,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         setUserAccount(null);
         setUserEmail('');
         setUserPhotoUrl('');
+        setIsEmailUnverified(false);
         setHasOAuthToken(false);
         setOAuthTokenExpiresAtMs(null);
         setRoute('dashboard');
@@ -1062,17 +1194,289 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         setHasOAuthToken(Boolean(accessToken || tokenMeta.token));
         setOAuthTokenExpiresAtMs(tokenMeta.expiresAtMs);
       } catch (err) {
-        const msg =
-          err instanceof Error
-            ? err.message
-            : uiLocale === 'vi'
-              ? 'Đăng nhập Google đã bị hủy.'
-              : 'Google sign-in was cancelled.';
-        setAuthError(msg);
+        const info = localizeFirebaseAuthError(err, uiLocale);
+        setAuthError(info.message);
         setAuthLoading(false);
       }
     },
     [hydrateFromUser, uiLocale]
+  );
+
+  const signInWithEmailAccount = useCallback(
+    async (email: string, password: string): Promise<AuthActionResult> => {
+      setAuthError(null);
+      setAuthLoading(true);
+      try {
+        const { user, accessToken } = await signInWithEmail(email, password);
+        await hydrateFromUser(user, accessToken);
+        return { ok: true };
+      } catch (err) {
+        const info = localizeFirebaseAuthError(err, uiLocale);
+        setAuthError(info.message);
+        setAuthLoading(false);
+        return {
+          ok: false,
+          error: info.message,
+          errorCode: info.code,
+          isProviderDisabled: info.isProviderDisabled,
+        };
+      }
+    },
+    [hydrateFromUser, uiLocale]
+  );
+
+  const registerWithEmailAccount = useCallback(
+    async (
+      email: string,
+      password: string,
+      displayName?: string
+    ): Promise<AuthActionResult> => {
+      setAuthError(null);
+      setAuthLoading(true);
+      try {
+        const { user, accessToken } = await registerWithEmail(email, password, displayName);
+        await hydrateFromUser(user, accessToken);
+        showToast(
+          uiLocale === 'vi'
+            ? 'Đã gửi email xác minh! Vui lòng kiểm tra hộp thư đến hoặc thư rác.'
+            : 'Verification email sent! Please check your inbox or spam folder.'
+        );
+        return { ok: true };
+      } catch (err) {
+        const info = localizeFirebaseAuthError(err, uiLocale);
+        setAuthError(info.message);
+        setAuthLoading(false);
+        return {
+          ok: false,
+          error: info.message,
+          errorCode: info.code,
+          isProviderDisabled: info.isProviderDisabled,
+        };
+      }
+    },
+    [hydrateFromUser, showToast, uiLocale]
+  );
+
+  const resendEmailVerification = useCallback(async (): Promise<AuthActionResult> => {
+    try {
+      await resendVerificationEmail();
+      showToast(
+        uiLocale === 'vi'
+          ? 'Đã gửi lại liên kết xác minh tới email của bạn.'
+          : 'Verification link re-sent to your email.'
+      );
+      return { ok: true };
+    } catch (err) {
+      const info = localizeFirebaseAuthError(err, uiLocale);
+      setAuthError(info.message);
+      return { ok: false, error: info.message, errorCode: info.code };
+    }
+  }, [showToast, uiLocale]);
+
+  const sendPasswordResetLink = useCallback(
+    async (email: string): Promise<AuthActionResult> => {
+      try {
+        await sendPasswordReset(email);
+        showToast(
+          uiLocale === 'vi'
+            ? 'Nếu email đã đăng ký, liên kết đặt lại mật khẩu đã được gửi.'
+            : 'If an account exists for that email, a password reset link has been sent.'
+        );
+        return { ok: true };
+      } catch (err) {
+        const info = localizeFirebaseAuthError(err, uiLocale);
+        return {
+          ok: false,
+          error: info.message,
+          errorCode: info.code,
+          isProviderDisabled: info.isProviderDisabled,
+        };
+      }
+    },
+    [showToast, uiLocale]
+  );
+
+  const checkEmailVerificationStatus = useCallback(async (): Promise<{
+    verified: boolean;
+    error?: string;
+  }> => {
+    setAuthLoading(true);
+    try {
+      const reloaded = await reloadCurrentAuthUser();
+      if (reloaded && reloaded.emailVerified) {
+        await hydrateFromUser(reloaded, getAccessToken());
+        showToast(
+          uiLocale === 'vi'
+            ? 'Email đã xác minh thành công!'
+            : 'Email verified successfully!'
+        );
+        return { verified: true };
+      }
+      setAuthLoading(false);
+      return {
+        verified: false,
+        error:
+          uiLocale === 'vi'
+            ? 'Email chưa được xác minh. Hãy bấm vào liên kết trong hộp thư rồi thử lại.'
+            : 'Email is not verified yet. Click the link in your inbox and try again.',
+      };
+    } catch (err) {
+      setAuthLoading(false);
+      const info = localizeFirebaseAuthError(err, uiLocale);
+      return { verified: false, error: info.message };
+    }
+  }, [hydrateFromUser, showToast, uiLocale]);
+
+  const startGuestTrial = useCallback(async (): Promise<AuthActionResult> => {
+    setAuthError(null);
+    setAuthLoading(true);
+    try {
+      const { user, accessToken } = await signInAsGuest();
+      await hydrateFromUser(user, accessToken);
+      showToast(
+        uiLocale === 'vi'
+          ? 'Đã vào chế độ Học thử (Lưu cục bộ trên trình duyệt).'
+          : 'Entered Guest Trial mode (Saved locally on this browser).'
+      );
+      return { ok: true };
+    } catch (err) {
+      const info = localizeFirebaseAuthError(err, uiLocale);
+      setAuthError(info.message);
+      setAuthLoading(false);
+      return {
+        ok: false,
+        error: info.message,
+        errorCode: info.code,
+        isProviderDisabled: info.isProviderDisabled,
+      };
+    }
+  }, [hydrateFromUser, showToast, uiLocale]);
+
+  const upgradeAccountWithGoogle = useCallback(async (): Promise<AuthActionResult> => {
+    setAuthError(null);
+    try {
+      const linked = await linkCurrentUserWithGoogle();
+      await hydrateFromUser(linked, getAccessToken());
+      showToast(
+        uiLocale === 'vi'
+          ? 'Đã liên kết tài khoản Google và giữ nguyên tiến độ học thử!'
+          : 'Linked Google account and preserved your guest progress!'
+      );
+      return { ok: true };
+    } catch (err) {
+      const info = localizeFirebaseAuthError(err, uiLocale);
+      return {
+        ok: false,
+        error: info.message,
+        errorCode: info.code,
+        isProviderDisabled: info.isProviderDisabled,
+      };
+    }
+  }, [hydrateFromUser, showToast, uiLocale]);
+
+  const upgradeAccountWithEmail = useCallback(
+    async (
+      email: string,
+      password: string,
+      displayName?: string
+    ): Promise<AuthActionResult> => {
+      setAuthError(null);
+      try {
+        const linked = await linkCurrentUserWithEmail(email, password, displayName);
+        await hydrateFromUser(linked, getAccessToken());
+        showToast(
+          uiLocale === 'vi'
+            ? 'Đã liên kết Email & gửi thư xác minh. Tiến độ học thử vẫn được bảo toàn!'
+            : 'Linked Email & sent verification. Your guest progress is preserved!'
+        );
+        return { ok: true };
+      } catch (err) {
+        const info = localizeFirebaseAuthError(err, uiLocale);
+        return {
+          ok: false,
+          error: info.message,
+          errorCode: info.code,
+          isProviderDisabled: info.isProviderDisabled,
+        };
+      }
+    },
+    [hydrateFromUser, showToast, uiLocale]
+  );
+
+  const linkGoogleToCurrentAccount = useCallback(async (): Promise<AuthActionResult> => {
+    try {
+      const linked = await linkCurrentUserWithGoogle();
+      setFirebaseUser(linked);
+      await hydrateFromUser(linked, getAccessToken());
+      showToast(
+        uiLocale === 'vi'
+          ? 'Đã liên kết Google vào tài khoản hiện tại.'
+          : 'Linked Google sign-in to your account.'
+      );
+      return { ok: true };
+    } catch (err) {
+      const info = localizeFirebaseAuthError(err, uiLocale);
+      return {
+        ok: false,
+        error: info.message,
+        errorCode: info.code,
+        isProviderDisabled: info.isProviderDisabled,
+      };
+    }
+  }, [hydrateFromUser, showToast, uiLocale]);
+
+  const linkEmailToCurrentAccount = useCallback(
+    async (
+      email: string,
+      password: string,
+      displayName?: string
+    ): Promise<AuthActionResult> => {
+      try {
+        const linked = await linkCurrentUserWithEmail(email, password, displayName);
+        setFirebaseUser(linked);
+        await hydrateFromUser(linked, getAccessToken());
+        showToast(
+          uiLocale === 'vi'
+            ? 'Đã liên kết đăng nhập Email & mật khẩu.'
+            : 'Linked Email & Password sign-in.'
+        );
+        return { ok: true };
+      } catch (err) {
+        const info = localizeFirebaseAuthError(err, uiLocale);
+        return {
+          ok: false,
+          error: info.message,
+          errorCode: info.code,
+          isProviderDisabled: info.isProviderDisabled,
+        };
+      }
+    },
+    [hydrateFromUser, showToast, uiLocale]
+  );
+
+  const reauthenticateGoogleForSensitiveAction = useCallback(async (): Promise<AuthActionResult> => {
+    try {
+      await reauthenticateWithGooglePopup();
+      lastSensitiveReauthAtMsRef.current = Date.now();
+      return { ok: true };
+    } catch (err) {
+      const info = localizeFirebaseAuthError(err, uiLocale);
+      return { ok: false, error: info.message, errorCode: info.code };
+    }
+  }, [uiLocale]);
+
+  const reauthenticatePasswordForSensitiveAction = useCallback(
+    async (password: string): Promise<AuthActionResult> => {
+      try {
+        await reauthenticateWithEmailPassword(password);
+        lastSensitiveReauthAtMsRef.current = Date.now();
+        return { ok: true };
+      } catch (err) {
+        const info = localizeFirebaseAuthError(err, uiLocale);
+        return { ok: false, error: info.message, errorCode: info.code };
+      }
+    },
+    [uiLocale]
   );
 
   const authorizeSheetsOAuth = useCallback(async (): Promise<{
@@ -1118,6 +1522,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
     setUserAccount(null);
     setUserEmail('');
     setUserPhotoUrl('');
+    setIsEmailUnverified(false);
     setHasOAuthToken(false);
     setOAuthTokenExpiresAtMs(null);
     setRoute('dashboard');
@@ -1128,7 +1533,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
   }, [applyProgressState, showToast, uiLocale]);
 
   const refreshAccountStatus = useCallback(async () => {
-    if (!firebaseUser) return;
+    if (!firebaseUser || firebaseUser.isAnonymous) return;
     setAuthLoading(true);
     try {
       const fresh = await refreshUserAccount(firebaseUser.uid);
@@ -1161,7 +1566,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
 
   const pullAndMergeSubcollections = useCallback(
     async (uid: string, force = false) => {
-      if (!uid || !isOnline || userAccount?.status !== 'active') return;
+      if (!uid || !isOnline || userAccount?.status !== 'active' || firebaseUser?.isAnonymous) return;
       const now = Date.now();
       // Free-tier quota optimization: 10-minute cooldown on passive focus/visible refreshes
       if (!force && now - lastSubcollectionPullAtMsRef.current < 600_000) return;
@@ -1192,13 +1597,13 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         console.warn('Subcollection delta pull skipped:', err);
       }
     },
-    [isOnline, userAccount?.status]
+    [firebaseUser?.isAnonymous, isOnline, userAccount?.status]
   );
 
   // Live multi-device progress listener + same-browser BroadcastChannel + focus refresh
   useEffect(() => {
     const uid = firebaseUser?.uid;
-    if (!uid || userAccount?.status !== 'active') return;
+    if (!uid || userAccount?.status !== 'active' || firebaseUser?.isAnonymous) return;
 
     let channel: BroadcastChannel | null = null;
     if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
@@ -1264,6 +1669,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
     };
   }, [
     firebaseUser?.uid,
+    firebaseUser?.isAnonymous,
     userAccount?.status,
     syncDeviceInfo.deviceId,
     applyProgressState,
@@ -1362,7 +1768,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
       // Ignore BroadcastChannel errors
     }
 
-    if (userAccount?.status !== 'active') return;
+    if (userAccount?.status !== 'active' || firebaseUser.isAnonymous) return;
     if (progressSig === lastSavedProgressSigRef.current) return;
 
     const displayName = userAccount.displayName || firebaseUser.displayName || 'KOTO Learner';
@@ -1447,7 +1853,15 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
 
   const syncPendingOfflineData = useCallback(async () => {
     const uid = firebaseUser?.uid;
-    if (!uid || !isOnline || userAccount?.status !== 'active' || syncingRef.current) return;
+    if (
+      !uid ||
+      !isOnline ||
+      userAccount?.status !== 'active' ||
+      firebaseUser?.isAnonymous ||
+      syncingRef.current
+    ) {
+      return;
+    }
     syncingRef.current = true;
     setIsSyncingOffline(true);
     try {
@@ -1487,6 +1901,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
   }, [
     firebaseUser?.uid,
     firebaseUser?.displayName,
+    firebaseUser?.isAnonymous,
     isOnline,
     userAccount?.displayName,
     userAccount?.status,
@@ -1519,12 +1934,19 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
 
   // Auto-flush pending offline Firestore sync queue upon reconnection
   useEffect(() => {
-    if (!isOnline || !firebaseUser?.uid || userAccount?.status !== 'active') return;
+    if (
+      !isOnline ||
+      !firebaseUser?.uid ||
+      firebaseUser.isAnonymous ||
+      userAccount?.status !== 'active'
+    ) {
+      return;
+    }
     const timer = setTimeout(() => {
       void syncPendingOfflineData();
     }, 0);
     return () => clearTimeout(timer);
-  }, [firebaseUser?.uid, isOnline, syncPendingOfflineData, userAccount?.status]);
+  }, [firebaseUser?.uid, firebaseUser?.isAnonymous, isOnline, syncPendingOfflineData, userAccount?.status]);
 
   useEffect(() => {
     if (!toastMessage) return;
@@ -2216,7 +2638,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
       recordStudyActivity(1);
 
       const uid = firebaseUser?.uid;
-      if (uid && userAccount?.status === 'active') {
+      if (uid && userAccount?.status === 'active' && !firebaseUser?.isAnonymous) {
         if (isOnline) {
           void upsertUserSrsCard(uid, nextCard).catch((err) => {
             console.error('Failed to persist SM-2 SRS card:', err);
@@ -2253,6 +2675,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
     },
     [
       firebaseUser?.uid,
+      firebaseUser?.isAnonymous,
       isOnline,
       userAccount?.status,
       recordStudyActivity,
@@ -2310,7 +2733,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
       setSrsReviewedCount((c) => c + 1);
       recordStudyActivity(1);
 
-      if (uid && userAccount?.status === 'active') {
+      if (uid && userAccount?.status === 'active' && !firebaseUser?.isAnonymous) {
         if (isOnline) {
           void upsertUserSrsCard(uid, nextCard).catch((err) => {
             console.error('Failed to persist graded Kanji SRS card:', err);
@@ -2344,6 +2767,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
     [
       completeSrsCard,
       firebaseUser?.uid,
+      firebaseUser?.isAnonymous,
       isOnline,
       userAccount?.status,
       recordStudyActivity,
@@ -2408,7 +2832,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
       setSrsCards(nextList);
       setSrsNowMs(now);
 
-      if (uid && userAccount?.status === 'active') {
+      if (uid && userAccount?.status === 'active' && !firebaseUser?.isAnonymous) {
         if (isOnline) {
           void upsertUserSrsCard(uid, newCard).catch((err) => {
             console.error('Failed to save SRS card:', err);
@@ -2434,7 +2858,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
           : `Added「${card.front}」to SM-2 SRS Deck.`
       );
     },
-    [firebaseUser?.uid, isOnline, userAccount?.status, refreshPendingQueueCount, showToast, uiLocale]
+    [firebaseUser?.uid, firebaseUser?.isAnonymous, isOnline, userAccount?.status, refreshPendingQueueCount, showToast, uiLocale]
   );
 
   const addSrsCardsBatch = useCallback(
@@ -2501,7 +2925,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
       setSrsCards(nextList);
       setSrsNowMs(now);
 
-      if (uid && userAccount?.status === 'active') {
+      if (uid && userAccount?.status === 'active' && !firebaseUser?.isAnonymous) {
         if (isOnline) {
           void upsertUserSrsCardsBatch(uid, toAdd).catch((err) => {
             console.error('Failed to batch save SRS cards:', err);
@@ -2540,7 +2964,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
       );
       return toAdd.length;
     },
-    [firebaseUser?.uid, isOnline, userAccount?.status, refreshPendingQueueCount, showToast, uiLocale]
+    [firebaseUser?.uid, firebaseUser?.isAnonymous, isOnline, userAccount?.status, refreshPendingQueueCount, showToast, uiLocale]
   );
 
   const setFuriganaMode = useCallback(
@@ -2698,7 +3122,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
       setSrsCards(nextCards);
       setSrsNowMs(now);
 
-      if (uid && userAccount?.status === 'active') {
+      if (uid && userAccount?.status === 'active' && !firebaseUser?.isAnonymous) {
         if (isOnline) {
           void upsertUserSrsCard(uid, savedCard).catch((err) => {
             console.error('Failed to persist cross-skill mistake SRS card:', err);
@@ -2729,6 +3153,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
     },
     [
       firebaseUser?.uid,
+      firebaseUser?.isAnonymous,
       isOnline,
       refreshPendingQueueCount,
       showToast,
@@ -2928,7 +3353,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
       setSrsCards((prev) => [...additions, ...prev]);
       setSrsNowMs(now);
 
-      if (uid && userAccount?.status === 'active') {
+      if (uid && userAccount?.status === 'active' && !firebaseUser?.isAnonymous) {
         if (isOnline) {
           void upsertUserSrsCardsBatch(uid, additions).catch((err) =>
             console.error('Failed to batch queue lesson vocab to SRS:', err)
@@ -2958,6 +3383,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
     },
     [
       firebaseUser?.uid,
+      firebaseUser?.isAnonymous,
       isOnline,
       userAccount?.status,
       recordStudyActivity,
@@ -3509,7 +3935,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
       setExamBestScore((prev) => Math.max(prev, attempt.scaledScore));
       recordStudyActivity(Math.max(3, Math.round(attempt.durationSec / 60)));
 
-      if (uid && userAccount?.status === 'active') {
+      if (uid && userAccount?.status === 'active' && !firebaseUser?.isAnonymous) {
         if (isOnline) {
           void saveUserExamAttempt(uid, record).catch((err) => {
             console.error('Failed to persist exam attempt:', err);
@@ -3530,7 +3956,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         }
       }
     },
-    [firebaseUser?.uid, isOnline, userAccount?.status, recordStudyActivity, refreshPendingQueueCount]
+    [firebaseUser?.uid, firebaseUser?.isAnonymous, isOnline, userAccount?.status, recordStudyActivity, refreshPendingQueueCount]
   );
 
   const setUiLocale = useCallback(
@@ -3580,7 +4006,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         return [nextRecord, ...filtered];
       });
 
-      if (uid && userAccount?.status === 'active') {
+      if (uid && userAccount?.status === 'active' && !firebaseUser?.isAnonymous) {
         if (isOnline) {
           void upsertUserSenseiSession(uid, nextRecord, isNew).catch((err) => {
             console.error('Failed to persist AI Sensei session:', err);
@@ -3603,14 +4029,14 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         }
       }
     },
-    [firebaseUser?.uid, isOnline, userAccount?.status, refreshPendingQueueCount]
+    [firebaseUser?.uid, firebaseUser?.isAnonymous, isOnline, userAccount?.status, refreshPendingQueueCount]
   );
 
   const deleteSenseiSession = useCallback(
     (sessionId: string) => {
       const uid = firebaseUser?.uid || '';
       setSenseiSessions((prev) => prev.filter((s) => s.id !== sessionId));
-      if (uid && userAccount?.status === 'active') {
+      if (uid && userAccount?.status === 'active' && !firebaseUser?.isAnonymous) {
         if (isOnline) {
           void deleteUserSenseiSession(uid, sessionId).catch((err) => {
             console.error('Failed to delete AI Sensei session:', err);
@@ -3628,7 +4054,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         uiLocale === 'vi' ? 'Đã xóa phiên hội thoại AI Sensei.' : 'Deleted AI Sensei session.'
       );
     },
-    [firebaseUser?.uid, isOnline, userAccount?.status, refreshPendingQueueCount, showToast, uiLocale]
+    [firebaseUser?.uid, firebaseUser?.isAnonymous, isOnline, userAccount?.status, refreshPendingQueueCount, showToast, uiLocale]
   );
 
   const saveWritingSubmission = useCallback(
@@ -3650,7 +4076,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         writingTotal: 2,
       });
 
-      if (uid && userAccount?.status === 'active') {
+      if (uid && userAccount?.status === 'active' && !firebaseUser?.isAnonymous) {
         if (isOnline) {
           void saveUserWritingSubmission(uid, record).catch((err) => {
             console.error('Failed to persist writing submission:', err);
@@ -3673,6 +4099,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
     },
     [
       firebaseUser?.uid,
+      firebaseUser?.isAnonymous,
       isOnline,
       userAccount?.status,
       recordStudyActivity,
@@ -3685,7 +4112,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
     (submissionId: string) => {
       const uid = firebaseUser?.uid || '';
       setWritingSubmissions((prev) => prev.filter((w) => w.id !== submissionId));
-      if (uid && userAccount?.status === 'active') {
+      if (uid && userAccount?.status === 'active' && !firebaseUser?.isAnonymous) {
         if (isOnline) {
           void deleteUserWritingSubmission(uid, submissionId).catch((err) => {
             console.error('Failed to delete writing submission:', err);
@@ -3703,7 +4130,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         uiLocale === 'vi' ? 'Đã xóa bài viết đã lưu.' : 'Deleted saved writing submission.'
       );
     },
-    [firebaseUser?.uid, isOnline, userAccount?.status, refreshPendingQueueCount, showToast, uiLocale]
+    [firebaseUser?.uid, firebaseUser?.isAnonymous, isOnline, userAccount?.status, refreshPendingQueueCount, showToast, uiLocale]
   );
 
   const resetLocalProgress = useCallback(() => {
@@ -3722,7 +4149,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
       }
       void clearLearnerOfflineData(uid).then(() => setOfflineSyncPendingCount(0));
     }
-    if (uid && isOnline && userAccount?.status === 'active') {
+    if (uid && isOnline && userAccount?.status === 'active' && !firebaseUser?.isAnonymous) {
       void Promise.all([
         saveUserProgressToFirestore(
           uid,
@@ -3744,6 +4171,35 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
     if (!currentUser) return;
     const uid = currentUser.uid;
     const currentLocale = uiLocale;
+
+    // 1. Pre-check recent login BEFORE wiping Firestore so auth/requires-recent-login never leaves orphaned data
+    if (!currentUser.isAnonymous) {
+      const lastSignInMs = currentUser.metadata?.lastSignInTime
+        ? Date.parse(currentUser.metadata.lastSignInTime)
+        : 0;
+      const recentlyAuthed =
+        Date.now() - lastSensitiveReauthAtMsRef.current < 4 * 60 * 1000 ||
+        (lastSignInMs > 0 && Date.now() - lastSignInMs < 4 * 60 * 1000);
+
+      if (!recentlyAuthed) {
+        const providerIds = currentUser.providerData.map((p) => p.providerId);
+        const hasOnlyGoogle =
+          providerIds.length === 1 && providerIds[0] === 'google.com';
+        if (hasOnlyGoogle) {
+          await reauthenticateWithGooglePopup();
+          lastSensitiveReauthAtMsRef.current = Date.now();
+        } else {
+          const info = localizeFirebaseAuthError(
+            { code: 'auth/requires-recent-login' },
+            currentLocale
+          );
+          const err = new Error(info.message) as Error & { code?: string };
+          err.code = 'auth/requires-recent-login';
+          throw err;
+        }
+      }
+    }
+
     if (saveTimerRef.current) {
       clearTimeout(saveTimerRef.current);
       saveTimerRef.current = null;
@@ -3752,7 +4208,11 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
     lastSavedProgressSigRef.current = '';
     lastSyncedAccountMetaRef.current = '';
 
-    await deleteUserAccountData(uid);
+    // 2. Skip Firestore deletion for local-only anonymous guests; delete Firestore docs for real accounts
+    if (!currentUser.isAnonymous && !isEmailUnverified) {
+      await deleteUserAccountData(uid);
+    }
+
     if (typeof window !== 'undefined') {
       try {
         window.localStorage.removeItem(`koto_state_v2_${uid}`);
@@ -3767,6 +4227,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
     setUserAccount(null);
     setUserEmail('');
     setUserPhotoUrl('');
+    setIsEmailUnverified(false);
     setHasOAuthToken(false);
     setOAuthTokenExpiresAtMs(null);
     setSrsCards([]);
@@ -3782,7 +4243,7 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         ? 'Đã xóa vĩnh viễn tài khoản và toàn bộ dữ liệu học tập.'
         : 'Permanently deleted your account and all study data.'
     );
-  }, [firebaseUser, uiLocale, applyOverrides, applyProgressState, showToast]);
+  }, [firebaseUser, isEmailUnverified, uiLocale, applyOverrides, applyProgressState, showToast]);
 
   const dueSrsCards = srsCards
     .filter((c) => c.dueAt <= srsNowMs)
@@ -3821,11 +4282,26 @@ export function KotoProvider({ children }: { children: React.ReactNode }) {
         userAccount,
         userEmail,
         userPhotoUrl,
+        isGuestSession,
+        isEmailUnverified,
         hasOAuthToken,
         oauthTokenExpiresAtMs,
         authError,
+        clearAuthError,
         isSavingCloud,
         signInWithGoogle,
+        signInWithEmailAccount,
+        registerWithEmailAccount,
+        resendEmailVerification,
+        sendPasswordResetLink,
+        checkEmailVerificationStatus,
+        startGuestTrial,
+        upgradeAccountWithGoogle,
+        upgradeAccountWithEmail,
+        linkGoogleToCurrentAccount,
+        linkEmailToCurrentAccount,
+        reauthenticateGoogleForSensitiveAction,
+        reauthenticatePasswordForSensitiveAction,
         authorizeSheetsOAuth,
         invalidateSheetsToken,
         signOut,

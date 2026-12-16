@@ -57,6 +57,7 @@ import { JlptLevel, SRS_REVIEW_CARDS } from '@/lib/koto-data';
 import { AVAILABLE_LESSONS_COUNT, getLessonMeta } from '@/lib/minna-index';
 import { PendingSyncOperation } from '@/lib/offline-db';
 import { mergeProgressPayloads } from '@/lib/sync-merge';
+import { resolveFirestoreAuthProvider } from '@/lib/auth-helpers';
 
 export interface ProvisionedSessionData {
   account: UserAccountRecord;
@@ -70,7 +71,7 @@ function sanitizeDisplayName(user: User): string {
 }
 
 function sanitizeEmail(user: User): string {
-  return (user.email || `${user.uid}@koto.local`).trim().slice(0, 180);
+  return (user.email || '').trim().slice(0, 180);
 }
 
 function sanitizePhotoUrl(user: User): string {
@@ -347,9 +348,15 @@ export async function ensureUserProvisioned(user: User): Promise<ProvisionedSess
 
   const uid = user.uid;
   const email = sanitizeEmail(user);
+  const authProvider = resolveFirestoreAuthProvider(
+    user.providerData.map((p) => p.providerId)
+  );
   const displayName = sanitizeDisplayName(user);
   const photoURL = sanitizePhotoUrl(user);
-  const isBootstrapAdmin = email.toLowerCase() === BOOTSTRAP_ADMIN_EMAIL.toLowerCase();
+  const isBootstrapAdmin =
+    Boolean(email) &&
+    user.emailVerified &&
+    email.toLowerCase() === BOOTSTRAP_ADMIN_EMAIL.toLowerCase();
   const currentWeekKey = getIsoWeekKey();
 
   const userRef = doc(db, 'users', uid);
@@ -366,6 +373,7 @@ export async function ensureUserProvisioned(user: User): Promise<ProvisionedSess
   const privateProfile: UserPrivateRecord = {
     uid,
     email,
+    authProvider,
     photoURL,
   };
 
@@ -482,10 +490,15 @@ export async function ensureUserProvisioned(user: User): Promise<ProvisionedSess
     }
   } else {
     const existingPriv = privateSnap.data() as Partial<UserPrivateRecord>;
-    if (existingPriv.email !== email || existingPriv.photoURL !== photoURL) {
+    if (
+      existingPriv.email !== email ||
+      existingPriv.authProvider !== authProvider ||
+      existingPriv.photoURL !== photoURL
+    ) {
       try {
         await updateDoc(privateRef, {
           email,
+          authProvider,
           photoURL,
           updatedAt: serverTimestamp(),
         });
@@ -1326,12 +1339,14 @@ export async function fetchAdminUsersPage(options: {
       const uid = account.uid || userDoc.id;
 
       let email = '';
+      let authProvider: UserPrivateRecord['authProvider'] | undefined;
       let photoURL = '';
       try {
         const privSnap = await getDoc(doc(db, 'users', uid, 'private', 'info'));
         if (privSnap.exists()) {
           const priv = privSnap.data() as UserPrivateRecord;
           email = priv.email || '';
+          authProvider = priv.authProvider;
           photoURL = priv.photoURL || '';
         }
       } catch {
@@ -1351,6 +1366,7 @@ export async function fetchAdminUsersPage(options: {
       return {
         account: { ...account, uid },
         email,
+        ...(authProvider ? { authProvider } : {}),
         photoURL,
         progress,
       } satisfies AdminUserRow;
@@ -1388,12 +1404,14 @@ export async function fetchAllUsersForAdmin(): Promise<AdminUserRow[]> {
       const uid = account.uid || userDoc.id;
 
       let email = '';
+      let authProvider: UserPrivateRecord['authProvider'] | undefined;
       let photoURL = '';
       try {
         const privSnap = await getDoc(doc(db, 'users', uid, 'private', 'info'));
         if (privSnap.exists()) {
           const priv = privSnap.data() as UserPrivateRecord;
           email = priv.email || '';
+          authProvider = priv.authProvider;
           photoURL = priv.photoURL || '';
         }
       } catch (err) {
@@ -1447,6 +1465,7 @@ export async function fetchAllUsersForAdmin(): Promise<AdminUserRow[]> {
       return {
         account: { ...account, uid },
         email,
+        ...(authProvider ? { authProvider } : {}),
         photoURL,
         progress,
         srsCards,
