@@ -38,6 +38,7 @@ export default function createNextConfig(phase: string): NextConfig {
         '**/*.map',
         '**/*.d.ts',
         '**/node_modules/firebase-tools/**',
+        '**/node_modules/@firebase/rules-unit-testing/**',
         '**/node_modules/eslint/**',
         '**/node_modules/eslint-config-next/**',
         '**/node_modules/typescript/**',
@@ -63,8 +64,13 @@ export default function createNextConfig(phase: string): NextConfig {
         '**/node_modules/next/dist/compiled/@ampproject/**',
         '**/node_modules/caniuse-lite/**',
         '**/.next-dev/**',
+        '**/.playwright-cli/**',
+        '**/.aistudio/**',
         '**/out/**',
         '**/design/**',
+        '**/scripts/**',
+        '**/tests/**',
+        '**/content/**',
       ],
     },
     productionBrowserSourceMaps: false,
@@ -74,22 +80,23 @@ export default function createNextConfig(phase: string): NextConfig {
       cpus: 1,
       memoryBasedWorkersCount: false,
       webpackBuildWorker: false,
+      webpackMemoryOptimizations: true,
       parallelServerBuildTraces: false,
       preloadEntriesOnStart: false,
     },
-    ...(isDev
-      ? {
-          webpack: (config) => {
-            // HMR is disabled in AI Studio via DISABLE_HMR env var.
-            // Do not modify—file watching is disabled to prevent flickering during agent edits.
-            if (process.env.DISABLE_HMR === 'true') {
-              config.watchOptions = {
-                ignored: /.*/,
-              };
-            }
-            return config;
-          },
-        }
-      : {}),
+    webpack: (config) => {
+      // HMR is disabled in AI Studio via DISABLE_HMR env var.
+      // Do not modify—file watching is disabled to prevent flickering during agent edits.
+      if (isDev && process.env.DISABLE_HMR === 'true') {
+        config.watchOptions = {
+          ignored: /.*/,
+        };
+      }
+      if (!isDev) {
+        config.parallelism = 1;
+        config.cache = false;
+      }
+      return config;
+    },
   };
 }

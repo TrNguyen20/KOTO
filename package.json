@@ -3,9 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
-    "build": "NODE_ENV=production NODE_OPTIONS=\"--max-old-space-size=1536\" next build",
-    "build:static": "NODE_ENV=production NODE_OPTIONS=\"--max-old-space-size=1536\" NEXT_OUTPUT_MODE=export next build",
+    "dev": "NODE_OPTIONS=\"--max-old-space-size=768\" next dev",
+    "build": "rm -rf .next/cache .next/standalone && NODE_ENV=production NODE_OPTIONS=\"--max-old-space-size=896\" next build",
+    "build:static": "rm -rf .next/cache .next/standalone && NODE_ENV=production NODE_OPTIONS=\"--max-old-space-size=896\" NEXT_OUTPUT_MODE=export next build",
     "start": "next start",
     "lint": "eslint .",
     "lint:content": "tsx scripts/lint-curriculum.ts",
